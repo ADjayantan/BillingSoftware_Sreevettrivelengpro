@@ -14,8 +14,16 @@ export const GET = route(async ({ request, supabase }) => {
   const key = driveLinkKey();
   const client = driveOAuthClient();
   if (!key || !client) return driveLanding(request.url, 'not-ready');
-  const origin = new URL(request.url).origin;
-  const { url, cookie } = connectStart({ clientId: client.clientId, redirectUri: `${origin}/api/drive/callback`, key, now: Date.now() });
+  const parsedUrl = new URL(request.url);
+  const origin = parsedUrl.origin;
+  const selectAccount = parsedUrl.searchParams.get('switch') === '1';
+  const { url, cookie } = connectStart({
+    clientId: client.clientId,
+    redirectUri: `${origin}/api/drive/callback`,
+    key,
+    now: Date.now(),
+    selectAccount,
+  });
   const response = NextResponse.redirect(url, 303);
   response.headers.set('cache-control', 'no-store');
   response.cookies.set(CONNECT_COOKIE, cookie, { httpOnly: true, secure: origin.startsWith('https:'), sameSite: 'lax', path: CONNECT_PATH, maxAge: CONNECT_MAX_AGE_S });

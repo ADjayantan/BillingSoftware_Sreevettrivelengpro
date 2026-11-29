@@ -84,7 +84,13 @@ export function unseal(sealed: string, key: Buffer, purpose: SealPurpose): strin
  * Where to send the owner, and the cookie that must come back with Google's answer: a fresh
  * state against forged answers, and a PKCE verifier so a stolen code is worth nothing.
  */
-export function connectStart(input: { clientId: string; redirectUri: string; key: Buffer; now: number }): { url: string; cookie: string } {
+export function connectStart(input: {
+  clientId: string;
+  redirectUri: string;
+  key: Buffer;
+  now: number;
+  selectAccount?: boolean;
+}): { url: string; cookie: string } {
   const state = randomBytes(32).toString('base64url');
   const verifier = randomBytes(32).toString('base64url');
   const url = `${AUTH_URL}?${new URLSearchParams({
@@ -93,7 +99,7 @@ export function connectStart(input: { clientId: string; redirectUri: string; key
     response_type: 'code',
     scope: DRIVE_FILE_SCOPE,
     access_type: 'offline', // without these two Google gives no lasting permission
-    prompt: 'consent',
+    prompt: input.selectAccount ? 'select_account consent' : 'consent',
     state,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',

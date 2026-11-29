@@ -104,6 +104,10 @@ describe('Connect Google Drive', () => {
     expect(cookie).toMatch(/Path=\/api\/drive/);
     expect(cookie).toMatch(/Max-Age=600/);
     expect(response.headers.get('cache-control')).toContain('no-store');
+
+    const switchRes = await call(connect, 'http://localhost/api/drive/connect?switch=1', ACTORS.owner);
+    const switchGoogle = new URL(switchRes.headers.get('location') ?? '');
+    expect(switchGoogle.searchParams.get('prompt')).toBe('select_account consent');
   });
 
   it('is the owner\'s only', async () => {

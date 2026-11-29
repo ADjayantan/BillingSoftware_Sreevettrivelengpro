@@ -99,6 +99,15 @@ describe('connecting', () => {
     expect(back).not.toBeNull();
     expect(createHash('sha256').update(back!.verifier).digest('base64url')).toBe(params.code_challenge);
     expect(cookie).not.toContain(back!.verifier);
+
+    const switchAcc = connectStart({
+      clientId: 'client-1',
+      redirectUri: 'https://studflow.example/api/drive/callback',
+      key: KEY,
+      now: NOW,
+      selectAccount: true,
+    });
+    expect(new URL(switchAcc.url).searchParams.get('prompt')).toBe('select_account consent');
   });
 
   it('accepts the answer only with its own state, from its own cookie, in time', () => {

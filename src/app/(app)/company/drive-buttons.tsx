@@ -17,8 +17,6 @@ export function DriveButtons({ state }: { state: DriveState }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
 
-  if (inPcApp) return <p className="mt-3 max-w-3xl text-muted">{DRIVE_IN_PC_APP}</p>;
-
   async function disconnect(): Promise<void> {
     if (!window.confirm(DRIVE_DISCONNECT_ASK)) return;
     setBusy(true);
@@ -28,11 +26,38 @@ export function DriveButtons({ state }: { state: DriveState }) {
     if (reply.ok) router.refresh();
   }
 
+  if (inPcApp) {
+    return (
+      <div className="mt-3 grid gap-2.5">
+        <p className="max-w-3xl text-muted">{DRIVE_IN_PC_APP}</p>
+        {state === 'button' ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn" disabled={busy} onClick={() => void disconnect()}>
+              Disconnect Google Drive
+            </button>
+            <span role="status" className="text-[14px]">{said}</span>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       {/* A plain link, not <Link>: nothing may fetch this address ahead of the owner's click. */}
-      <a className="btn btn-primary" href="/api/drive/connect">{state === 'off' ? 'Connect Google Drive' : 'Connect again'}</a>
-      {state === 'button' ? <button type="button" className="btn" disabled={busy} onClick={() => void disconnect()}>Disconnect</button> : null}
+      <a className="btn btn-primary" href="/api/drive/connect?switch=1">
+        {state === 'off' ? 'Connect Google Drive' : 'Switch Google account'}
+      </a>
+      {state !== 'off' ? (
+        <a className="btn" href="/api/drive/connect">
+          Connect again
+        </a>
+      ) : null}
+      {state === 'button' ? (
+        <button type="button" className="btn" disabled={busy} onClick={() => void disconnect()}>
+          Disconnect
+        </button>
+      ) : null}
       <span role="status" className="text-[14px]">{said}</span>
     </div>
   );

@@ -47,6 +47,8 @@ try {
   await page.cdp('Page.bringToFront');
   await signIn(page);
   check('sign-in starts at Home', (await page.run('location.pathname')) === '/home');
+  // This walk is the new look's (its "+" and top menu); the Classic look has classic-check.mjs.
+  await page.run(`localStorage.setItem('studflow-look', 'new'); document.documentElement.dataset.look = 'new'`);
 
   // ---- New bill, keyboard only
   await page.go(`${APP}/billing`, live(`document.querySelector('[data-place="customer"] input')`));

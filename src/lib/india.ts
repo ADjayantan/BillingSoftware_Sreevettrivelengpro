@@ -35,6 +35,13 @@ export function istDate(instant: Date): string {
   return new Date(instant.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
+/** The financial year of an IST date, April to March: '2026-12-01' -> '2026-27'. */
+export function financialYear(isoDate: string): string {
+  const year = Number(isoDate.slice(0, 4));
+  const start = Number(isoDate.slice(5, 7)) >= 4 ? year : year - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+
 const utcDay = (isoDate: string): number => Date.parse(`${isoDate}T00:00:00Z`);
 
 export function addDays(isoDate: string, days: number): string {

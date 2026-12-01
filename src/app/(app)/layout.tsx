@@ -2,7 +2,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Drawing } from '@/components/drawing';
 import { Brand } from '@/components/frame/brand';
+import { ClassicBar } from '@/components/frame/classic-bar';
+import { ClassicKeys } from '@/components/frame/classic-keys';
+import { ClassicStatus } from '@/components/frame/classic-status';
 import { FindBox } from '@/components/frame/find-box';
+import { LookSwitch } from '@/components/frame/look-switch';
 import { MakeLink, MakeMenu } from '@/components/frame/make-menu';
 import { MAKE, MENU } from '@/components/frame/menu';
 import { NavLink } from '@/components/frame/nav-link';
@@ -21,11 +25,13 @@ const mark = (
 
 /**
  * The frame around every page, the static billing page too: it has no data in it. What it
- * shows of this device comes from this device.
+ * shows of this device comes from this device. Both looks are in it; <html data-look> and the
+ * screen width choose which one shows (specs/durga-look.md).
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="app">
+      <ClassicBar />
       <header className="head">
         <div className="head-in">
           <div className="w-[252px] flex-none max-lg:w-[190px]">{mark}</div>
@@ -47,6 +53,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           ))}
           <NavLink href="/more" className="top-link lg:hidden">More</NavLink>
           <span className="flex-1" />
+          <LookSwitch to="classic" className="top-link max-lg:hidden" />
           <span className="flex max-lg:hidden"><SignOut className="top-link h-full pr-0" /></span>
         </div>
       </nav>
@@ -54,6 +61,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <header className="phone-top">{mark}<Net short /></header>
       <OfflineBar />
       <main className="page">{children}</main>
+      <ClassicStatus />
+      <ClassicKeys />
 
       <nav className="phone-bar" aria-label="Main, short">
         <NavLink href="/home" className="phone-link"><Icon name="home" />Home</NavLink>

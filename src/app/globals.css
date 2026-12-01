@@ -27,6 +27,22 @@
   --paid-bg: #edf6f0;
   --off: #646e78;
   --off-bg: #f2f3f4;
+  /* Durga's colours, for the Classic look (specs/durga-look.md). Text on them stays black. */
+  --durga-workspace: #ababab;
+  --durga-window: #f0f0f0;
+  --durga-menu: #ffffff;
+  --durga-menu-hot: #cce8ff;
+  --durga-menu-line: #99d1ff;
+  --durga-head: #ffe0c0;
+  --durga-items: #ffffc0;
+  --durga-green-box: #c0ffc0;
+  --durga-btn: #008000;
+  --durga-btn-focus: #ff0000;
+  --durga-btn-panel: #ffc0c0;
+  --durga-net: #ffc0ff;
+  --durga-cgst: #80ffff;
+  --durga-igst: #8080ff;
+  --durga-state: #80ff80;
 }
 
 @theme inline {
@@ -408,5 +424,71 @@ body {
   /* A page with an Alt+N of its own says so on its own button. */
   .app:has([data-alt-n]) .make .kbd {
     @apply hidden;
+  }
+
+  /* ---- Classic: Durga's look (specs/durga-look.md). Wide screens only, chosen per device on <html>. */
+  .classic-bar,
+  .classic-status {
+    display: none;
+  }
+  @media screen and (min-width: 64rem) {
+    html[data-look='classic'] body {
+      background: var(--durga-workspace);
+    }
+    html[data-look='classic'] .head,
+    html[data-look='classic'] .top-nav {
+      display: none;
+    }
+    html[data-look='classic'] .classic-bar {
+      @apply sticky top-0 z-30 flex items-stretch border-b border-[#d9d9d9] px-1.5 text-[15px] text-black;
+      background: var(--durga-menu);
+    }
+    html[data-look='classic'] .classic-status {
+      @apply fixed inset-x-0 bottom-0 z-30 flex h-[30px] items-stretch border-t border-[#c8c8c8] text-[13.5px] text-black;
+      background: var(--durga-window);
+    }
+    /* Every screen opens inside the main window, as in Durga. */
+    html[data-look='classic'] .page {
+      @apply mt-2 mb-[42px] min-h-[calc(100dvh-86px)] border border-[#8f8f8f];
+      background: var(--durga-window);
+    }
+  }
+  .cm {
+    @apply relative flex;
+  }
+  .cm-top {
+    @apply flex h-[34px] cursor-default items-center border border-transparent px-3 whitespace-nowrap select-none;
+    list-style: none;
+  }
+  .cm-top::-webkit-details-marker {
+    display: none;
+  }
+  .cm-top:hover,
+  .cm[open] > .cm-top,
+  .cm-top:focus-visible,
+  .cm-item:hover,
+  .cm-item:focus-visible {
+    background: var(--durga-menu-hot);
+    border-color: var(--durga-menu-line);
+    outline: none;
+  }
+  .cm-list {
+    @apply absolute top-full left-0 z-40 grid min-w-[240px] border border-[#cccccc] bg-[#f2f2f2] py-[3px];
+    box-shadow: 2px 2px 3px rgb(0 0 0 / 0.25);
+  }
+  .cm-item {
+    @apply flex h-[34px] items-center border border-transparent pr-7 pl-8 whitespace-nowrap text-black;
+  }
+  .classic-bar u {
+    text-underline-offset: 3px;
+  }
+  .cs-cell {
+    @apply flex items-center border-r border-[#c8c8c8] px-3;
+  }
+  .classic-status .mark-name {
+    @apply line-clamp-1 text-[13.5px] font-semibold tracking-normal text-black normal-case;
+  }
+  .cs-switch {
+    @apply my-[3px] mr-2 cursor-pointer rounded-[2px] border border-[#adadad] bg-[#e1e1e1] px-3 text-[13px] text-black hover:border-[#0078d7] hover:bg-[#e5f1fb];
   }
 }

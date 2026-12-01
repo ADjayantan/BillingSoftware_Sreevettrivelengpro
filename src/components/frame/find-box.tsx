@@ -20,6 +20,11 @@ export function FindBox({ keys = false, className = '' }: { keys?: boolean; clas
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return;
       event.preventDefault();
+      // Not on the screen (the Classic look has no box on top): the Find page has its own.
+      if (input.current?.offsetParent === null) {
+        router.push('/find');
+        return;
+      }
       input.current?.focus();
       input.current?.select();
     };

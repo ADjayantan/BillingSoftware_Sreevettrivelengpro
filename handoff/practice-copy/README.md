@@ -1,6 +1,6 @@
 # Practice copy
 
-The app against an in-memory database with every migration and made-up data, for looking at screens and walking through them in a real browser. Tools, not part of the app: lint leaves this folder out, and what they write (pictures, browser profiles) stays in its subfolders, which git ignores.
+The app against an in-memory database with every migration and made-up data, for looking at screens and walking through them in a real browser. Tools, not part of the app: lint leaves this folder out, and the pictures they write stay in its subfolders, which git ignores. Edge's own profiles go to `%TEMP%\studflow-practice` (`EDGE_DIR` to choose): in a deep project folder IndexedDB's paths pass Windows' 260 characters and the offline store cannot open, so a walk would test a browser that keeps nothing.
 
 Nothing here can reach the live project: every name in the env files is set to empty, the build is searched for live values before it starts, and any connection that would leave the PC is refused (`only-local.mjs`).
 

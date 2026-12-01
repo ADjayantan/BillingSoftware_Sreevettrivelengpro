@@ -1,9 +1,12 @@
 // A small driver for Edge (own empty profile): open, wait, look, act. Only used against the practice copy on this PC.
 import { spawn } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const here = dirname(fileURLToPath(import.meta.url));
+// Edge's own files go to a short folder (EDGE_DIR to choose another): under a deep project folder
+// the paths of IndexedDB pass Windows' 260 characters, and the offline store cannot open
+// ("Internal error opening backing store"), so a walk would test a browser that keeps nothing.
+const profiles = process.env.EDGE_DIR || join(tmpdir(), 'studflow-practice');
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ATTACH=<port>: drive the page of a program already running with that debugging port (the PC
@@ -11,7 +14,7 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function browser(port = 9340) {
   const attach = Number(process.env.ATTACH) || 0;
   if (attach) port = attach;
-  const edge = attach ? null : spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${join(here, `edge-${port}`)}`, 'about:blank'], { stdio: 'ignore' });
+  const edge = attach ? null : spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${join(profiles, `edge-${port}`)}`, 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 60 && !target; i += 1) {
     await sleep(250);

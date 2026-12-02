@@ -18,6 +18,10 @@ Checks, each on fresh data (start `local-check.mjs` again and fill again, or let
 - `print-check.mjs`: 28 print jobs of A4 and A5 bills and challans, printed to PDF by Edge.
 - `drive-check.mjs`: the Company page's Google Drive section (settings, not ready, connected by the button, Disconnect, staff), with pictures; 7 checks. Google itself is never reached.
 - `desktop-check.mjs`: the PC app (`desktop/`, built with `npm run build` there): its window, links, permissions, straight printing (to PDF), the Excel download, the mic, a second start, no site to reach; 21 checks.
+- `classic-check.mjs`: the Classic look's frame (Durga's menu bar and its Alt keys, the status bar, the switch; phones and print untouched); 33 checks.
+- `classic-invoice-check.mjs`: the Classic invoice by keyboard alone: products, an item typed by hand, Durga's Delete key, double-click, Alt keys and questions, the same bill in both looks and in a half-screen window, every box inside its frame from 1024 to 1536 px, the whole bill on a 1366 × 768 screen, Classic's own file missing, the cloud down, a bill of 14 lakh; 75 checks.
+
+A browser's own box (`confirm`, `alert`) stops the page until someone answers it. `cdp.mjs` answers No and adds it to the page's errors, so a check reports it instead of waiting for ever.
 
 `fresh.mjs . --program <port> walk.mjs` (or `outage.mjs`) runs a walk inside the PC app: `ATTACH=<port>` makes `cdp.mjs` drive that program's page instead of starting Edge.
 

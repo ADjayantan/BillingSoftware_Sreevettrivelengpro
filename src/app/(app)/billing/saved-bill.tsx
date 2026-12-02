@@ -48,7 +48,7 @@ function useBook(invoiceId: string | null): 'waiting' | 'updated' | 'off' | 'slo
 }
 
 /** After Save: the bill is safe on this device; its number appears when the books give it, then its line in the Excel book. */
-export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, onFixCustomer }: {
+export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, onFixCustomer, savedWords = 'Bill saved' }: {
   tempId: string;
   engine: OfflineEngine | null;
   /** Set when it was sent directly, without this PC's store. */
@@ -57,6 +57,8 @@ export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, on
   onNew: () => void;
   onRejected: (message: string) => void;
   onFixCustomer: (customer: CustomerForm, message: string) => void;
+  /** Said over the number once the bill has it: the Classic screens say Durga's words. */
+  savedWords?: string;
 }) {
   const [item, setItem] = useState<QueueRecord | null>(null);
   const [customer, setCustomer] = useState<NewCustomerRecord | null>(null);
@@ -118,7 +120,7 @@ export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, on
         </>
       ) : number ? (
         <>
-          <p className="text-lg text-muted">Bill saved</p>
+          <p className="text-lg text-muted">{savedWords}</p>
           <p className="text-4xl font-bold wrap-anywhere">{number.invoice_no}</p>
           <p className="text-xl">Delivery challan {number.dc_no}</p>
           {item?.note ? <p className="font-semibold">{item.note}</p> : null}

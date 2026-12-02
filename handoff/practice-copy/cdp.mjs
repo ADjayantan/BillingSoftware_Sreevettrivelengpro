@@ -32,6 +32,12 @@ export async function browser(port = 9340) {
     if (message.id) waiting.get(message.id)?.(message);
     if (message.method === 'Runtime.exceptionThrown') logs.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') logs.push(message.params.args.map((a) => a.value ?? a.description).join(' '));
+    // A browser's own box (confirm, alert) stops the page until it is answered, and every later
+    // step of a check would wait for ever. Answer No, and say it was asked: it counts as an error.
+    if (message.method === 'Page.javascriptDialogOpening') {
+      logs.push(`browser ${message.params.type} box: ${message.params.message}`);
+      void cdp('Page.handleJavaScriptDialog', { accept: false }).catch(() => undefined);
+    }
   });
   const cdp = (method, params = {}) => new Promise((resolve, reject) => {
     id += 1;

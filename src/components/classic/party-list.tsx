@@ -1,0 +1,52 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { searchCustomers } from '@/lib/master-search';
+import type { Customer } from '@/lib/schemas/masters';
+
+/**
+ * Durga's party list on the right of an entry screen: double-click or Enter picks. From the cloud,
+ * or from this PC's copy when the cloud cannot be reached (searchCustomers). Durga's Code column
+ * comes with the party codes of step 3 (specs/durga-look.md).
+ */
+export function PartyList({ picked, onPick }: { picked: string | null; onPick: (customer: Customer) => void }) {
+  const [find, setFind] = useState('');
+  const [rows, setRows] = useState<Customer[]>([]);
+  useEffect(() => {
+    let left = false;
+    const timer = setTimeout(() => {
+      void searchCustomers(find.trim()).then((found) => {
+        if (!left) setRows(found.map((option) => option.value));
+      });
+    }, 150);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [find]);
+  return (
+    <div className="cparties">
+      <div className="cparties-find">
+        <input aria-label="Find a party" placeholder="Find a party" data-enter-skip className="cfield" value={find} onChange={(event) => setFind(event.target.value.toUpperCase())} />
+      </div>
+      <table className="ctable">
+        <thead><tr><th>Party Name</th></tr></thead>
+        <tbody>
+          {rows.map((customer) => (
+            <tr
+              key={customer.id} tabIndex={0} aria-selected={customer.id === picked}
+              onDoubleClick={() => onPick(customer)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                onPick(customer);
+              }}
+            >
+              <td>{customer.name.toUpperCase()}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

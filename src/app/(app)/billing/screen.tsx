@@ -1,87 +1,28 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
 import { Typeahead } from '@/components/typeahead';
-import { useAltN } from '@/components/use-alt-n';
 import { addressSaved } from '@/lib/add-customer';
-import { api } from '@/lib/api-client';
-import { autosave } from '@/lib/autosave';
-import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
-import { connection, onConnection } from '@/lib/connection';
-import { newCustomerFrom } from '@/lib/customer-form';
-import { VOICE_FAILED, VOICE_IN_PC_APP, desktopBridge } from '@/lib/desktop';
+import { classicNow, onLookChange } from '@/lib/device-look';
 import { addDays, formatDate, formatTime, istDate } from '@/lib/india';
-import { customerDetail, onlyStudByCode, openLots, searchCustomers, searchStuds } from '@/lib/master-search';
+import { customerDetail, searchCustomers, searchStuds } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, formatRupees, rupeesInWords, trimZeros } from '@/lib/money';
 import { offlineEngine, type OfflineEngine } from '@/lib/offline';
 import { productCode } from '@/lib/products';
-import type { CustomerGlance } from '@/lib/schemas/home';
-import type { Customer, StudItem } from '@/lib/schemas/masters';
+import type { Customer } from '@/lib/schemas/masters';
 import { NewCustomer } from './new-customer';
 import { SavedBill } from './saved-bill';
 import { TransportFields } from './transport-fields';
-
-interface ParsedDraftReply {
-  bill_type: f.BillType;
-  customer_query: string | null;
-  customer_id: string | null;
-  items: Array<{
-    item_query: string;
-    stud_item_id: string | null;
-    quantity: string | null;
-    billing_unit: 'pcs' | 'kg' | null;
-    rate_mention: string | null;
-  }>;
-  party_dc_no: string | null;
-  delivery: {
-    transport_mention: string | null;
-    vehicle_no: string | null;
-    freight_paid_by: 'seller' | 'buyer_to_pay' | null;
-    delivery_charge: { mention: string; amount_inr: string } | null;
-    packing_charge: { mention: string; amount_inr: string } | null;
-  };
-  warnings: Array<{ code: string; path: string }>;
-}
-
-interface MarginCheckReply {
-  margin_alerts: Array<{ code: 'LOW_MARGIN'; line: number }>;
-  warnings: Array<{ code: string; line: number }>;
-}
-
-function parseNumericRateFromMention(mention: string | null, blocked: boolean): string {
-  if (!mention || blocked) return '';
-  if (/\bThousand\b/i.test(mention)) return '';
-  const m = /\b(\d+(?:\.\d{1,4})?)\b/.exec(mention.replace(/,/g, ''));
-  return m?.[1] ? trimZeros(m[1]) : '';
-}
-
-/** The program only warns; the rate stays the owner's to decide. */
-const LOW_RATE = 'This rate looks too low for today’s steel rate';
+import { useBillEditor, type BillEditorState, type Opened } from './use-bill-editor';
 
 /** One id per bill, from the first moment, kept through crashes, retries and edits. */
 const mintId = (): string => `OFFLINE-${crypto.randomUUID()}`;
 const mintForm = (type: f.BillType = 'supply'): f.BillForm => f.newBill(mintId(), istDate(new Date()), type);
-
-interface Issued {
-  invoice_id: string;
-  invoice_no: string;
-  dc_no: string;
-}
-
-interface Opened {
-  /** Remounts the editor: a bill refused twice must not keep its first attempt's state. */
-  turn: number;
-  form: f.BillForm;
-  engine: OfflineEngine | null;
-  /** When the restored draft was last typed into; null for a new bill. */
-  restoredAt: number | null;
-  error?: string;
-}
 
 /**
  * Rendered only in the browser, once this PC's store has been read: the page itself is static,
@@ -124,43 +65,67 @@ export function BillingScreen() {
   }
 
   if (!opened) return <><h1 className="page-title">New bill</h1><p className="text-muted" role="status">Opening…</p></>;
-  return <BillEditor key={opened.turn} opened={opened} onNew={(type) => void show(mintForm(type))} onReopen={(form, error) => void show(form, error)} />;
+  return (
+    <BillSession
+      key={opened.turn} opened={opened}
+      onNew={(type) => void show(mintForm(type))} onReopen={(form, error) => void show(form, error)}
+    />
+  );
 }
 
-function BillEditor({ opened, onNew, onReopen }: {
+/**
+ * One bill, one editor for its whole life, whichever look draws it. The look can change in the
+ * middle of a bill (the switch, or a window snapped to half the screen): only the drawing changes.
+ * An editor started again from `opened` would show the bill as it was opened, and its next
+ * keystroke would save that over everything typed since.
+ */
+function BillSession({ opened, onNew, onReopen }: {
   opened: Opened;
   onNew: (type: f.BillType) => void;
+  onReopen: (form: f.BillForm, error: string) => void;
+}) {
+  const s = useBillEditor(opened, onNew);
+  const classic = useSyncExternalStore(onLookChange, classicNow, () => false);
+  const newLook = <BillEditor s={s} onReopen={onReopen} />;
+  if (!classic) return newLook;
+  // Durga's look loads only where it shows. If it cannot load (offline before its first use on
+  // this PC), the new-look editor opens on the same bill, so billing never stops.
+  return (
+    <LoadOrElse fallback={newLook}>
+      <Suspense fallback={<p className="text-muted" role="status">Opening…</p>}>
+        <ClassicInvoice s={s} onReopen={onReopen} />
+      </Suspense>
+    </LoadOrElse>
+  );
+}
+
+const ClassicInvoice = lazy(() => import('./classic-invoice'));
+
+/** Shows `fallback` when what is inside could not load or broke. */
+class LoadOrElse extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  override render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function BillEditor({ s, onReopen }: {
+  s: BillEditorState;
   /** A refused bill comes back to the form, under its own id. */
   onReopen: (form: f.BillForm, error: string) => void;
 }) {
-  const { engine, restoredAt } = opened;
-  const [form, setForm] = useState<f.BillForm>(opened.form);
-  const [error, setError] = useState<string | null>(opened.error ?? null);
-  const [busy, setBusy] = useState(false);
-  const [restored, setRestored] = useState(restoredAt !== null);
-  const [saved, setSaved] = useState<{ issued: Issued | null } | null>(null);
-  /** The new customer of this bill is, so far, on this device only. */
-  const [onlyHere, setOnlyHere] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [noCompany, setNoCompany] = useState(false);
-  const [aiText, setAiText] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiStatus, setAiStatus] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [marginState, setMarginState] = useState<{ sig: string; alerts: Record<number, string> }>({ sig: '', alerts: {} });
-  const conn = useSyncExternalStore(onConnection, connection, connection);
-  const isOffline = conn === 'offline';
+  const {
+    engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, restored, setRestored, saved,
+    onlyHere, setMoreOpen, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
+    loadLots, pickCustomer, takeNew, openNew, startNew, clear, glance, sameAgain, preview, bill, amounts, typedLines,
+    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save,
+  } = s;
   const page = useRef<HTMLFormElement>(null);
-  const lotRequest = useRef(0);
-  const latest = useRef(form);
-  useEffect(() => {
-    latest.current = form;
-  });
 
-  // Moved after the render, so a box that has just appeared can take it. A new object each
-  // time: the same place can be asked for twice.
-  const [cursor, setCursor] = useState<{ at: f.Place } | null>(null);
-  const putCursor = (at: f.Place): void => setCursor({ at });
+  // Moved after the render, so a box that has just appeared can take it.
   useEffect(() => {
     if (!cursor) return;
     const { at } = cursor;
@@ -172,333 +137,7 @@ function BillEditor({ opened, onNew, onReopen }: {
     const target = found?.matches('input, textarea, button') ? found : found?.querySelector<HTMLElement>('input, textarea');
     target?.focus();
     if (target instanceof HTMLInputElement) target.select();
-  }, [cursor]);
-
-  // Every change goes to disk, the first one at once. An emptied form leaves no draft behind.
-  const [saver] = useState(() =>
-    autosave<f.BillForm>(async (value) => {
-      if (!engine) return;
-      await (f.isEmptyForm(value) ? engine.deleteDraft(value.tempId) : engine.saveDraft(value));
-    }),
-  );
-  const untouched = useRef(opened.form);
-  useEffect(() => {
-    if (form !== untouched.current) saver.push(form);
-  }, [form, saver]);
-  useEffect(() => {
-    engine?.setActiveSaver(saver);
-    return () => {
-      engine?.setActiveSaver(null);
-      void saver.flush();
-    };
-  }, [engine, saver]);
-
-  const patch = (change: Partial<f.BillForm>): void => setForm((old) => ({ ...old, ...change }));
-  const patchLine = (key: number, change: (line: f.FormLine) => f.FormLine): void =>
-    setForm((old) => ({ ...old, lines: f.withTrailingBlank(old.lines.map((line) => (line.key === key ? change(line) : line)), old.type) }));
-  const patchReturn = (lotId: string, change: Partial<f.FormReturn>): void =>
-    setForm((old) => ({ ...old, returns: { ...old.returns, [lotId]: { ...f.blankReturn, ...old.returns[lotId], ...change } } }));
-
-  async function loadLots(customer: Customer | null): Promise<void> {
-    const ticket = ++lotRequest.current;
-    patch({ lots: [], returns: {} });
-    if (!customer) return;
-    const lots = await openLots(customer.id);
-    if (ticket === lotRequest.current) patch({ lots });
-  }
-
-  // A restored bill may be days old: take today's tax facts and open lots, keep what was typed.
-  const restoredCustomer = restoredAt === null && !opened.error ? null : opened.form.customer;
-  useEffect(() => {
-    let left = false;
-    void (async () => {
-      const company = await api<unknown>('/api/company');
-      if (!left && company.ok) setNoCompany(company.data === null);
-      if (!restoredCustomer) return;
-      const [fresh, lots] = await Promise.all([api<Customer>(`/api/customers/${restoredCustomer.id}`), openLots(restoredCustomer.id)]);
-      if (left) return;
-      setForm((old) => {
-        if (old.customer?.id !== restoredCustomer.id) return old;
-        const kept = old.lots.filter((lot) => old.returns[lot.id] && !lots.some((now) => now.id === lot.id));
-        return { ...old, customer: fresh.ok ? fresh.data : old.customer, lots: [...lots, ...kept] };
-      });
-    })();
-    return () => {
-      left = true;
-    };
-  }, [restoredCustomer]);
-
-  function pickCustomer(customer: Customer): void {
-    setOnlyHere(null);
-    setForm((old) => f.takeCustomer(old, customer));
-    void loadLots(customer);
-  }
-
-  /** From the form inside the bill: the cursor goes to what is still missing. */
-  function takeNew(customer: Customer, here: boolean): void {
-    const next = f.takeCustomer(latest.current, customer);
-    pickCustomer(customer);
-    setOnlyHere(here ? customer.id : null);
-    setError(null);
-    putCursor(f.firstUnfinished(next));
-  }
-
-  function openNew(typed: string): void {
-    setError(null);
-    patch({ customer: null, newCustomer: newCustomerFrom(crypto.randomUUID(), typed) });
-  }
-
-  async function startNew(): Promise<void> {
-    lotRequest.current += 1;
-    await saver.stop();
-    if (!saved) await engine?.deleteDraft(form.tempId);
-    onNew(form.type);
-  }
-
-  function clear(): void {
-    if (f.isEmptyForm(form) || window.confirm('Clear this bill? It has not been saved.')) void startNew();
-  }
-
-  useAltN(() => (saved ? void startNew() : clear()));
-
-  // What this customer owes and bought last: a help, asked for beside the bill and never waited for.
-  const asked = form.customer && onlyHere !== form.customer.id && !isOffline ? `${form.customer.id}?type=${form.type}` : null;
-  const [seen, setSeen] = useState<{ of: string; glance: CustomerGlance } | null>(null);
-  const glance = seen !== null && seen.of === asked ? seen.glance : null;
-  useEffect(() => {
-    if (asked === null) return;
-    let left = false;
-    void api<CustomerGlance>(`/api/customers/${asked.replace('?', '/glance?')}`).then((reply) => {
-      if (!left && reply.ok) setSeen({ of: asked, glance: reply.data });
-    });
-    return () => {
-      left = true;
-    };
-  }, [asked]);
-
-  function sameAgain(): void {
-    const last = glance?.last;
-    if (!last) return;
-    const next = f.repeatGoods(latest.current, last.lines);
-    setForm(next);
-    putCursor(f.firstUnfinished(next).place === 'line' ? f.firstUnfinished(next) : { place: 'line', key: next.lines[0]?.key ?? 1, box: 'quantity' });
-  }
-
-  const preview = f.previewBill(form);
-  const bill = preview.bill ?? null;
-  const amounts = bill?.detail.amounts ?? null;
-  const typedLines = form.lines.filter((line) => !f.isBlank(line));
-  const mixedRates = distinctRates(typedLines.filter((line) => line.gst !== '').map((line) => ({ gst_rate: line.gst })));
-  const buyerPays = form.freightPaidBy === 'buyer_to_pay';
-  const needsAddress = 'problem' in preview && preview.place === 'address';
-  const showMore = moreOpen || f.hasDispatchDetails(form);
-
-  // Non-blocking margin watchdog: checks confirmed rates on supply lines when online.
-  const marginSignature =
-    isOffline || form.type !== 'supply'
-      ? ''
-      : form.lines
-          .map((l) => `${l.key}:${l.stud?.id ?? ''}:${l.unit}:${l.rate}`)
-          .join('|');
-  const marginAlerts = marginState.sig === marginSignature ? marginState.alerts : {};
-  useEffect(() => {
-    if (!marginSignature) return;
-    const candidates = form.lines.map((line, idx) => ({ line, idx })).filter(({ line }) => !f.isBlank(line));
-    if (!candidates.some(({ line }) => line.stud && /^\d+(\.\d{1,4})?$/.test(line.rate))) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void (async () => {
-        const res = await api<MarginCheckReply>('/api/ai/margin-check', 'POST', {
-          bill_type: form.type,
-          items: candidates.map(({ line }) => ({
-            stud_item_id: line.stud?.id ?? null,
-            billing_unit: line.unit,
-            confirmed_rate: /^\d+(\.\d{1,4})?$/.test(line.rate)
-              ? { amount_inr: line.rate, per_unit: line.unit, per_quantity: '1' }
-              : null,
-          })),
-        });
-        if (cancelled || !res.ok) return;
-        const next: Record<number, string> = {};
-        for (const alert of res.data.margin_alerts) {
-          const target = candidates[alert.line];
-          if (target) next[target.line.key] = LOW_RATE;
-        }
-        setMarginState({ sig: marginSignature, alerts: next });
-      })();
-    }, 300);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [marginSignature, form.type, form.lines]);
-
-  async function applyAiQuickFill(): Promise<void> {
-    const text = aiText.trim();
-    if (!text || aiBusy || isOffline) return;
-    setAiBusy(true);
-    setAiStatus(null);
-    const res = await api<ParsedDraftReply>('/api/ai/parse-bill', 'POST', { text });
-    if (!res.ok) {
-      setAiBusy(false);
-      setAiStatus(res.message);
-      return;
-    }
-    const parsed = res.data;
-    let resolvedCustomer: Customer | null = null;
-    if (parsed.customer_id) {
-      const cRes = await api<Customer>(`/api/customers/${parsed.customer_id}`);
-      if (cRes.ok) resolvedCustomer = cRes.data;
-    } else if (parsed.customer_query) {
-      const found = await searchCustomers(parsed.customer_query);
-      if (found.length === 1) resolvedCustomer = found[0]!.value;
-    }
-
-    const builtLines: f.FormLine[] = [];
-    for (let idx = 0; idx < parsed.items.length; idx += 1) {
-      const item = parsed.items[idx]!;
-      let baseLine = f.blankLine(idx + 1, parsed.bill_type);
-      let resolvedStud: StudItem | null = null;
-      if (item.stud_item_id) {
-        const sRes = await api<StudItem>(`/api/stud-items/${item.stud_item_id}`);
-        if (sRes.ok) resolvedStud = sRes.data;
-      } else if (item.item_query) {
-        resolvedStud = await onlyStudByCode(item.item_query);
-      }
-      if (resolvedStud) {
-        baseLine = f.pickStud(baseLine, resolvedStud, parsed.bill_type);
-      } else {
-        baseLine = { ...baseLine, text: item.item_query };
-      }
-      if (item.billing_unit) {
-        baseLine = f.changeUnit(baseLine, item.billing_unit, parsed.bill_type);
-      }
-      const rateBlocked = parsed.warnings.some(
-        (w) =>
-          w.path === `items[${idx}].rate_mention` &&
-          (w.code === 'RATE_AMBIGUOUS' || w.code === 'RATE_MISSING' || w.code === 'RATE_UNIT_MISMATCH'),
-      );
-      const parsedRate = parseNumericRateFromMention(item.rate_mention, rateBlocked);
-      baseLine = {
-        ...baseLine,
-        quantity: item.quantity ?? '',
-        rate: parsedRate || baseLine.rate,
-      };
-      builtLines.push(baseLine);
-    }
-
-    const hasCustomerInNote = resolvedCustomer !== null || Boolean(parsed.customer_query);
-    if (hasCustomerInNote) setOnlyHere(null);
-    setForm((old) => ({
-      ...f.changeType(old, parsed.bill_type),
-      customer: hasCustomerInNote ? resolvedCustomer : old.customer,
-      customerText: resolvedCustomer?.name ?? parsed.customer_query ?? old.customerText,
-      newCustomer: hasCustomerInNote ? null : old.newCustomer,
-      dueDate: hasCustomerInNote ? null : old.dueDate,
-      lines: f.withTrailingBlank(builtLines.length > 0 ? builtLines : old.lines, parsed.bill_type),
-      packing: parsed.delivery.packing_charge ? trimZeros(parsed.delivery.packing_charge.amount_inr) : old.packing,
-      freight: parsed.delivery.delivery_charge ? trimZeros(parsed.delivery.delivery_charge.amount_inr) : old.freight,
-      freightPaidBy: parsed.delivery.freight_paid_by ?? old.freightPaidBy,
-      transport: {
-        ...old.transport,
-        vehicle_no: parsed.delivery.vehicle_no ?? old.transport.vehicle_no,
-      },
-    }));
-    if (hasCustomerInNote) void loadLots(resolvedCustomer);
-    setAiBusy(false);
-    setAiStatus(parsed.warnings.length > 0 ? 'Filled, but something was not clear. Check every box before you save.' : 'Filled. Check every box before you save.');
-  }
-
-  function startVoiceMic(): void {
-    if (isOffline || listening) return;
-    // The PC app has no speech service of its own (specs/desktop-app.md, "Voice").
-    if (desktopBridge() !== null) {
-      setAiStatus(VOICE_IN_PC_APP);
-      return;
-    }
-    const SpeechCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => {
-          lang: string;
-          interimResults: boolean;
-          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-          onerror: (() => void) | null;
-          onend: (() => void) | null;
-          start: () => void;
-        };
-        webkitSpeechRecognition?: new () => {
-          lang: string;
-          interimResults: boolean;
-          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-          onerror: (() => void) | null;
-          onend: (() => void) | null;
-          start: () => void;
-        };
-      }
-    ).SpeechRecognition ??
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => {
-            lang: string;
-            interimResults: boolean;
-            onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-            onerror: (() => void) | null;
-            onend: (() => void) | null;
-            start: () => void;
-          };
-        }
-      ).webkitSpeechRecognition;
-
-    if (!SpeechCtor) {
-      setAiStatus('This browser cannot listen. Type it here instead.');
-      return;
-    }
-    const rec = new SpeechCtor();
-    rec.lang = 'ta-IN';
-    rec.interimResults = false;
-    setListening(true);
-    rec.onresult = (ev) => {
-      const transcript = ev.results[0]?.[0]?.transcript ?? '';
-      if (transcript) setAiText((prev) => (prev ? `${prev} ${transcript}` : transcript));
-    };
-    rec.onerror = () => {
-      setListening(false);
-      setAiStatus(VOICE_FAILED);
-    };
-    rec.onend = () => setListening(false);
-    rec.start();
-  }
-
-  async function save(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    if (busy || saved) return;
-    if (form.newCustomer) {
-      setError('Finish the new customer first: Save and use in this bill');
-      return putCursor({ place: 'customer' });
-    }
-    if ('problem' in preview || !bill) {
-      setError('problem' in preview ? preview.problem : 'Check the bill');
-      return putCursor(f.firstUnfinished(form));
-    }
-    setBusy(true);
-    setError(null);
-    const draft = f.toDraft(form, bill);
-    if (engine) {
-      try {
-        await saver.stop();
-        await engine.enqueue({ form, draft, customer: form.customer?.name ?? '', total_paise: bill.detail.amounts.grand_total_paise });
-        setSaved({ issued: null });
-        void engine.syncNow();
-        return;
-      } catch {
-        // Disk full or store broken: fall through and send it straight away.
-      }
-    }
-    const result = await api<Issued>('/api/invoices/sync', 'POST', draft);
-    setBusy(false);
-    if (result.ok) setSaved({ issued: result.data });
-    else setError(result.message);
-  }
+  }, [cursor, latest]);
 
   if (saved) {
     return (
@@ -789,10 +428,11 @@ function Step({ no, done = false, note, children }: { no: number; done?: boolean
   );
 }
 
-const addLabel = (typed: string): string => `+ Add ‘${typed}’ as new customer`;
+// Shared with the Classic invoice (classic-invoice.tsx), like AddressBox and Lots below.
+export const addLabel = (typed: string): string => `+ Add ‘${typed}’ as new customer`;
 
 /** Rule 46, where it is needed: the bill stays as it is, and the customer gets the address for good. */
-function AddressBox({ customer, engine, onSaved }: { customer: Customer; engine: OfflineEngine | null; onSaved: (customer: Customer) => void }) {
+export function AddressBox({ customer, engine, onSaved }: { customer: Customer; engine: OfflineEngine | null; onSaved: (customer: Customer) => void }) {
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -839,7 +479,7 @@ function Sum({ label, paise }: { label: string; paise: number }) {
   return <div className="flex justify-between gap-3"><span>{label}</span><span className="tabular-nums">{formatPaise(paise)}</span></div>;
 }
 
-function Lots({ form, onChange }: { form: f.BillForm; onChange: (lotId: string, change: Partial<f.FormReturn>) => void }) {
+export function Lots({ form, onChange }: { form: f.BillForm; onChange: (lotId: string, change: Partial<f.FormReturn>) => void }) {
   if (!form.customer) return null;
   return (
     <section className="grid gap-3 px-4.5 pt-4 pb-4.5" aria-label="Customer material going back">

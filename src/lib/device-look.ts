@@ -20,6 +20,9 @@ export const LOOK_SCRIPT =
   `try{document.documentElement.dataset.look=localStorage.getItem(${JSON.stringify(LOOK_KEY)})==='new'?'new':'classic'}` +
   `catch(e){document.documentElement.dataset.look='classic'}`;
 
+/** Said on window when this device changes its look, for screens that draw differently in each. */
+export const LOOK_EVENT = 'studflow-look';
+
 export function keepLook(look: Look): void {
   try {
     window.localStorage.setItem(LOOK_KEY, look);
@@ -27,4 +30,19 @@ export function keepLook(look: Look): void {
     // blocked: the look holds for this visit only
   }
   document.documentElement.dataset.look = look;
+  window.dispatchEvent(new Event(LOOK_EVENT));
+}
+
+/** Whether Classic shows on this screen now: the look on <html> and the width. */
+export const classicNow = (): boolean => classicShowing(lookFrom(document.documentElement.dataset.look ?? null), window.innerWidth);
+
+/** Calls back when the look or the width may have changed which look shows. */
+export function onLookChange(change: () => void): () => void {
+  const wide = window.matchMedia(`(min-width: ${CLASSIC_FROM_PX}px)`);
+  wide.addEventListener('change', change);
+  window.addEventListener(LOOK_EVENT, change);
+  return () => {
+    wide.removeEventListener('change', change);
+    window.removeEventListener(LOOK_EVENT, change);
+  };
 }

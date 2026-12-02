@@ -37,7 +37,8 @@
   --durga-items: #ffffc0;
   --durga-green-box: #c0ffc0;
   --durga-btn: #008000;
-  --durga-btn-focus: #ff0000;
+  /* Durga's red is #ff0000; a shade deeper, so its white letters keep 4.5 : 1 (5.0). */
+  --durga-btn-focus: #e00000;
   --durga-btn-panel: #ffc0c0;
   --durga-net: #ffc0ff;
   --durga-cgst: #80ffff;
@@ -490,5 +491,222 @@ body {
   }
   .cs-switch {
     @apply my-[3px] mr-2 cursor-pointer rounded-[2px] border border-[#adadad] bg-[#e1e1e1] px-3 text-[13px] text-black hover:border-[#0078d7] hover:bg-[#e5f1fb];
+  }
+
+  /* ---- Classic entry screens (specs/durga-invoice-plan.md): drawn only where Classic shows. */
+  /* The party list shows from 85rem (a 1366 laptop at 100%, the owner's 1536): below that, Item
+     Code / Description needs its room more (classic-invoice-check.mjs measures 1024 to 1536). */
+  .cinv {
+    @apply grid gap-2 text-[15px] text-black;
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+  @media (min-width: 85rem) {
+    .cinv {
+      grid-template-columns: minmax(0, 1fr) 104px 262px;
+    }
+  }
+  .cinv-left {
+    @apply grid min-w-0 content-start gap-3.5;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cbox {
+    @apply relative min-w-0 rounded-[3px] border border-[#b9a98f] px-2.5 pt-3 pb-2;
+  }
+  .chead,
+  .ctax {
+    background: var(--durga-head);
+  }
+  .citems {
+    @apply border-[#c9c37a];
+    background: var(--durga-items);
+  }
+  .ccap {
+    @apply absolute -top-2.5 left-2 px-1 text-[13.5px] font-semibold;
+    background: inherit;
+  }
+  .citems .ccap,
+  .chead-cap {
+    color: #0000ff;
+  }
+  .chead-cap {
+    @apply block text-[13px];
+  }
+  .crow {
+    @apply mt-1.5 flex min-w-0 flex-wrap items-center gap-2 first:mt-0;
+  }
+  .clabel {
+    @apply text-[14px] whitespace-nowrap;
+  }
+  .cfield,
+  .cinv .field {
+    @apply h-8 min-h-8 min-w-0 rounded-none border border-[#7a7a7a] bg-white px-2 py-0.5 text-[15.5px] text-black;
+  }
+  .cfield:focus,
+  .cinv .field:focus {
+    outline: 2px solid #0078d7;
+    outline-offset: -1px;
+  }
+  .cro {
+    @apply flex items-center justify-end bg-[#f0f0f0];
+  }
+  .cnum {
+    @apply text-right;
+  }
+  .cinvno {
+    @apply flex h-[34px] min-w-[9rem] items-center justify-center border border-[#5a8f5a] bg-[#c0ffc0] px-3 font-bold text-[#0000ff];
+    font-family: Verdana, sans-serif;
+  }
+  .cnote {
+    @apply mt-1 text-[13.5px] text-[#333];
+  }
+  .cwarn,
+  .csay {
+    @apply text-[14px] font-semibold text-[#b00000];
+  }
+  .cwarn {
+    @apply mt-1;
+  }
+  .cai {
+    @apply rounded-[15px] bg-[#fffef5];
+  }
+  /* Grows to a second line rather than letting its words out (Transport: "Vehicle, driver, LR, note"). */
+  .csmall {
+    @apply min-h-8 cursor-pointer border border-[#7a7a7a] bg-[#e1e1e1] px-3 py-1 text-[14px] leading-tight text-black hover:bg-[#e5f1fb] disabled:cursor-default disabled:opacity-50;
+  }
+  .centry {
+    @apply grid items-end gap-1.5;
+    grid-template-columns: 80px minmax(0, 1fr) 86px 60px 86px 76px 62px 76px;
+  }
+  /* An input is about 20 letters wide unless told: in these cells it ran under its neighbour. */
+  .centry .cfield {
+    @apply w-full;
+  }
+  .cinv select.cfield {
+    @apply px-1;
+  }
+  .cdue {
+    @apply border-[#b0232f] bg-[#fdf3f3];
+  }
+  .cupdate {
+    @apply h-8 cursor-pointer border border-[#8a8a8a] bg-[#c0ffc0] px-2.5 text-[16px] text-[#c000c0];
+    font-family: 'Times New Roman', serif;
+  }
+  /* A fixed size, taller on a taller screen: a 1366 × 768 laptop keeps the whole bill in view,
+     NET AMOUNT included (classic-invoice-check.mjs bills seven lines and looks). */
+  .cgrid {
+    @apply mt-2 overflow-auto border border-[#8a8a8a] bg-[#ababab];
+    height: clamp(150px, calc(100dvh - 620px), 420px);
+  }
+  .ctable {
+    @apply w-full border-collapse bg-white text-[14.5px];
+  }
+  .ctable th {
+    @apply border-r border-b border-[#bdbdbd] bg-[#f0f0f0] px-1.5 py-1 text-left text-[13.5px] font-normal italic;
+  }
+  .ctable td {
+    @apply border-r border-b border-[#e3e3e3] px-1.5 py-1 whitespace-nowrap;
+  }
+  .ctable th.cnum,
+  .ctable td.cnum {
+    @apply text-right;
+  }
+  .ctable tbody tr {
+    @apply cursor-default outline-none;
+  }
+  .ctable tr[aria-selected='true'] td,
+  .ctable tbody tr:focus td {
+    @apply bg-[#0078d7] text-white;
+  }
+  .cfoot {
+    @apply mt-1.5 flex items-center gap-3;
+  }
+  .cdelhint {
+    @apply bg-[#0000ff] px-2.5 py-0.5 text-[13.5px] font-bold text-white;
+  }
+  .ctinywarn {
+    @apply text-[12.5px] text-[#b00000];
+  }
+  .ctaxgrid {
+    @apply grid items-start gap-3.5;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) 300px;
+  }
+  .ckv {
+    @apply grid items-center gap-x-2 gap-y-1.5;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cred {
+    @apply text-[14px] text-[#c00000];
+  }
+  .cstate {
+    @apply mt-1 flex max-w-full flex-wrap gap-x-4 justify-self-start border border-[#6c6] px-3 py-1 text-[15px];
+    background: var(--durga-state);
+  }
+  .cgst {
+    @apply grid items-center gap-1.5 border border-[#4cc] p-2;
+    grid-template-columns: 52px 56px minmax(0, 1fr);
+    background: var(--durga-cgst);
+  }
+  .cigst {
+    @apply border-[#66c];
+    background: var(--durga-igst);
+  }
+  .cnet {
+    @apply mt-2 flex items-center gap-2.5;
+  }
+  .cnet b {
+    @apply text-[17px] font-black tracking-[0.02em] whitespace-nowrap text-[#008000];
+    font-family: 'Algerian', 'Copperplate Gothic Bold', 'Segoe UI', serif;
+  }
+  /* Room for a bill of 14 lakh (₹14,04,422.00): the check bills one. */
+  .cnet output {
+    @apply flex h-[44px] min-w-0 flex-1 items-center justify-end border border-[#b070b0] px-2 text-[22px] font-bold whitespace-nowrap text-[#006400];
+    background: var(--durga-net);
+  }
+  .ctransport {
+    @apply mt-3 grid gap-2 border-t border-[#d8c3a0] pt-2;
+  }
+  /* Durga's button column: green, the one with the focus red. */
+  .cbtns {
+    @apply flex flex-col items-center gap-2 self-start border border-[#d99] py-2.5;
+    background: var(--durga-btn-panel);
+  }
+  .cbtn {
+    @apply h-9 w-[86px] cursor-pointer border border-[#004d00] text-[15px] text-white;
+    background: var(--durga-btn);
+    font-family: Tahoma, 'Segoe UI', sans-serif;
+  }
+  .cbtn:focus {
+    @apply border-[#900] outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .cbtn:disabled {
+    @apply cursor-default border-[#7aa57a] bg-[#8fbf8f] text-[#f4fbf4];
+  }
+  .cdialog {
+    @apply m-auto min-w-[340px] border border-[#888] bg-[#f0f0f0] p-0 text-black;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+  .cdialog p {
+    @apply px-6 pt-5 pb-4 text-[16px];
+  }
+  .cdialog-btns {
+    @apply flex justify-end gap-2 bg-[#e8e8e8] px-4 py-3;
+  }
+  .cdialog-btn {
+    @apply h-8 w-24 cursor-pointer border border-[#adadad] bg-[#e1e1e1] text-[15px] focus:outline-2 focus:outline-[#0078d7];
+  }
+  .cparties {
+    @apply hidden min-h-0 flex-col self-stretch overflow-hidden border border-[#8a8a8a] bg-[#ababab];
+  }
+  @media (min-width: 85rem) {
+    .cparties {
+      display: flex;
+    }
+  }
+  .cparties-find {
+    @apply bg-[#f0f0f0] p-1.5;
+  }
+  .cparties .cfield {
+    @apply w-full;
   }
 }

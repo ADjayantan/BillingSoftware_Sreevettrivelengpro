@@ -73,7 +73,10 @@ describe('the software speaks easy English', () => {
     // The PC app: what the page says about printing and voice, and the program's own windows.
     .concat(['src/lib/desktop.ts', 'desktop/src/main.ts'])
     // Connecting Google Drive from the Company page.
-    .concat(['src/lib/drive-words.ts']);
+    .concat(['src/lib/drive-words.ts'])
+    // Durga's words on the Classic entry screens (specs/durga-invoice-plan.md), and the bill editor
+    // both looks draw, which speaks from a .ts file since it left screen.tsx.
+    .concat(['src/lib/entry-mode.ts', 'src/app/(app)/billing/use-bill-editor.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

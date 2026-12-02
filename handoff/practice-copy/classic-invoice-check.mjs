@@ -270,6 +270,7 @@ try {
   check(await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main').innerText)`, 20000), 'Enter is Yes: saved, with its bill number');
   check(/Sales Invoice Saved successfully/.test(await main()), 'Durga\'s words: Sales Invoice Saved successfully');
   await picture('invoice-saved-1366');
+  const firstNo = /INV\/26-27\/\d{4}/.exec(await main())?.[0] ?? '';
 
   // Durga's "Check Last Invoice Date": not before the last bill.
   await alt('n');
@@ -301,7 +302,113 @@ try {
   await local('up');
   check(await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main').innerText)`, 60000), 'the cloud is back: it gets its number by itself');
 
-  // Eight lines: the grid keeps its size and shows its newest line; the bill stays on one screen.
+  // Step 2b, a bill already made: found by its number, read-only, edited and updated, found by
+  // party from the list, printed, cancelled with its reason; and offline, Find says why not.
+  const buttonsOpen = () => page.run(`[...document.querySelectorAll('.cbtn')].filter((b) => !b.disabled).map((b) => b.textContent.trim()).join(' ')`);
+  const shortNo = String(Number(firstNo.split('/')[2]));
+  await alt('n');
+  check(await until(`document.querySelector('.cinv') && document.querySelectorAll('.citems .ctable tbody tr').length === 0`), 'a new bill again');
+  check((await buttonsOpen()) === 'New Find Cancel Exit', `an empty bill is Durga's Start: ${await buttonsOpen()}`);
+  await alt('f');
+  check(await until(`document.activeElement?.id === 'c-find'`), 'Alt+F: the cursor goes to the Invoice No. box');
+  check(await until(`document.querySelectorAll('.cbills tbody tr').length > 0`), 'and the bills list shows the latest bills');
+  await enter();
+  check((await said()) === 'Enter Invoice No', `Enter on an empty box asks for the number: ${await said()}`);
+  await type(shortNo);
+  await enter();
+  check(await until(`document.querySelector('.cinvno')?.textContent === ${JSON.stringify(firstNo)}`), `"${shortNo}" finds ${firstNo}`);
+  check((await rows()).length === 3 && (await total()) === newLookTotal, `the bill as saved: ${(await rows()).length} lines, ${await total()}`);
+  check((await said()) === `Found ${firstNo}. Press Edit to change it`, `it says: ${await said()}`);
+  check((await buttonsOpen()) === 'Edit Delete Print Cancel Exit', `Find opens Edit, Delete, Print, Cancel, Exit: ${await buttonsOpen()}`);
+  check(await until(`document.activeElement?.textContent.trim() === 'Edit'`), 'the cursor waits on Edit');
+  check(await page.run(`document.querySelector('[data-entry-box="quantity"] input').disabled && document.querySelector('[aria-label="Customer"]').disabled && !document.querySelector('[aria-label="Say or type the bill"]')`), 'read-only, and Say or type is not there');
+  check(await page.run(`['quantity', 'rate', 'gst'].every((name) => document.querySelector('[data-entry-box="' + name + '"] input').value === '')`), 'the entry row is empty before Edit');
+  check(await page.run(`(() => { const box = document.querySelector('.cbills').getBoundingClientRect(); const table = document.querySelector('.cbills table'); return table.getBoundingClientRect().right <= box.right + 0.5 && [...table.querySelectorAll('td')].every((cell) => cell.classList.contains('cname') || cell.scrollWidth <= cell.clientWidth + 1); })()`), 'the bills list fits its box, every number and amount whole');
+  check(await oneLineHead(), '1366 px: the bill number keeps the header on one line');
+  let bad = await spills();
+  check(bad.length === 0, `a found bill: every box inside its frame${bad.length ? `: ${bad.join('; ')}` : ''}`);
+  await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
+  check((await said()) === 'Edit is not Activated. Click Edit Option before Double Click the Item', `a double-click before Edit: ${await said()}`);
+  await page.size(1536, 864);
+  await sleep(400);
+  await picture('find-1536');
+  await page.size(1366, 768);
+  await sleep(300);
+
+  await alt('e');
+  check((await buttonsOpen()) === 'Update Cancel Exit', `Edit opens Update, Cancel, Exit: ${await buttonsOpen()}`);
+  check(await page.run(`document.querySelector('#c-date').disabled && document.querySelector('[aria-label="Customer"]').disabled && !document.querySelector('[data-entry-box="quantity"] input').disabled`), 'Edit: the date and the party stay, the lines open');
+  bad = await spills();
+  check(bad.length === 0, `in Edit: every box inside its frame${bad.length ? `: ${bad.join('; ')}` : ''}`);
+  await page.size(1536, 864);
+  await sleep(400);
+  await picture('edit-1536');
+  await page.size(1366, 768);
+  await sleep(300);
+  await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
+  check((await at()) === 'quantity' && (await entryValue('quantity')) === '250', `a double-clicked row comes to the entry row: ${await entryValue('quantity')}`);
+  await type('300');
+  await enter();
+  await enter();
+  // By hand: M16 300 × 118.75 = 35,625 (GST 3,206.25 + 3,206.25), M10 2,448 (220.32 + 220.32), M16 10 = 1,187.50 (106.88 + 106.88): 46,327.40.
+  check((await total()) === '₹46,327.00', `the changed bill, ₹46,327.00: ${await total()}`);
+  await alt('u');
+  check((await question()) === 'Are you Sure To Update', `Alt+U, the entry row empty, asks: ${await question()}`);
+  await press('Escape', 'Escape', 27);
+  check((await said()) === 'Sales Invoice Not Modified', `Esc is No: ${await said()}`);
+  await alt('u');
+  await enter(); // with its character, as a keyboard sends it: a button answers only that
+  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Sales Invoice Modified successfully'`, 15000), `Yes: ${await said()}`);
+  check((await buttonsOpen()) === 'Edit Delete Print Cancel Exit' && (await total()) === '₹46,327.00', 'shown again as stored, read-only');
+  const stored = await page.run(`fetch('/api/invoices?q=' + encodeURIComponent(${JSON.stringify(firstNo)})).then((r) => r.json()).then((j) => j.data.rows.find((r) => r.invoice_no === ${JSON.stringify(firstNo)})?.grand_total ?? null)`);
+  check(stored === '46327.00', `the database has the new total, the number kept: ${stored}`);
+
+  await alt('c');
+  check((await buttonsOpen()) === 'New Find Cancel Exit', 'Cancel goes back to Start');
+  await alt('f');
+  await until(`document.activeElement?.id === 'c-find'`);
+  await type('Annai');
+  await enter();
+  check(await until(`document.querySelectorAll('.cbills tbody tr').length > 0 && [...document.querySelectorAll('.cbills tbody tr')].every((r) => r.textContent.includes('ANNAI'))`), 'letters in the box search the list by party');
+  await mouse('.cbills tbody tr:nth-child(1)', 2);
+  check(await until(`document.querySelector('[aria-label="Customer"]')?.value === 'Annai Tools'`), 'a double-click in the list opens that bill');
+
+  await alt('p');
+  check((await question()) === 'Do You want to Print This Report', `Alt+P asks: ${await question()}`);
+  await enter();
+  check(await until(`location.pathname.endsWith('/print') && location.search.includes('copies=all')`, 15000), 'Yes opens the bill\'s print page, all copies');
+  check(await until(`/TRIPLICATE FOR SUPPLIER/.test(document.documentElement.textContent)`, 15000), 'the three copies of Rule 48 are there');
+  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
+
+  await alt('f');
+  await until(`document.activeElement?.id === 'c-find'`);
+  await type(shortNo);
+  await enter();
+  await until(`document.querySelector('.cinvno')?.textContent === ${JSON.stringify(firstNo)}`);
+  await alt('d');
+  check((await question()) === 'Are you Sure To Cancel This Bill. The number stays', `Alt+D asks: ${await question()}`);
+  check(await until(`document.activeElement?.getAttribute('aria-label') === 'Why is it cancelled?'`), 'and asks why, the cursor in the box');
+  await type('ab');
+  check(await page.run(`[...document.querySelectorAll('dialog.cdialog[open] button')].find((b) => b.textContent.trim() === 'Yes').disabled`), 'Yes waits for a reason of 3 letters');
+  await type('c party returned the goods');
+  await enter();
+  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Sales Invoice Cancelled successfully'`, 15000), `Yes: ${await said()}`);
+  check((await buttonsOpen()) === 'Print Cancel Exit', `a cancelled bill opens only: ${await buttonsOpen()}`);
+  check(await page.run(`document.querySelector('.cinvno').textContent === ${JSON.stringify(firstNo)} && /✕ Cancelled: abc party returned the goods/.test(document.querySelector('.chead').innerText)`), 'it keeps its number, and shows the reason');
+
+  await alt('c');
+  await local('down');
+  await alt('f');
+  await sleep(600);
+  if (await page.run(`document.activeElement?.id === 'c-find'`)) {
+    await type(shortNo);
+    await enter();
+  }
+  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Find, Edit, Delete and Print need the internet'`, 15000), `without the cloud: ${await said()}`);
+  await local('up');
+  await alt('c');
+
+  // Seven lines: the grid keeps its size and shows its newest line; the bill stays on one screen.
   await alt('n');
   await until(`document.querySelector('.cinv')`);
   await type('Siruvani');

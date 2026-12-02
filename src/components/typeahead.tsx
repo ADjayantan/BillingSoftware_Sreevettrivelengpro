@@ -6,7 +6,7 @@ import { focusNext } from './enter-advance';
 import { useConnection } from './use-connection';
 
 /** Type, arrow, Enter. Asks the server as you type, so no master list sits in memory. */
-export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked }: {
+export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, disabled = false }: {
   text: string;
   onText: (text: string) => void;
   search: (query: string) => Promise<Option<T>[]>;
@@ -20,6 +20,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   add?: { label: (text: string) => string; onAdd: (text: string) => void } | undefined;
   /** True when an entry is already chosen; false when one must be chosen from the list. */
   picked?: boolean | undefined;
+  /** Shown, not typed in: a bill already made, until Edit (the Classic invoice). */
+  disabled?: boolean;
 }) {
   const listId = useId();
   const offline = useConnection() === 'offline';
@@ -131,6 +133,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         aria-activedescendant={open && active >= 0 && active < count ? `${listId}-${active}` : undefined}
         autoComplete="off"
         autoFocus={autoFocus}
+        disabled={disabled}
         placeholder={placeholder}
         value={text}
         onChange={(event) => {

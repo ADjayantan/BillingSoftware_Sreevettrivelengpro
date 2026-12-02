@@ -1,6 +1,6 @@
 # Step 2 of the Durga look: the Classic invoice, build plan
 
-Status: **approved picture and answers, 1 Dec 2026 ("Yes, all recommended"); built and checked the same day (Progress below); committed 2 Dec with the owner's yes; not deployed.** Design: `specs/durga-look.md`. The owner's picture: Durga's layout (peach header, yellow item box with an entry row and a grid, peach tax box, pink button column, party list on the right) with StudFlow's fields and made-up data.
+Status: **approved picture and answers, 1 Dec 2026 ("Yes, all recommended"); built and checked the same day (Progress below); committed (`e9773b6`) and deployed live on 2 Dec with the owner's yes.** Design: `specs/durga-look.md`. The owner's picture: Durga's layout (peach header, yellow item box with an entry row and a grid, peach tax box, pink button column, party list on the right) with StudFlow's fields and made-up data.
 
 ## The owner's answers for this screen
 
@@ -38,6 +38,43 @@ Status: **approved picture and answers, 1 Dec 2026 ("Yes, all recommended"); bui
 - Task 8: `handoff/practice-copy/classic-invoice-check.mjs` (Edge, practice copy): **75 of 75**. Its first runs found, and it now holds: the look change that lost a bill (above); entry-row boxes running under each other at every width and the description 18 px wide at 1024; Alt+U opening the Utilities menu; "Clear this bill?" asked in the browser's own box, which stops every key of the page (now Durga's box: the editor's `askWith`); the header wrapping and the grid growing until NET AMOUNT fell under the status bar on a 1366 × 768 laptop (the grid now keeps a screen-fitted height and scrolls to its newest line: 24 px to spare there, 26 at 1536 × 864). Also `cdp.mjs` answers a browser box with No and counts it as an error, so no check waits for ever.
 - Unit tests 1388 of 1390 (the 2 are `tests/db/products.test.ts`, migration 011's grants on `quotes_quote_no_seq`, waiting for migration 012 and the owner's yes); typecheck and lint clean; `walk.mjs` and `outage.mjs` all good, `classic-check.mjs` 33 of 33, `print-check.mjs` 28 jobs 0 wrong, `widths.mjs` only the older Bills month list (16 px out at 320 to 768); `/billing` 168.9 KB of 170.
 - Left for step 2b: Find, Edit and Delete on this screen; Durga's "Do You want to Print This Report" with the Print button of Find mode. Known: the party list shows at most 12 parties (`SHOWN`); the new-customer, address and lots boxes keep the new look's style inside Classic's boxes.
+
+## Step 2b: Find, Edit, Delete and Print on the Classic invoice
+
+Status: **approved 2 Dec 2026 ("Yes, all recommended")** after three pictures of the real screen (Find, Edit, Delete; made-up data).
+
+The owner's answers:
+
+1. **Find** (Alt+F): the number in the green Invoice No. box, then Enter. "14" is enough for this year's `INV/26-27/0014`; another year's bill is typed in full. Or the bills list on the right (↑↓ and Enter, or double-click); its box finds by number, party or P.O. (`find_bills`). The bill shows read-only; Edit, Delete, Print, Cancel and Exit open.
+2. **Edit** (Alt+E), then **Update** (Alt+U): the number, the date and the party stay (GST; as the bill page's Edit). Items, rates, GST %, packing, freight, due date, P.O. and note change. "Are you Sure To Update", then "Sales Invoice Modified successfully" or "Sales Invoice Not Modified" (Durga's "& Stock" left out: StudFlow keeps no stock on a bill).
+3. **Delete** (Alt+D) cancels: "Are you Sure To Cancel This Bill. The number stays" with "Why is it cancelled?", then "Sales Invoice Cancelled successfully" or "Sales Invoice Not Cancelled". The database refuses while receipts are on the bill; the words say so.
+4. **Print** (Alt+P): "Do You want to Print This Report"; Yes opens the bill's print page, A4, the three copies (`docs=invoice&copies=all`); A5 is one click there.
+5. The screen still opens on a new bill; while nothing is typed it is Durga's Start (New, Find, Cancel, Exit). Once something is typed it is New, as now.
+6. Find, Edit, Delete and Print need the internet; offline they say so. New bills work offline as before.
+
+Also Durga's: a double-click on a found bill says "Edit is not Activated. Click Edit Option before Double Click the Item".
+
+Constraints:
+
+- An issued bill never goes through the new-bill engine (drafts, queue): it is read with `GET /api/invoices/[id]`, drawn with `f.formFromInvoice`, changed with `PUT /api/invoices/[id]` (`f.toEditDraft`; the server composes it again and refuses `TOTAL_CHANGED`) and cancelled with `POST /api/invoices/[id]/cancel`. No new route, table or migration.
+- Money only from `billing-math.ts` (`previewBill` → `composeBill`), on screen and on the server.
+- The header stays on one line at 1366 px with a number of 16 letters; "Say or type" is not shown for an issued bill.
+- `/billing` first-load stays within 170 KB: all of it is inside the lazy Classic part.
+
+Tasks:
+
+1. **Words and rules** (pure, tests first), `entry-mode.ts`: Durga's words above; `findTarget(text, today)` ("14" → this year's number; a full number as typed; anything else is a search); `screenMode` (Start while a new bill is empty).
+2. **A found bill**, `use-found-bill.ts`: find by number (exact match among `find_bills` rows), read, edit, update, cancel; offline, not found and refusals in words.
+3. **The bills list**, `components/classic/bill-list.tsx`: in place of the party list while finding; its own box searches.
+4. **The Classic invoice**: the four modes, the found bill drawn read-only or in Edit with the same boxes, the questions, the number in the Invoice No. box; Cancel or Esc goes back to Start.
+5. **Checks**: unit tests; `classic-invoice-check.mjs` finds by number and from the list, is refused a double-click, edits and updates (the Sales Register shows the new total), cancels with a reason (the number stays), opens the print page with three copies, and says offline that Find needs the internet; the walks as before.
+
+Progress (2 Dec 2026): all five done; committed the same day with the owner's yes.
+
+- `entry-mode.ts`: the words, `openButtons(mode, { cancelled })`, `newBillMode`, `findTarget`, `foundWords`, `editingWords`; `classic-entry.ts`: `exactBill`, `shortBillNo`. `use-found-bill.ts`: find, open, update, cancel, each ending in an `Outcome` (done, or a sentence). `bill-list.tsx`; `ConfirmDialog` takes a reason (`field`; Yes waits for 3 letters, and the letters typed there answer nothing); `ButtonColumn` takes `cancelled`; `Typeahead` takes `disabled`. The new-bill editor is untouched.
+- On a found bill the entry row shows nothing until Edit (the blank line's HSN and carried GST % only confused), Received shows what came in (receipts stay on the bill's page), and the note is the one dispatch detail Edit changes. A labour bill's lots, the dispatch and the product IDs of the lines are not shown here: the bill's page has them.
+- One width (10.25rem) for "On Save", a number of 16 letters and the Find box keeps the header on one line at 1366; while a bill is looked for, the bills list shows at every width.
+- Checks: unit tests 1408 of 1410 (the 2 of migration 011); typecheck and lint clean; `classic-invoice-check.mjs` **114 of 114** (step 2b: Start, "17" finds INV/26-27/0017, read-only, the double-click refused, Edit, ₹46,327.00 updated and read back from the database, a party search in the list, Print with three copies, a cancel with its reason, offline); `walk.mjs` and `outage.mjs` all good, `classic-check.mjs` 33 of 33, `print-check.mjs` 28 jobs 0 wrong, `widths.mjs` only the older Bills month list; `/billing` 168.9 KB.
 
 ## Review focus
 

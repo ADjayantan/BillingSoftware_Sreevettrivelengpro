@@ -4,6 +4,8 @@
  * owner, 1 Dec 2026). Pure.
  */
 
+import { financialYear } from './india';
+
 export type EntryMode = 'start' | 'new' | 'find' | 'edit';
 
 export type EntryButton = 'new' | 'find' | 'edit' | 'update' | 'save' | 'delete' | 'print' | 'cancel' | 'exit';
@@ -28,10 +30,14 @@ const OPEN: Record<EntryMode, readonly EntryButton[]> = {
   edit: ['update', 'cancel', 'exit'],
 };
 
-/** The buttons a mode opens, in the column's order; the rest are greyed. */
-export function openButtons(mode: EntryMode): ReadonlySet<EntryButton> {
-  return new Set(BUTTONS.map(({ id }) => id).filter((id) => OPEN[mode].includes(id)));
+/** The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be printed. */
+export function openButtons(mode: EntryMode, { cancelled = false }: { cancelled?: boolean } = {}): ReadonlySet<EntryButton> {
+  const open = OPEN[mode].filter((id) => !(cancelled && (id === 'edit' || id === 'delete')));
+  return new Set(BUTTONS.map(({ id }) => id).filter((id) => open.includes(id)));
 }
+
+/** Durga's Start is an empty new bill: until something is typed, New and Find work (step 2b). */
+export const newBillMode = (empty: boolean): 'start' | 'new' => (empty ? 'start' : 'new');
 
 export const SAY = {
   saveAsk: 'Are you Sure To Save',
@@ -47,7 +53,39 @@ export const SAY = {
   // StudFlow's own: a person types the GST % (specs/company-products.md).
   enterGst: 'Enter GST %',
   deleteKey: 'Press Delete Key for Delete Items',
+  // Step 2b: a bill already made. Durga says "& Stock": StudFlow keeps no stock on a bill.
+  updateAsk: 'Are you Sure To Update',
+  modified: 'Sales Invoice Modified successfully',
+  notModified: 'Sales Invoice Not Modified',
+  // Delete cancels: GST keeps every number, so Durga's "Deleted" would not be true.
+  cancelled: 'Sales Invoice Cancelled successfully',
+  notCancelled: 'Sales Invoice Not Cancelled',
+  whyCancel: 'Why is it cancelled?',
+  enterNumber: 'Enter Invoice No',
+  editFirst: 'Edit is not Activated. Click Edit Option before Double Click the Item',
+  // StudFlow's own: old bills are kept in the cloud, not on this PC.
+  needsInternet: 'Find, Edit, Delete and Print need the internet',
+  notFound: 'No bill has this number',
+  noBills: 'No bill found',
+  finishEdit: 'Press Update or Cancel first',
 } as const;
+
+export const foundWords = (number: string): string => `Found ${number}. Press Edit to change it`;
+export const editingWords = (number: string): string => `Editing ${number}: number, date and party stay. Double-click a row to change it`;
+
+/**
+ * What Find looks for: a bill number as the database writes it ('INV/26-27/0014'; a bare number is
+ * in this financial year's series), or words to search for a party or a P.O. Null when nothing is typed.
+ */
+export function findTarget(text: string, today: string): { number: string } | { search: string } | null {
+  const typed = text.trim();
+  if (typed === '') return null;
+  const full = /^INV\/(\d{2}-\d{2})\/(\d{1,9})$/i.exec(typed);
+  if (!full && !/^\d{1,9}$/.test(typed)) return { search: typed };
+  const year = full?.[1] ?? financialYear(today).slice(2);
+  const seq = String(Number(full?.[2] ?? typed)).padStart(4, '0');
+  return { number: `INV/${year}/${seq}` };
+}
 
 /** Durga refuses a bill dated before the last issued one; null when the date may stand. */
 export function lastDateProblem(invoiceDate: string, lastIssued: string | null): string | null {

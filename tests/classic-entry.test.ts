@@ -1,7 +1,7 @@
 // Durga's item entry on the Classic invoice: an entry row above a grid (specs/durga-invoice-plan.md, task 3).
 import { describe, expect, it } from 'vitest';
 import * as f from '@/lib/bill-form';
-import { entryKey, entryProblem, gridLines, removeLine } from '@/lib/classic-entry';
+import { entryKey, entryProblem, exactBill, gridLines, removeLine, shortBillNo } from '@/lib/classic-entry';
 import { SAY } from '@/lib/entry-mode';
 
 /** What the shared editor's patchLine does: change one line, keep the form's blank line last. */
@@ -69,5 +69,20 @@ describe('the Delete key on the grid', () => {
     form = type(form, 2, { ...full, text: 'M12 x 80 EN8 STUD' });
     const after = removeLine(form, 1);
     expect(after.lines.map((line) => line.text)).toEqual(['M12 x 80 EN8 STUD', '']);
+  });
+});
+
+describe('a bill already made, found by its number (step 2b)', () => {
+  it('takes only the bill with exactly this number: the search also matches INV/26-27/00140', () => {
+    const rows = [{ invoice_no: 'INV/26-27/00140' }, { invoice_no: 'INV/26-27/0014' }];
+    expect(exactBill(rows, 'INV/26-27/0014')).toBe(rows[1]);
+    expect(exactBill(rows.slice(0, 1), 'INV/26-27/0014')).toBeNull();
+    expect(exactBill([], 'INV/26-27/0014')).toBeNull();
+  });
+
+  it("shows a number short in the bills list, with its year only when it is not this year's", () => {
+    expect(shortBillNo('INV/26-27/0014', '2026-12-02')).toBe('0014');
+    expect(shortBillNo('INV/25-26/0981', '2026-12-02')).toBe('25-26/0981');
+    expect(shortBillNo('INV/26-27/0014', '2027-04-01')).toBe('26-27/0014');
   });
 });

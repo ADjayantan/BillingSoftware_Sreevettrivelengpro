@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SavedBill } from '@/app/(app)/billing/saved-bill';
+import { BillList } from '@/components/classic/bill-list';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { SAY, type EntryMode } from '@/lib/entry-mode';
@@ -30,6 +31,13 @@ describe('the button column', () => {
     expect(buttons(column('new')).filter(({ on }) => !on).every(({ alt }) => alt === null)).toBe(true);
   });
 
+  it('opens on a found bill Edit, Delete, Print, Cancel and Exit, and on a cancelled one only Print, Cancel and Exit', () => {
+    const open = (cancelled: boolean): string[] =>
+      buttons(renderToStaticMarkup(createElement(ButtonColumn, { mode: 'find', cancelled, onPress: () => undefined }))).filter(({ on }) => on).map(({ text }) => text);
+    expect(open(false)).toEqual(['Edit', 'Delete', 'Print', 'Cancel', 'Exit']);
+    expect(open(true)).toEqual(['Print', 'Cancel', 'Exit']);
+  });
+
   it('opens nothing while the screen is busy', () => {
     expect(buttons(column('new', true)).some(({ on }) => on)).toBe(false);
   });
@@ -52,11 +60,33 @@ describe('the saved bill', () => {
   });
 });
 
+describe('the bills list (step 2b)', () => {
+  it("draws Durga's columns for the bills and its own find box, which searches by number, party or P.O.", () => {
+    const html = renderToStaticMarkup(createElement(BillList, { query: '', onQuery: () => undefined, picked: null, onPick: () => undefined, today: '2026-12-02' }));
+    expect([...html.matchAll(/<th(?:\s[^>]*)?>(.*?)<\/th>/g)].map(([, text]) => text)).toEqual(['Bill No.', 'Date', 'Party Name', 'Net Amt']);
+    expect(html).toMatch(/<input[^>]*aria-label="Find a bill"/);
+    expect(html).toContain('placeholder="Find a bill: number or party"');
+  });
+});
+
 describe('the question box', () => {
   it('asks with Yes and No, Yes first so Enter answers it, and stays closed until asked', () => {
     const html = renderToStaticMarkup(createElement(ConfirmDialog, { text: null, onYes: () => undefined, onNo: () => undefined }));
     expect(html).toMatch(/<dialog[^>]*class="cdialog"/);
     expect(html).not.toMatch(/<dialog[^>]*\bopen\b/);
     expect(buttons(html).map(({ text }) => text)).toEqual(['Yes', 'No']);
+  });
+
+  it('can ask for a reason too (Delete cancels a bill), and Yes waits for 3 letters of it', () => {
+    const ask = (value: string): string =>
+      renderToStaticMarkup(createElement(ConfirmDialog, {
+        text: SAY.deleteAsk, onYes: () => undefined, onNo: () => undefined,
+        field: { label: SAY.whyCancel, value, onChange: () => undefined },
+      }));
+    expect(ask('')).toContain('Why is it cancelled?');
+    expect(ask('')).toMatch(/<input[^>]*aria-label="Why is it cancelled\?"/);
+    expect(buttons(ask('')).map(({ text, on }) => `${text}:${on}`)).toEqual(['Yes:false', 'No:true']);
+    expect(buttons(ask('ab')).find(({ text }) => text === 'Yes')?.on).toBe(false);
+    expect(buttons(ask('Party returned the goods')).find(({ text }) => text === 'Yes')?.on).toBe(true);
   });
 });

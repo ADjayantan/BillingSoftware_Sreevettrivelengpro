@@ -116,7 +116,7 @@ try {
   await enter();
   check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Kongu Pump Works'`), 'Party Name: Enter takes the suggestion');
   check(await until(`document.activeElement?.closest('[data-entry-box="text"]')`), 'and the cursor goes on to Item Code / Description');
-  check(await until(`document.querySelector('.cparties tr[aria-selected="true"]')?.textContent === 'KONGU PUMP WORKS'`), 'the party list marks the party');
+  check(await until(`/^K\\d{3}\\|KONGU PUMP WORKS$/.test([...(document.querySelector('.cparties tr[aria-selected="true"]')?.cells ?? [])].map((c) => c.textContent).join('|'))`), 'the party list marks the party, with its code');
 
   // Line 1, a product: its rate and GST % come with it, so Enter on Rate puts it in the grid.
   await type('M16');

@@ -67,13 +67,13 @@ describe('a customer', () => {
     expect(await pgError(add('Another'))).toMatchObject({ code: '23505', message: expect.stringContaining('customers_pkey') });
   });
 
-  it('is found by name, phone or GSTIN, whatever changes', async () => {
+  it('is found by party code (since 012), name, phone or GSTIN, whatever changes', async () => {
     const text = async (id: string) => (await db.query<{ t: string }>('select search_text as t from public.customers where id = $1', [id])).rows[0]?.t;
-    expect(await text(md.tnCustomerId)).toBe('MURUGAN ENGINEERING WORKS 9876543210 33AABCM1234F1Z4');
+    expect(await text(md.tnCustomerId)).toBe('M001 MURUGAN ENGINEERING WORKS 9876543210 33AABCM1234F1Z4');
     const [plain] = await queryAs<{ id: string }>(db, ACTORS.staff, `insert into public.customers (name) values ('Walk-in') returning id`);
-    expect(await text(plain!.id)).toBe('WALK-IN');
+    expect(await text(plain!.id)).toMatch(/^W\d{3} WALK-IN$/);
     await queryAs(db, ACTORS.staff, `update public.customers set phone = '9000000001' where id = $1`, [plain!.id]);
-    expect(await text(plain!.id)).toBe('WALK-IN 9000000001');
+    expect(await text(plain!.id)).toMatch(/^W\d{3} WALK-IN 9000000001$/);
   });
 });
 

@@ -496,7 +496,8 @@ describe('finding people', () => {
     await drain(pc);
     expect(await unsyncedCustomers(pc, 'only')).toEqual([]);
     expect((await cachedCustomers(pc, 'only here')).map((one) => one.name)).toEqual(['Only Here Party']);
-    expect((await searchCustomers('only here')).map((option) => option.detail)).toEqual(['No GSTIN · Tamil Nadu (33)']);
+    // Once in the cloud it has the code the database gave it (migration 012).
+    expect((await searchCustomers('only here')).map((option) => option.detail)).toEqual(['O001 · No GSTIN · Tamil Nadu (33)']);
     pc.close();
   });
 

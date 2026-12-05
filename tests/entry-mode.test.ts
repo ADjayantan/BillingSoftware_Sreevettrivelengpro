@@ -24,6 +24,12 @@ describe("Durga's button column", () => {
     expect([...openButtons('find', { cancelled: false })]).toEqual(['edit', 'delete', 'print', 'cancel', 'exit']);
   });
 
+  it('keeps grey what a screen does not have yet: the Party Master prints in the reports step', () => {
+    expect([...openButtons('find', { without: ['print'] })]).toEqual(['edit', 'delete', 'cancel', 'exit']);
+    expect([...openButtons('start', { without: ['print'] })]).toEqual(['new', 'find', 'cancel', 'exit']);
+    expect([...openButtons('new', { without: [] })]).toEqual(['save', 'cancel', 'exit']);
+  });
+
   it("is Durga's Start while a new bill is empty, so New and Find work until something is typed", () => {
     expect(newBillMode(true)).toBe('start');
     expect(newBillMode(false)).toBe('new');

@@ -32,7 +32,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const adding = add && text.trim() !== '' ? add : undefined;
+  // A party's code typed exactly: that party is meant, not a new one named like a code.
+  const adding = add && text.trim() !== '' && !options.some((option) => option.exact) ? add : undefined;
   const count = options.length + (adding ? 1 : 0);
 
   function lookUp(query: string): void {

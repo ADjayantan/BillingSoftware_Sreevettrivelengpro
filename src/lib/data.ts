@@ -17,7 +17,7 @@ import * as q from '@/lib/schemas/quotes';
  * them as JSON numbers, which JavaScript reads as floating point.
  */
 export const CUSTOMER_COLUMNS =
-  'id,name,gstin,phone,state_code,is_sez,credit_days,address,opening_balance::text,is_active';
+  'id,name,gstin,phone,state_code,is_sez,credit_days,address,opening_balance::text,is_active,party_code,mobile,email,contact_person,contact_mobile,gst_date::text';
 export const STUD_COLUMNS =
   'id,product_no,name,sku_code,search_text,diameter_mm::text,length_mm::text,thread_type,material_grade,hsn_sac,gst_rate_percent::text,unit_weight_kg::text,unit_weight_is_manual,default_rate_per_piece::text,default_rate_per_kg::text,is_active';
 export const LOT_COLUMNS =
@@ -54,7 +54,7 @@ const from = (page: number): number => (page - 1) * PAGE_SIZE;
 
 export async function listCustomers(db: SupabaseClient, q: string, page: number): Promise<Page<m.Customer>> {
   let request = db.from('customers').select(CUSTOMER_COLUMNS).order('name').order('id').range(from(page), from(page) + PAGE_SIZE);
-  if (q) request = request.ilike('search_text', likePattern(q)); // name, phone or GSTIN
+  if (q) request = request.ilike('search_text', likePattern(q)); // party code, name, phone, mobile or GSTIN (012)
   return toPage(m.customerRow, must(await request), page);
 }
 

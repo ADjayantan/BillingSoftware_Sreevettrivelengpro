@@ -41,9 +41,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   );
   return (
     <>
-      <PageHead title="Customers" note={note} />
       <CustomersView
-        key={openNew ? 'new' : 'list'} openNew={openNew} rows={found.rows} today={today} order={order}
+        key={openNew ? 'new' : 'list'} openNew={openNew} rows={found.rows} today={today} order={order} head={<PageHead title="Customers" note={note} />}
         pager={<Pager path="/customers" page={page} hasMore={found.hasMore} params={keep} />}
         search={<SearchBox path="/customers" q={q} label="Name, phone or GSTIN" keep={{ sort: keep.sort }} />}
       />

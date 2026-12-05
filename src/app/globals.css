@@ -453,6 +453,11 @@ body {
       @apply mt-2 mb-[42px] min-h-[calc(100dvh-86px)] border border-[#8f8f8f];
       background: var(--durga-window);
     }
+    /* A page the server draws in the new look and a PC shows as Durga's screen (customers/view.tsx):
+       hidden from the first paint, so it never flashes before the Classic screen. */
+    html[data-look='classic'] .look-new-only {
+      display: none;
+    }
   }
   .cm {
     @apply relative flex;
@@ -752,5 +757,78 @@ body {
   }
   .cparties .cfield {
     @apply w-full;
+  }
+
+  /* ---- Durga's Party Master (specs/durga-party-plan.md, task 4): four boxes, and its list of
+     parties at every Classic width (a party is found there more than typed). */
+  .cparty {
+    grid-template-columns: minmax(0, 1fr) 104px 262px;
+  }
+  .cparty .cpm-list {
+    display: flex;
+  }
+  .cpm-row {
+    @apply mt-1.5 grid items-center gap-x-2.5 first-of-type:mt-0;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+  .cpm-grid {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem minmax(0, 1fr);
+  }
+  .cpm-grid .cfield {
+    @apply w-full;
+  }
+  .cpm-code {
+    @apply w-[5.5rem] shrink-0 text-center font-bold text-[#0000ff] placeholder:font-normal;
+    font-family: Verdana, sans-serif;
+  }
+  /* After .cfield, whose height is one line. */
+  .cpm-address {
+    @apply h-16 w-full resize-y py-1.5 leading-snug;
+  }
+  .creg {
+    @apply border-[#7fb07f];
+    background: var(--durga-green-box);
+  }
+  .creg .ccap {
+    color: #0000ff;
+  }
+  .cmem {
+    @apply font-bold text-[#c00000];
+    font-family: 'Times New Roman', serif;
+  }
+  .cpm-check {
+    @apply flex items-center gap-1.5 text-[14px];
+  }
+  .cpm-scroll {
+    @apply min-h-0 flex-1 overflow-auto;
+  }
+  /* Code | Party Name in 262 px (the Party Master's list and the bill's): a long name ends in "…",
+     and its row's title has it whole. */
+  .ccodes {
+    table-layout: fixed;
+  }
+  .ccodes th:first-child,
+  .ccodes td:first-child {
+    @apply w-[3.75rem];
+  }
+  .ccodes td + td {
+    @apply overflow-hidden text-ellipsis;
+  }
+  .cpm-name {
+    @apply flex min-w-0 items-baseline gap-1;
+  }
+  .cpm-name > span {
+    @apply min-w-0 overflow-hidden text-ellipsis;
+  }
+  .cpm-name small {
+    @apply shrink-0 text-[11.5px];
+  }
+  /* Weaker than the chosen row's white on blue, which must win. */
+  .cpm-off td {
+    @apply text-[#5f5f5f];
+  }
+  .cpm-more {
+    @apply m-1.5;
   }
 }

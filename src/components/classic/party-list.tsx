@@ -5,9 +5,9 @@ import { searchCustomers } from '@/lib/master-search';
 import type { Customer } from '@/lib/schemas/masters';
 
 /**
- * Durga's party list on the right of an entry screen: double-click or Enter picks. From the cloud,
- * or from this PC's copy when the cloud cannot be reached (searchCustomers). Durga's Code column
- * comes with the party codes of step 3 (specs/durga-look.md).
+ * Durga's party list on the right of an entry screen: Code | Party Name; double-click or Enter
+ * picks. From the cloud, or from this PC's copy when the cloud cannot be reached (searchCustomers),
+ * where a typed code finds its party first. A party saved only on this PC has no code yet.
  */
 export function PartyList({ picked, onPick }: { picked: string | null; onPick: (customer: Customer) => void }) {
   const [find, setFind] = useState('');
@@ -29,12 +29,12 @@ export function PartyList({ picked, onPick }: { picked: string | null; onPick: (
       <div className="cparties-find">
         <input aria-label="Find a party" placeholder="Find a party" data-enter-skip className="cfield" value={find} onChange={(event) => setFind(event.target.value.toUpperCase())} />
       </div>
-      <table className="ctable">
-        <thead><tr><th>Party Name</th></tr></thead>
+      <table className="ctable ccodes">
+        <thead><tr><th>Code</th><th>Party Name</th></tr></thead>
         <tbody>
           {rows.map((customer) => (
             <tr
-              key={customer.id} tabIndex={0} aria-selected={customer.id === picked}
+              key={customer.id} tabIndex={0} aria-selected={customer.id === picked} title={customer.name}
               onDoubleClick={() => onPick(customer)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter') return;
@@ -42,6 +42,7 @@ export function PartyList({ picked, onPick }: { picked: string | null; onPick: (
                 onPick(customer);
               }}
             >
+              <td>{customer.party_code ?? ''}</td>
               <td>{customer.name.toUpperCase()}</td>
             </tr>
           ))}

@@ -13,6 +13,8 @@ export interface Option<T> {
   value: T;
   /** A guess at what was typed, not it: Enter alone never takes one. */
   loose?: true;
+  /** What was typed names this one exactly (a party's code): nothing new to add. */
+  exact?: true;
 }
 
 /** More than this is not a list to choose from. */
@@ -41,20 +43,35 @@ async function cloudOrCache<T>(path: string, cached: (engine: OfflineEngine) => 
 }
 
 export const customerDetail = (customer: Customer): string =>
-  `${customer.gstin ?? 'No GSTIN'} · ${stateLabel(customer.state_code)}${customer.is_sez ? ' · SEZ' : ''}`;
+  `${customer.party_code ? `${customer.party_code} · ` : ''}${customer.gstin ?? 'No GSTIN'} · ${stateLabel(customer.state_code)}${customer.is_sez ? ' · SEZ' : ''}`;
+
+/** A typed party code puts that party first: a Durga code like KPW may also sit inside a name or GSTIN. */
+export function codeFirst<T extends { party_code: string | null }>(rows: readonly T[], q: string): T[] {
+  const code = q.trim().toUpperCase();
+  return [...rows.filter((row) => row.party_code === code), ...rows.filter((row) => row.party_code !== code)];
+}
+
+/**
+ * The parties to offer for what was typed: those saved only on this PC first (no code yet), then the
+ * cloud's (or this PC's copy) with a typed code's party on top; never a DE-ACTIVE one.
+ */
+export function customerOptions(cloud: readonly Customer[], here: readonly Customer[], q: string): Option<Customer>[] {
+  const waiting = new Set(here.map((customer) => customer.id));
+  const code = q.trim().toUpperCase();
+  return [
+    ...here.map((customer) => ({ key: customer.id, label: customer.name, detail: `${customerDetail(customer)} · new, saved on this device`, value: customer })),
+    ...codeFirst(cloud, q)
+      .filter((row) => row.is_active && !waiting.has(row.id))
+      .map((row) => ({ key: row.id, label: row.name, detail: customerDetail(row), value: row, ...(row.party_code === code ? { exact: true as const } : {}) })),
+  ].slice(0, SHOWN);
+}
 
 export async function searchCustomers(q: string): Promise<Option<Customer>[]> {
   const [rows, here] = await Promise.all([
     cloudOrCache(`/api/customers?${new URLSearchParams({ q }).toString()}`, (engine) => engine.cachedCustomers(q)),
     offlineEngine().then((engine) => engine?.unsyncedCustomers(q) ?? []).catch(() => []),
   ]);
-  const waiting = new Set(here.map((customer) => customer.id));
-  return [
-    ...here.map((customer) => ({ key: customer.id, label: customer.name, detail: `${customerDetail(customer)} · new, saved on this device`, value: customer })),
-    ...rows
-      .filter((row) => row.is_active && !waiting.has(row.id))
-      .map((row) => ({ key: row.id, label: row.name, detail: customerDetail(row), value: row })),
-  ].slice(0, SHOWN);
+  return customerOptions(rows, here, q);
 }
 
 export async function searchStuds(q: string): Promise<Option<StudItem>[]> {

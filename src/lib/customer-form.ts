@@ -1,5 +1,6 @@
 /** A new customer while it is typed inside a bill, and what is made of it. Pure. */
 import { GST_STATES, isValidGstin } from './india';
+import { NO_PARTY_DETAILS } from './party-details';
 import type { Customer } from './schemas/masters';
 
 export interface CustomerForm {
@@ -102,6 +103,6 @@ export function localCustomer(form: CustomerForm): Customer {
   const body = customerBody(form);
   return {
     id: body.id, name: body.name, gstin: body.gstin || null, phone: body.phone || null, state_code: body.state_code, is_sez: body.is_sez,
-    credit_days: body.credit_days, address: body.address || null, opening_balance: body.opening_balance, is_active: true,
+    credit_days: body.credit_days, address: body.address || null, opening_balance: body.opening_balance, is_active: true, ...NO_PARTY_DETAILS,
   };
 }

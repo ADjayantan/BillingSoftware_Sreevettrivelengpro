@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanGstin, customerBody, customerProblem, firstField, gstinHint, localCustomer, newCustomer, newCustomerFrom, stateOf, type CustomerForm } from '@/lib/customer-form';
 import { lookAlikes, nameKey, sameName } from '@/lib/customer-match';
+import { NO_PARTY_DETAILS } from '@/lib/party-details';
 import { customerInput } from '@/lib/schemas/masters';
 
 const ID = '00000000-0000-4000-8000-00000000000a';
@@ -73,7 +74,7 @@ describe('the form', () => {
 
   it('is a customer the bill can use before the books know it', () => {
     expect(localCustomer(form({ registered: true, gstin: GSTIN, address: ' SIDCO ', phone: '98765 43210', creditDays: '7', openingBalance: '-5' }))).toEqual({
-      id: ID, name: 'Sri Balaji Fabricators', gstin: GSTIN, phone: '9876543210', state_code: '33', is_sez: false, credit_days: 7, address: 'SIDCO', opening_balance: '-5', is_active: true,
+      id: ID, name: 'Sri Balaji Fabricators', gstin: GSTIN, phone: '9876543210', state_code: '33', is_sez: false, credit_days: 7, address: 'SIDCO', opening_balance: '-5', is_active: true, ...NO_PARTY_DETAILS,
     });
     expect(localCustomer(form())).toMatchObject({ gstin: null, phone: null, address: null, state_code: '33' });
   });

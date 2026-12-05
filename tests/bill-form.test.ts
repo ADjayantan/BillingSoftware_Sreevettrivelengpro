@@ -4,6 +4,7 @@ import * as f from '@/lib/bill-form';
 import { buildSyncPayload, composeBill } from '@/lib/bill-draft';
 import { newCustomer } from '@/lib/customer-form';
 import { billDraft } from '@/lib/schemas/invoices';
+import { NO_PARTY_DETAILS } from '@/lib/party-details';
 import type { Customer, StudItem } from '@/lib/schemas/masters';
 
 const nut: StudItem = {
@@ -18,7 +19,7 @@ const stud: StudItem = {
 };
 const plating: StudItem = { ...nut, id: '00000000-0000-4000-8000-00000000000c', product_no: 3, name: 'Zinc plating', sku_code: 'P0003', hsn_sac: '998873', gst_rate_percent: '12.00', default_rate_per_piece: null, default_rate_per_kg: '22.000000' };
 
-const customer: Customer = { id: '00000000-0000-4000-8000-00000000000d', name: 'Murugan', gstin: null, phone: null, state_code: '33', is_sez: false, credit_days: 0, address: null, opening_balance: '0.00', is_active: true };
+const customer: Customer = { id: '00000000-0000-4000-8000-00000000000d', name: 'Murugan', gstin: null, phone: null, state_code: '33', is_sez: false, credit_days: 0, address: null, opening_balance: '0.00', is_active: true, ...NO_PARTY_DETAILS };
 const TEMP = 'OFFLINE-00000000-0000-4000-8000-000000000000';
 const blank = (key = 1, type: f.BillType = 'supply') => f.blankLine(key, type);
 const bill = (lines: f.FormLine[], type: f.BillType = 'supply'): f.BillForm => ({ ...f.newBill(TEMP, '2026-11-23', type), customer, lines });

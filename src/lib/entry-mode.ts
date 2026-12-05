@@ -30,9 +30,15 @@ const OPEN: Record<EntryMode, readonly EntryButton[]> = {
   edit: ['update', 'cancel', 'exit'],
 };
 
-/** The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be printed. */
-export function openButtons(mode: EntryMode, { cancelled = false }: { cancelled?: boolean } = {}): ReadonlySet<EntryButton> {
-  const open = OPEN[mode].filter((id) => !(cancelled && (id === 'edit' || id === 'delete')));
+/**
+ * The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be
+ * printed. `without` is what a screen does not have yet (the Party Master prints in the reports step).
+ */
+export function openButtons(
+  mode: EntryMode,
+  { cancelled = false, without = [] }: { cancelled?: boolean; without?: readonly EntryButton[] | undefined } = {},
+): ReadonlySet<EntryButton> {
+  const open = OPEN[mode].filter((id) => !(cancelled && (id === 'edit' || id === 'delete')) && !without.includes(id));
   return new Set(BUTTONS.map(({ id }) => id).filter((id) => open.includes(id)));
 }
 

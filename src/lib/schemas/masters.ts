@@ -9,6 +9,19 @@ const gstin = z
   .toUpperCase()
   .pipe(z.union([z.literal('').transform(() => null), z.string().refine(isValidGstin, 'This GSTIN is not valid: check each character')]));
 
+/**
+ * Durga's Party Master fields (migration 012). Sent empty: null, cleared (an empty code asks the
+ * database for one). Not sent: left out, so the column stays as it is; a screen that does not know
+ * these fields never clears them.
+ */
+const orKept = <T extends z.ZodType>(field: T) => z.union([z.null(), field]).optional();
+const blank = z.literal('').transform(() => null);
+const partyCode = z.string().trim().pipe(z.union([blank, z.string().toUpperCase().regex(/^[A-Z][A-Z0-9]{0,4}$/, 'A party code is a letter and up to 4 more letters or digits, like K001')]));
+const partyPhone = z.union([blank, c.phone]);
+const email = z.string().trim().pipe(z.union([blank, z.email('This e-mail does not look right').max(120)]));
+const contactPerson = z.string().trim().pipe(z.union([blank, z.string().max(60)]));
+const gstDate = z.union([blank, c.isoDate]);
+
 export const customerInput = z
   .object({
     name: c.requiredText(120),
@@ -20,6 +33,16 @@ export const customerInput = z
     address: c.optionalText(500),
     opening_balance: c.signedRupees.default('0'),
     is_active: z.boolean().default(true),
+    party_code: orKept(partyCode),
+    mobile: orKept(partyPhone),
+    email: orKept(email),
+    contact_person: orKept(contactPerson),
+    contact_mobile: orKept(partyPhone),
+    gst_date: orKept(gstDate),
+  })
+  .refine((value) => !value.gst_date || value.gstin !== null, {
+    path: ['gst_date'],
+    message: 'A GST date needs the GSTIN',
   })
   .refine((value) => value.gstin === null || value.gstin.startsWith(value.state_code), {
     path: ['state_code'],
@@ -45,6 +68,13 @@ export const customerRow = z.object({
   address: z.string().nullable(),
   opening_balance: z.string(),
   is_active: z.boolean(),
+  // Migration 012. A copy kept on a PC from before it, or a customer only this device has, has none.
+  party_code: z.string().nullable().default(null),
+  mobile: z.string().nullable().default(null),
+  email: z.string().nullable().default(null),
+  contact_person: z.string().nullable().default(null),
+  contact_mobile: z.string().nullable().default(null),
+  gst_date: z.string().nullable().default(null),
 });
 export type Customer = z.infer<typeof customerRow>;
 

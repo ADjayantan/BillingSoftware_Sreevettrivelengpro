@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
+import { LoadOrElse } from '@/components/load-or-else';
 import { useAltN } from '@/components/use-alt-n';
 import { api } from '@/lib/api-client';
+import { classicNow, onLookChange } from '@/lib/device-look';
 import { GST_STATES, daysBetween, isValidGstin, stateLabel } from '@/lib/india';
 import { initials } from '@/lib/look';
 import { decimalToPaise, formatRupees } from '@/lib/money';
@@ -34,7 +36,9 @@ function Balance({ row, today }: { row: CustomerBalance; today: string }) {
   );
 }
 
-export function CustomersView({ rows, today, search, order, pager, openNew }: {
+interface ViewProps {
+  /** The page's title and what it says about balances: the new look's own. */
+  head: ReactNode;
   rows: CustomerBalance[];
   today: string;
   search: ReactNode;
@@ -42,11 +46,46 @@ export function CustomersView({ rows, today, search, order, pager, openNew }: {
   order: ReactNode;
   pager: ReactNode;
   openNew: boolean;
-}) {
+}
+
+const ClassicParty = lazy(() => import('./classic-party'));
+
+/**
+ * Durga's Party Master where Classic shows (specs/durga-party-plan.md), else the new look's list.
+ * The server draws the new look; on a Classic PC `look-new-only` keeps it hidden from the first
+ * paint, so it never flashes before the Party Master. If Classic cannot load, the new look opens.
+ */
+export function CustomersView(props: ViewProps) {
+  const classic = useSyncExternalStore(onLookChange, classicNow, () => false);
+  const newLook = <NewLookCustomers {...props} />;
+  if (!classic) return <div className="look-new-only">{newLook}</div>;
+  return (
+    <LoadOrElse fallback={newLook}>
+      <Suspense fallback={<p className="text-muted" role="status">Opening…</p>}>
+        <ClassicParty />
+      </Suspense>
+    </LoadOrElse>
+  );
+}
+
+function NewLookCustomers({ head, rows, today, search, order, pager, openNew }: ViewProps) {
   const [editing, setEditing] = useState<Customer | 'new' | null>(openNew ? 'new' : null);
+  const [problem, setProblem] = useState<string | null>(null);
   useAltN(() => setEditing('new'));
+  /**
+   * The form opens on the whole customer: a row of the list has no party code, mobile or contact
+   * (customer_balances), and a form that showed them empty would clear them on Save.
+   */
+  async function open(id: string): Promise<void> {
+    setProblem(null);
+    const reply = await api<Customer>(`/api/customers/${id}`);
+    if (reply.ok) setEditing(reply.data);
+    else setProblem(reply.message);
+  }
   return (
     <>
+      {head}
+      {problem ? <div className="mb-4"><Notice tone="warn">{problem}</Notice></div> : null}
       {editing ? <CustomerForm key={editing === 'new' ? 'new' : editing.id} customer={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
       <section className="card overflow-hidden p-0" aria-label="Customers">
         <div className="flex flex-wrap gap-2 p-3">
@@ -64,7 +103,7 @@ export function CustomersView({ rows, today, search, order, pager, openNew }: {
                   <span className="flex items-center gap-3">
                     <span className="face max-side:hidden" aria-hidden>{initials(row.name)}</span>
                     <span className="min-w-0">
-                      <button type="button" className="row-link wrap-anywhere" onClick={() => setEditing(row)}>{row.name}</button>
+                      <button type="button" className="row-link wrap-anywhere" onClick={() => void open(row.id)}>{row.name}</button>
                       <small className="block text-[13px] text-muted">
                         {[row.phone, row.is_active ? null : 'not in use'].filter(Boolean).join(' · ')}
                         <span className="max-lg:hidden">{row.phone ? ' · ' : ''}{stateLabel(row.state_code)} · {row.credit_days} days credit</span>
@@ -115,9 +154,12 @@ function CustomerForm({ customer, onClose }: { customer: Customer | null; onClos
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string): string => String(form.get(name) ?? '');
+    // Every box the form shows is sent: an empty one clears it; an empty code asks the database for one.
     const body = {
       name: text('name'), gstin, phone: text('phone'), state_code: state, is_sez: form.has('is_sez'),
       credit_days: Number(text('credit_days')), address: text('address'), opening_balance: text('opening_balance') || '0', is_active: form.has('is_active'),
+      party_code: text('party_code').trim().toUpperCase(), mobile: text('mobile'), email: text('email'), contact_person: text('contact_person'),
+      contact_mobile: text('contact_mobile'), gst_date: text('gst_date'),
     };
     void finish(customer ? api(`/api/customers/${customer.id}`, 'PUT', body) : api('/api/customers', 'POST', body));
   }
@@ -129,6 +171,9 @@ function CustomerForm({ customer, onClose }: { customer: Customer | null; onClos
 
   return (
     <form onSubmit={save} onKeyDown={enterAdvances} className="card mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={customer ? 'Edit customer' : 'New customer'}>
+      <Field label="Party code" hint={customer ? undefined : 'Left empty: given on save, like K001'}>
+        <input className="field uppercase" name="party_code" defaultValue={customer?.party_code ?? ''} maxLength={5} autoComplete="off" />
+      </Field>
       <Field label="Name" className="xl:col-span-2"><input className="field" name="name" defaultValue={customer?.name} required maxLength={120} autoFocus /></Field>
       <Field label="GSTIN" error={gstinProblem} hint={gstin.length === 15 ? 'Correct' : 'Leave empty if there is none'}>
         <input
@@ -150,13 +195,18 @@ function CustomerForm({ customer, onClose }: { customer: Customer | null; onClos
           {Object.entries(GST_STATES).map(([code, name]) => <option key={code} value={code}>{code} · {name}</option>)}
         </select>
       </Field>
+      <Field label="GST date"><input className="field" name="gst_date" type="date" defaultValue={customer?.gst_date ?? ''} /></Field>
       <Field label="Phone"><input className="field" name="phone" type="tel" defaultValue={customer?.phone ?? ''} /></Field>
+      <Field label="Mobile"><input className="field" name="mobile" type="tel" defaultValue={customer?.mobile ?? ''} /></Field>
+      <Field label="E-mail"><input className="field" name="email" inputMode="email" autoComplete="off" maxLength={120} defaultValue={customer?.email ?? ''} /></Field>
       <Field label="Credit days"><input className="field" name="credit_days" type="number" min={0} max={365} defaultValue={customer?.credit_days ?? 30} required /></Field>
       <Field label="Opening balance ₹" hint="Minus if we owe them"><input className="field num" name="opening_balance" inputMode="decimal" defaultValue={customer?.opening_balance ?? '0'} /></Field>
       <div className="flex flex-col justify-center gap-2">
         <label className="flex items-center gap-2"><input className="size-5" type="checkbox" name="is_sez" defaultChecked={customer?.is_sez} /> SEZ unit (IGST)</label>
         <label className="flex items-center gap-2"><input className="size-5" type="checkbox" name="is_active" defaultChecked={customer?.is_active ?? true} /> In use</label>
       </div>
+      <Field label="Contact person"><input className="field" name="contact_person" maxLength={60} defaultValue={customer?.contact_person ?? ''} /></Field>
+      <Field label="Their mobile"><input className="field" name="contact_mobile" type="tel" defaultValue={customer?.contact_mobile ?? ''} /></Field>
       <Field label="Address" className="sm:col-span-2 xl:col-span-4"><textarea className="field" name="address" rows={2} maxLength={500} defaultValue={customer?.address ?? ''} /></Field>
       {error ? <div className="sm:col-span-2 xl:col-span-4"><Notice tone="warn">{error}</Notice></div> : null}
       <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-4">

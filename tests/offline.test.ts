@@ -705,8 +705,37 @@ describe('the copy of the product list', () => {
     await refreshMasters(db, fetchMasters, Date.now() + 1000);
     const asked = (kind: string) => calls.filter((path) => path.includes(`kind=${kind}`));
     expect(asked('stud_items').some((path) => path.includes('since='))).toBe(false);
-    expect(asked('customers').every((path) => path.includes('since='))).toBe(true);
+    // A copy from before IDs (005) is from before party codes (012) too: its customers come again as well.
+    expect(asked('customers').some((path) => path.includes('since='))).toBe(false);
+    expect(asked('lots').every((path) => path.includes('since='))).toBe(true);
     expect((await cachedStuds(db, '1'))[0]).toMatchObject({ product_no: 1, search_text: 'M12X150-EN8 M12X150 EN8' });
+
+    calls = [];
+    await refreshMasters(db, fetchMasters, Date.now() + 2000);
+    expect(calls.every((path) => path.includes('since='))).toBe(true);
+  });
+});
+
+describe('the copy of the party list', () => {
+  it('kept by the version before party codes is fetched again once, its customers only, and then finds by code', async () => {
+    await refreshMasters(db, fetchMasters);
+    const code = customer.party_code ?? 'none';
+    // What a PC wrote before migration 012: no code, no mobile, and the shape of then.
+    await db.cached_customers.toCollection().modify((row: Partial<Customer>) => {
+      delete row.party_code;
+      delete row.mobile;
+    });
+    await db.cache_state.where('kind').equals('customers').modify((state) => {
+      state.shape = 1;
+    });
+    expect(await cachedCustomers(db, code)).toEqual([]);
+
+    calls = [];
+    await refreshMasters(db, fetchMasters, Date.now() + 1000);
+    const asked = (kind: string) => calls.filter((path) => path.includes(`kind=${kind}`));
+    expect(asked('customers').some((path) => path.includes('since='))).toBe(false);
+    expect(asked('stud_items').every((path) => path.includes('since='))).toBe(true);
+    expect((await cachedCustomers(db, code.toLowerCase())).map((one) => one.party_code)).toEqual([code]);
 
     calls = [];
     await refreshMasters(db, fetchMasters, Date.now() + 2000);

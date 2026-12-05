@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
+import { LoadOrElse } from '@/components/load-or-else';
 import { Typeahead } from '@/components/typeahead';
 import { addressSaved } from '@/lib/add-customer';
 import * as f from '@/lib/bill-form';
@@ -100,17 +101,6 @@ function BillSession({ opened, onNew, onReopen }: {
 }
 
 const ClassicInvoice = lazy(() => import('./classic-invoice'));
-
-/** Shows `fallback` when what is inside could not load or broke. */
-class LoadOrElse extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-  override render(): ReactNode {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
 
 function BillEditor({ s, onReopen }: {
   s: BillEditorState;
@@ -212,7 +202,7 @@ function BillEditor({ s, onReopen }: {
                   <input className="field" data-enter-skip readOnly tabIndex={-1} value={form.newCustomer.name || form.customerText} />
                 </Field>
               ) : (
-                <Field label="Customer" hint={form.customer ? `${customerDetail(form.customer)}${onlyHere === form.customer.id ? ' · new, saved on this device' : ''}` : 'Type a name, phone or GSTIN'}>
+                <Field label="Customer" hint={form.customer ? `${customerDetail(form.customer)}${onlyHere === form.customer.id ? ' · new, saved on this device' : ''}` : 'Type a code, name, phone or GSTIN'}>
                   <Typeahead
                     inputLabel="Customer" autoFocus text={form.customerText} picked={form.customer !== null} search={searchCustomers}
                     add={form.customer ? undefined : { label: addLabel, onAdd: openNew }}

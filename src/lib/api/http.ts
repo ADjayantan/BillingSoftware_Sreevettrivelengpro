@@ -26,6 +26,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   customers_gstin_key: 'Another customer already has this GSTIN',
   customers_gstin_matches_state: 'The state does not match the GSTIN',
   customers_gstin_needs_address: 'A GST-registered customer needs an address',
+  // Migration 012, Durga's Party Master: a typed code that is taken, even by a save at the same moment.
+  customers_party_code_key: 'Party Code Already Found',
+  customers_party_code_shape: 'A party code is a letter and up to 4 more letters or digits, like K001',
+  customers_gst_date_needs_gstin: 'A GST date needs the GSTIN',
   stud_items_sku_code_key: 'Another product already has this code',
   stud_items_own_code: 'Codes like P0007 are product IDs, given automatically: use another code',
   stud_items_formula_weight: 'The weight does not match the dimensions',

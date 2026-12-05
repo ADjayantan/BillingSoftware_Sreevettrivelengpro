@@ -4,6 +4,7 @@ import { CHARGE_LINE, composeBill, DraftError, type ComposedBill } from './bill-
 import { reviveCustomer, type CustomerForm } from './customer-form';
 import { addDays } from './india';
 import { trimZeros } from './money';
+import { NO_PARTY_DETAILS } from './party-details';
 import { isService, lineText, plainPercent, productCode, revivedProduct, typedProductNo } from './products';
 import type { BillDraftInput, EditBillInput, InvoiceDocument } from './schemas/invoices';
 import type { Customer, JobWorkLot, StudItem } from './schemas/masters';
@@ -416,6 +417,7 @@ export function formFromInvoice(doc: InvoiceDocument, today = doc.invoice.invoic
     address: snap.address,
     opening_balance: '0.00',
     is_active: true,
+    ...NO_PARTY_DETAILS,
   };
 
   let packingAmt = Number(invoice.packing_charge) > 0 ? trimZeros(invoice.packing_charge) : '';

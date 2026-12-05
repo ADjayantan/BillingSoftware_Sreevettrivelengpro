@@ -11,7 +11,8 @@ export interface Transport {
   status: string;
 }
 
-const MODES = [
+/** How goods go, in the screens' words (the paper's are in print-documents.ts). */
+export const MODES = [
   ['own_vehicle', 'Our vehicle'], ['transporter', 'Transporter'], ['courier', 'Courier'], ['customer_pickup', 'Customer takes it'], ['hand_delivery', 'By hand'],
 ] as const;
 

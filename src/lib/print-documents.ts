@@ -71,7 +71,7 @@ export interface PrintOptions {
 }
 
 /** Lines composed from charges (bill-draft.ts): billed, but not goods that travel. */
-const CHARGE_LINES = new Set<string>(Object.values(CHARGE_LINE));
+export const CHARGE_LINES = new Set<string>(Object.values(CHARGE_LINE));
 
 const MODES = {
   own_vehicle: 'Own vehicle', transporter: 'Transporter', courier: 'Courier', customer_pickup: 'Self-collection', hand_delivery: 'Hand delivery',
@@ -79,13 +79,13 @@ const MODES = {
 const STATUSES = { pending: 'Pending', packed: 'Packed', dispatched: 'Dispatched', delivered: 'Delivered' } as const;
 
 const money = (decimal: string): string => formatPaise(decimalToPaise(decimal));
-const groupWhole = (n: number): string => formatPaise(n * 100).replace(/\.00$/, '');
+export const groupWhole = (n: number): string => formatPaise(n * 100).replace(/\.00$/, '');
 const notZero = (decimal: string): boolean => /[1-9]/.test(decimal);
 /** Billed kilograms to the last digit; a weight that only goes along with the pieces, in grams. */
-const kilograms = (item: InvoiceDocument['items'][number]): string =>
+export const kilograms = (item: InvoiceDocument['items'][number]): string =>
   item.total_weight_kg === null || !notZero(item.total_weight_kg) ? ''
   : trimZeros(item.billing_unit === 'kg' ? item.total_weight_kg : sumKg([item.total_weight_kg]));
-const oneLine = (text: string): string => text.split(/[\r\n]+/).map((part) => part.trim()).filter(Boolean).join(', ').replace(/,(\s*,)+/g, ',');
+export const oneLine = (text: string): string => text.split(/[\r\n]+/).map((part) => part.trim()).filter(Boolean).join(', ').replace(/,(\s*,)+/g, ',');
 const inWords = (paise: number): string => rupeesInWords(paise).replace(/^Rupees /, '');
 
 /** Rates keep their significant decimals, with at least two: '0.0425', '1.50'. */

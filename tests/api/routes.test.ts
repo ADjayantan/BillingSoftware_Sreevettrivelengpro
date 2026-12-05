@@ -441,6 +441,71 @@ describe('billing', () => {
     expect(await call(PATCH, { method: 'PATCH', params: { id: delivery.id }, json: { dc_no: 'DC/26-27/9999' } })).toMatchObject({ status: expect.toSatisfy((s: number) => s >= 400) });
   });
 
+  // Durga's DC screen (specs/durga-dc-plan.md, task 2).
+  const challans = async (q: string, as: Actor = ACTORS.staff) => call((await import('@/app/api/deliveries/route')).GET, { search: `?q=${encodeURIComponent(q)}`, as });
+  const rowsOf = (reply: Reply): Record<string, unknown>[] => reply.data.rows as Record<string, unknown>[];
+
+  it('finds challans newest first, by DC number, party code, or a bill’s words', async () => {
+    const older = await sync(draft());
+    const newer = await sync({ ...draft(), po_no: 'PO-DC-77' });
+    const party = (await call((await import('@/app/api/customers/[id]/route')).GET, { params: { id: md.tnCustomerId } })).data as { name: string; party_code: string };
+
+    const newest = rowsOf(await challans(''));
+    expect(newest.slice(0, 2).map((row) => row.dc_no)).toEqual([newer.data.dc_no, older.data.dc_no]);
+    expect(newest[0]).toMatchObject({ invoice_id: newer.data.invoice_id, invoice_no: newer.data.invoice_no, customer: party.name, status: 'pending', cancelled: false, dc_date: '2026-11-20' });
+    expect(newest.length).toBeLessThanOrEqual(50);
+
+    // A whole DC number, in any case: exactly that challan, not the ones that contain it.
+    for (const typed of [older.data.dc_no as string, (older.data.dc_no as string).toLowerCase()]) {
+      expect(rowsOf(await challans(typed)).map((row) => row.dc_no), typed).toEqual([older.data.dc_no]);
+    }
+    expect(rowsOf(await challans('DC/26-27/9999'))).toEqual([]);
+    // A party's code: its challans first.
+    const coded = rowsOf(await challans(party.party_code.toLowerCase()));
+    expect(coded.map((row) => row.dc_no)).toEqual(expect.arrayContaining([newer.data.dc_no, older.data.dc_no]));
+    expect(coded.every((row) => row.customer === party.name)).toBe(true);
+    // A bill's P.O. or number, through the bills search.
+    expect(rowsOf(await challans('PO-DC-77')).map((row) => row.dc_no)).toEqual([newer.data.dc_no]);
+    expect(rowsOf(await challans(older.data.invoice_no as string)).map((row) => row.dc_no)).toEqual([older.data.dc_no]);
+    // Staff only: a stranger is refused, not shown an empty list.
+    expect((await challans('', ACTORS.stranger)).status).toBe(403);
+  });
+
+  it('opens a challan with its bill, the party’s code and the product IDs, and 404s an unknown one', async () => {
+    const issued = await sync(draft());
+    const [row] = rowsOf(await challans(issued.data.dc_no as string));
+    const { GET } = await import('@/app/api/deliveries/[id]/route');
+    const opened = await call(GET, { params: { id: row?.id as string } });
+    const party = (await call((await import('@/app/api/customers/[id]/route')).GET, { params: { id: md.tnCustomerId } })).data as { party_code: string };
+    const { product_no } = (await call((await import('@/app/api/stud-items/[id]/route')).GET, { params: { id: md.studItemId } })).data as { product_no: number };
+    expect(opened).toMatchObject({
+      status: 200,
+      data: {
+        delivery: { id: row?.id, dc_no: issued.data.dc_no, vehicle_no: 'TN38AB1234' },
+        invoice: { id: issued.data.invoice_id, invoice_no: issued.data.invoice_no },
+        items: [{ stud_item_id: md.studItemId, line_total: '1500.00' }],
+        party_code: party.party_code,
+        product_nos: { [md.studItemId]: product_no },
+      },
+    });
+    expect(await call(GET, { params: { id: randomUUID() } })).toMatchObject({ status: 404, error: { message: 'Delivery challan not found' } });
+    expect((await call(GET, { params: { id: 'not-an-id' } })).status).toBe(400);
+    expect((await call(GET, { params: { id: row?.id as string }, as: ACTORS.stranger })).status).toBe(404);
+  });
+
+  it('keeps a cancelled bill’s challan as it is, and lists it as cancelled', async () => {
+    const issued = await sync(draft());
+    const delivery = (await read(issued.data.invoice_id)).data.delivery as { id: string };
+    const { POST: cancel } = await import('@/app/api/invoices/[id]/cancel/route');
+    expect(await call(cancel, { params: { id: issued.data.invoice_id as string }, json: { reason: 'Wrong party' } })).toMatchObject({ status: 201 });
+    const { PATCH } = await import('@/app/api/deliveries/[id]/route');
+    expect(await call(PATCH, { method: 'PATCH', params: { id: delivery.id }, json: { status: 'delivered' } })).toMatchObject({
+      status: 422, error: { code: 'RULE_BROKEN', message: 'Delivery challan of a cancelled bill stays as it is' },
+    });
+    expect((await read(issued.data.invoice_id)).data).toMatchObject({ delivery: { status: 'pending' } });
+    expect(rowsOf(await challans(issued.data.dc_no as string))).toMatchObject([{ dc_no: issued.data.dc_no, cancelled: true }]);
+  });
+
   it('refuses to bill until the company profile is filled in', async () => {
     const bare = await createTestDb();
     const full = db;

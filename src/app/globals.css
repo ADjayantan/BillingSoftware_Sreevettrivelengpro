@@ -634,7 +634,9 @@ body {
   .ctable tbody tr {
     @apply cursor-default outline-none;
   }
-  .ctable tr[aria-selected='true'] td,
+  /* Both weigh as much as .ctable tbody tr:focus td, more than a row's own grey (.cbills tr.cgone td): a
+     chosen cancelled bill or challan must read white on the blue, not grey (1.2 : 1). */
+  .ctable tbody tr[aria-selected='true'] td,
   .ctable tbody tr:focus td {
     @apply bg-[#0078d7] text-white;
   }
@@ -830,5 +832,94 @@ body {
   }
   .cpm-more {
     @apply m-1.5;
+  }
+
+  /* ---- Durga's Delivery Challan (specs/durga-dc-plan.md, task 3): the head green, the goods cyan,
+     the dispatch peach, and its list of challans at every Classic width (a challan is found more
+     than anything else here). */
+  .cdc {
+    grid-template-columns: minmax(0, 1fr) 104px 262px;
+  }
+  .cdc .cdc-list {
+    display: flex;
+  }
+  .cdc-head {
+    @apply border-[#7fb07f];
+    background: var(--durga-green-box);
+  }
+  .cdc-items {
+    @apply border-[#6cc] bg-[#c0ffff];
+  }
+  .cdc-items .ccap,
+  .cdc-send .ccap {
+    color: #0000ff;
+  }
+  .cdc-send {
+    background: var(--durga-head);
+  }
+  .cdc-top {
+    @apply gap-x-5;
+  }
+  .cdc-pair {
+    @apply flex shrink-0 items-center gap-2;
+  }
+  .cdc-date {
+    @apply w-[9.5rem];
+  }
+  .cdc-code {
+    @apply w-[5.5rem] shrink-0 text-center font-bold;
+  }
+  .cdc-party {
+    @apply flex-1;
+  }
+  .cdc-to {
+    overflow-wrap: anywhere;
+  }
+  /* The bill's number, a way to the bill: a link, not a box to type in. */
+  .cdc-bill {
+    @apply bg-white font-semibold underline;
+    font-family: inherit;
+  }
+  /* Taller on a taller screen. From 1280 px wide the whole page fits the window with a challan shown
+     (1366 × 768: four lines, more by scrolling here): taller, the cursor on Where it is scrolled the
+     head under the menu bar (classic-dc-check.mjs measures). Narrower, the head and Where it is take
+     a second line, and the page scrolls a little rather than the goods losing rows. */
+  .cdc-grid {
+    @apply mt-2 overflow-auto border border-[#8a8a8a] bg-[#ababab];
+    height: clamp(120px, calc(100dvh - 600px), 460px);
+  }
+  /* The description wraps, so Qty to HSN stay in view at 1024 px. */
+  .cdc-grid .cdc-desc {
+    @apply min-w-32 whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+  .cdc-send-grid {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: 7rem minmax(0, 1fr) 7rem minmax(0, 1fr);
+  }
+  .cdc-send-grid .cfield {
+    @apply w-full;
+  }
+  .cdc-out {
+    @apply flex items-center bg-[#f0f0f0] text-[#1a1a1a];
+  }
+  .cdc-where {
+    @apply mt-2.5;
+  }
+  .cdc-steps {
+    @apply flex flex-wrap gap-x-[18px] gap-y-1.5 border border-[#6c6] px-3 py-1 text-[15px];
+    background: var(--durga-state);
+  }
+  .cdc-steps label {
+    @apply flex cursor-pointer items-center gap-1.5 whitespace-nowrap;
+  }
+  .cdc-steps label:has(:disabled) {
+    @apply cursor-default;
+  }
+  .cdc-steps label:has(:checked) {
+    @apply font-bold;
+  }
+  .cdc-steps input {
+    @apply size-4;
   }
 }

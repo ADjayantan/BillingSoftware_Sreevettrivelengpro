@@ -76,7 +76,9 @@ describe('the software speaks easy English', () => {
     .concat(['src/lib/drive-words.ts'])
     // Durga's words on the Classic entry screens (specs/durga-invoice-plan.md), and the bill editor
     // both looks draw, which speaks from a .ts file since it left screen.tsx.
-    .concat(['src/lib/entry-mode.ts', 'src/app/(app)/billing/use-bill-editor.ts', 'src/app/(app)/billing/use-found-bill.ts', 'src/lib/party-form.ts']);
+    .concat(['src/lib/entry-mode.ts', 'src/app/(app)/billing/use-bill-editor.ts', 'src/app/(app)/billing/use-found-bill.ts', 'src/lib/party-form.ts'])
+    // Durga's Delivery Challan (specs/durga-dc-plan.md) and the words for where goods are.
+    .concat(['src/lib/challan-screen.ts', 'src/lib/goods-steps.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

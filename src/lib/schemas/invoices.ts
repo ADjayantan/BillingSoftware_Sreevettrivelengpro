@@ -145,6 +145,9 @@ export const voidInput = z.object({ reason: z.string().trim().min(3, 'Give a sho
 
 export const deliveryUpdate = transport.partial().extend({ status: deliveryStatus.optional() });
 
+/** Durga's DC screen looks for a DC number, a party code, or words of a name, bill number or P.O. */
+export const challansQuery = z.object({ q: z.string().trim().max(60).default('') });
+
 // ---- Rows -------------------------------------------------------------------
 const party = z.object({
   name: z.string(),
@@ -266,4 +269,27 @@ export interface InvoiceDocument {
   delivery: z.infer<typeof deliveryRow> | null;
   returns: z.infer<typeof returnRow>[];
   payments: z.infer<typeof paymentRow>[];
+}
+
+/** A challan in Durga's list: the bill's number, party and state come with it. */
+export const challanRow = z.object({
+  id: c.id,
+  dc_no: z.string(),
+  dc_date: z.string(),
+  status: deliveryStatus,
+  invoice_id: c.id,
+  invoice_no: z.string(),
+  customer: z.string(),
+  cancelled: z.boolean(),
+});
+export const challansFound = z.object({ rows: z.array(challanRow) });
+export type ChallanRow = z.infer<typeof challanRow>;
+export type ChallansFound = z.infer<typeof challansFound>;
+
+/** A challan opened on Durga's DC screen: its bill's document, the party's code, and the product IDs of the bill's lines. */
+export interface ChallanDocument extends InvoiceDocument {
+  delivery: z.infer<typeof deliveryRow>;
+  party_code: string | null;
+  /** stud_item_id → product_no (shown as P0012). */
+  product_nos: Record<string, number>;
 }

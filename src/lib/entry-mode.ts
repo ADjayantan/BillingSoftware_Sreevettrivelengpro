@@ -32,13 +32,18 @@ const OPEN: Record<EntryMode, readonly EntryButton[]> = {
 
 /**
  * The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be
- * printed. `without` is what a screen does not have yet (the Party Master prints in the reports step).
+ * printed. `without` is what a screen does not have yet (the Party Master prints in the reports step);
+ * `also` is what a screen opens beyond Durga's mode (Payment Entry: New beside a payment shown).
  */
 export function openButtons(
   mode: EntryMode,
-  { cancelled = false, without = [] }: { cancelled?: boolean; without?: readonly EntryButton[] | undefined } = {},
+  {
+    cancelled = false,
+    without = [],
+    also = [],
+  }: { cancelled?: boolean; without?: readonly EntryButton[] | undefined; also?: readonly EntryButton[] | undefined } = {},
 ): ReadonlySet<EntryButton> {
-  const open = OPEN[mode].filter((id) => !(cancelled && (id === 'edit' || id === 'delete')) && !without.includes(id));
+  const open = [...OPEN[mode], ...also].filter((id) => !(cancelled && (id === 'edit' || id === 'delete')) && !without.includes(id));
   return new Set(BUTTONS.map(({ id }) => id).filter((id) => open.includes(id)));
 }
 
@@ -91,6 +96,27 @@ export function findTarget(text: string, today: string): { number: string } | { 
   const year = full?.[1] ?? financialYear(today).slice(2);
   const seq = String(Number(full?.[2] ?? typed)).padStart(4, '0');
   return { number: `INV/${year}/${seq}` };
+}
+
+/**
+ * A challan's or a payment's number as the database writes it (private.format_document_no): the series,
+ * the year, the count in at least 4 digits, 16 letters in all. A bare number is in this financial year's
+ * series. Null for anything else.
+ */
+export function seriesNumberOf(series: 'DC' | 'REC', text: string, today: string): string | null {
+  const typed = text.trim();
+  const full = new RegExp(`^${series}/(\\d{2}-\\d{2})/(\\d{1,9})$`, 'i').exec(typed);
+  if (!full && !/^\d{1,9}$/.test(typed)) return null;
+  const count = Number(full?.[2] ?? typed);
+  if (count < 1) return null;
+  const number = `${series}/${full?.[1] ?? financialYear(today).slice(2)}/${String(count).padStart(4, '0')}`;
+  return number.length <= 16 ? number : null;
+}
+
+/** A number in a list: its count alone this financial year, with its year otherwise. */
+export function shortBillNo(invoiceNo: string, today: string): string {
+  const [, year = '', count = invoiceNo] = invoiceNo.split('/');
+  return year === financialYear(today).slice(2) ? count : `${year}/${count}`;
 }
 
 /** Durga refuses a bill dated before the last issued one; null when the date may stand. */

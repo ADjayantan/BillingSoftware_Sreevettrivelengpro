@@ -276,6 +276,7 @@ describe('GST records are permanent', () => {
       'public.metal_rates',
       'public.payments',
       'public.quotes',
+      'public.receipts',
       'public.stud_items',
       'public.suppliers',
     ]);
@@ -359,7 +360,7 @@ describe('the cron / admin key (service_role) works on every Supabase project, w
     const bill = await syncInvoice(db, ACTORS.staff, intraStatePayload(md));
     const run = (sql: string, params: unknown[] = []) => outcome(queryAs(db, ACTORS.service, sql, params));
 
-    for (const table of ['customers', 'stud_items', 'metal_rates', 'invoices', 'invoice_items', 'deliveries', 'job_work_ledger', 'job_work_returns', 'payments', 'company_profile', 'alert_rules', 'latest_metal_rates']) {
+    for (const table of ['customers', 'stud_items', 'metal_rates', 'invoices', 'invoice_items', 'deliveries', 'job_work_ledger', 'job_work_returns', 'payments', 'receipts', 'company_profile', 'alert_rules', 'latest_metal_rates']) {
       expect(await run(`select * from public.${table}`), table).toMatch(/^accepted/);
     }
     expect(await run(`insert into public.metal_rates (material_grade, rate_per_kg, source) values ('EN8', 86.25, 'cron')`)).toMatch(/^accepted/);

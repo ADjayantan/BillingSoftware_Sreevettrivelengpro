@@ -8,19 +8,22 @@ Needs Windows, Node 24, Microsoft Edge and Git Bash. From the project folder:
 
 1. `bash handoff/practice-copy/build-practice.sh .` builds with the practice address and every live setting blanked.
 2. `node handoff/practice-copy/local-check.mjs` starts it on http://localhost:3100 with a database on port 54321. Any password signs in `owner@studflow.test`, or `staff@studflow.test` for the staff view.
-3. `node handoff/practice-copy/fill.mjs` adds made-up customers, products and 16 bills.
+3. `node handoff/practice-copy/fill.mjs` adds made-up customers, products and 16 bills, and payments on some of them (each non-cash one with its UTR).
 
 Checks, each on fresh data (start `local-check.mjs` again and fill again, or let `fresh.mjs` do both: `node handoff/practice-copy/fresh.mjs . handoff/practice-copy/walk.mjs`):
 
-- `walk.mjs`: the day's work by keyboard, 42 checks.
+- `walk.mjs`: the day's work by keyboard, 48 checks.
 - `outage.mjs`: the cloud goes down while a bill is made, 13 checks.
 - `widths.mjs [widths…]`: every page at each window width; says what is too wide, out of its box or cut.
+- `first-loads.mjs`: the first load of six pages (the bill screen, Money, a bill, Customers, Dispatch, Home) against CLAUDE.md's 170 KB gzip; says which is OVER. Next 16's own build prints no sizes.
 - `print-check.mjs`: 28 print jobs of A4 and A5 bills and challans, printed to PDF by Edge.
 - `drive-check.mjs`: the Company page's Google Drive section (settings, not ready, connected by the button, Disconnect, staff), with pictures; 7 checks. Google itself is never reached.
 - `desktop-check.mjs`: the PC app (`desktop/`, built with `npm run build` there): its window, links, permissions, straight printing (to PDF), the Excel download, the mic, a second start, no site to reach; 21 checks.
 - `classic-check.mjs`: the Classic look's frame (Durga's menu bar and its Alt keys, the status bar, the switch; phones and print untouched); 33 checks.
 - `classic-invoice-check.mjs`: the Classic invoice by keyboard alone: products, an item typed by hand, Durga's Delete key, double-click, Alt keys and questions, the same bill in both looks and in a half-screen window, every box inside its frame from 1024 to 1536 px, the whole bill on a 1366 × 768 screen, Classic's own file missing, the cloud down, a bill of 14 lakh; then a bill already made (step 2b): found by number and by party, read-only, edited and updated (the database checked), printed with its three copies, cancelled with a reason, and Find offline; 114 checks.
 - `classic-party-check.mjs`: the Classic Party Master (step 3) by keyboard alone: a new party with the code the database gives, a Durga code typed by hand, a taken code refused, the same-phone question (asked again only about a number new to the party), Find by code, by name and from the list, Edit and Update, Delete with and without bills, Mem Mode DE-ACTIVE, every box inside its frame from 1024 to 1536 px; the bill's party list and Party Name box by code (no "Add as new customer" for a code that is taken); the same party in the new look, whose Save keeps the new fields; Classic's own file missing; Exit asking about a typed party; 117 checks.
+- `classic-dc-check.mjs`: the Classic Delivery Challan (step 4): Find by number, party code, name and from the list; Edit and Update (a bad vehicle, a bad phone, No, Yes, nothing changed, an emptied box, Cancel, another PC's change kept); Delete opens the bill; Print opens the challan's three copies; New and Alt+N open a new bill; a cancelled bill's challan, also one cancelled while it is open; every box inside its frame from 1024 to 1536 px; a phone keeps "Send goods", and so does a PC that cannot load Classic's file; 124 checks.
+- `classic-pay-check.mjs`: Durga's Payment Entry (step 5): a payment over the opening balance and a bill, the rest kept as advance; the number every way but cash needs; Save asked and answered; Advance Post onto a new bill and "No Advance Payment"; Find by number, by nothing and from the list; Delete with its reason, and the deleted payment found again; the same reference twice; another PC's payment while Save is asked; every box inside its frame from 1024 to 1536 px, at least three payments of the list seen whole, the page inside a 1280 × 768 window; a phone keeps "Money received" and takes money there, and so does a PC that cannot load Classic's file; 118 checks. It sets one party's opening balance itself, so run it on fresh data like the others.
 
 A browser's own box (`confirm`, `alert`) stops the page until someone answers it. `cdp.mjs` answers No and adds it to the page's errors, so a check reports it instead of waiting for ever.
 

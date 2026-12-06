@@ -30,6 +30,13 @@ describe("Durga's button column", () => {
     expect([...openButtons('new', { without: [] })]).toEqual(['save', 'cancel', 'exit']);
   });
 
+  it('opens what a screen adds, in the column order: Payment Entry has New beside a payment shown', () => {
+    expect([...openButtons('find', { without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'delete', 'cancel', 'exit']);
+    expect([...openButtons('find', { cancelled: true, without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'cancel', 'exit']);
+    // What a screen does not have stays grey, whatever it adds.
+    expect([...openButtons('find', { without: ['new'], also: ['new'] })]).toEqual(['edit', 'delete', 'print', 'cancel', 'exit']);
+  });
+
   it("is Durga's Start while a new bill is empty, so New and Find work until something is typed", () => {
     expect(newBillMode(true)).toBe('start');
     expect(newBillMode(false)).toBe('new');

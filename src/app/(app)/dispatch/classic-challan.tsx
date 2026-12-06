@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
+import { focusLater } from '@/components/classic/focus-later';
 import { enterAdvances } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
@@ -58,13 +59,10 @@ export default function ClassicChallan() {
   const cancelled = shown !== null && shown.invoice.cancelled_at !== null;
   const patch = (change: Partial<DispatchForm>): void => setForm((old) => ({ ...old, ...change }));
 
-  const focus = (selector: string): void => {
-    requestAnimationFrame(() => {
-      const target = page.current?.querySelector<HTMLElement>(selector);
-      target?.focus();
+  const focus = (selector: string): void =>
+    focusLater(() => page.current?.querySelector<HTMLElement>(selector), (target) => {
       if (target instanceof HTMLInputElement && target.type !== 'radio') target.select();
     });
-  };
   const focusBox = (box: DispatchBox): void => focus(`[data-box="${box}"]`);
 
   // Find first: a challan is found here more than anything else.

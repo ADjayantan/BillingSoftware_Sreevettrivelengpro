@@ -4,14 +4,13 @@ import { z } from 'zod';
 import { must, parseRow } from '@/lib/api/http';
 import { CHARGE_LINE } from '@/lib/bill-draft';
 import { sumPaise } from '@/lib/billing-math';
-import { STUD_COLUMNS, findBills } from '@/lib/data';
+import { STUD_COLUMNS, findBills, partyDues } from '@/lib/data';
 import { decimalToPaise, paiseToDecimal, trimZeros } from '@/lib/money';
 import type { CustomerGlance } from '@/lib/schemas/home';
 import { studItemRow, type StudItem } from '@/lib/schemas/masters';
 
 const CHARGES: readonly string[] = Object.values(CHARGE_LINE);
 
-const openingRow = z.object({ opening_balance: z.string() });
 const billRow = z.object({ id: z.uuid(), invoice_no: z.string(), invoice_date: z.string(), grand_total: z.string() });
 const itemRow = z.object({
   stud_item_id: z.uuid().nullable(), description: z.string(), hsn_sac: z.string(), qty_pieces: z.number().nullable(),
@@ -20,14 +19,18 @@ const itemRow = z.object({
 
 /** What a new bill for a customer can begin with: what is still owed, and the goods of the last bill of the kind. */
 export async function customerGlance(db: SupabaseClient, customerId: string, type: 'supply' | 'job_work', today: string): Promise<CustomerGlance> {
-  const [owed, customer, bills] = await Promise.all([
+  const [owed, dues, bills] = await Promise.all([
     findBills(db, { customer: customerId, show: 'open' }, today, 1),
-    db.from('customers').select('opening_balance::text').eq('id', customerId),
+    partyDues(db, customerId),
     db.from('invoices').select('id,invoice_no,invoice_date,grand_total::text').eq('customer_id', customerId).eq('bill_type', type).is('cancelled_at', null)
       .order('invoice_date', { ascending: false }).order('invoice_seq', { ascending: false }).limit(1),
   ]);
-  const [party] = parseRow(z.array(openingRow), must(customer));
-  const balance = paiseToDecimal(sumPaise([party ? decimalToPaise(party.opening_balance) : 0, decimalToPaise(owed.shown.balance)]));
+  // As the Customers page counts it (013): what was owed from before less what payments cleared of it
+  // (a minus is what we owe them), the bills, less what is left of the customer's payments.
+  const balance = paiseToDecimal(sumPaise([
+    decimalToPaise(owed.shown.balance),
+    ...(dues ? [decimalToPaise(dues.opening.amount), -decimalToPaise(dues.opening.cleared), -decimalToPaise(dues.advance)] : []),
+  ]));
   const [last] = parseRow(z.array(billRow), must(bills));
   if (last === undefined) return { bills: owed.shown.bills, balance, last: null };
 

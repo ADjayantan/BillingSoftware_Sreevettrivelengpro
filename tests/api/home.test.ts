@@ -96,6 +96,8 @@ describe('what each customer owes, end to end', () => {
     expect(found.rows.map((row) => row.name)).toEqual(['Murugan Engineering Works', 'Bharat Fasteners Pvt Ltd']);
     expect(found.rows[0]).toMatchObject({ id: md.tnCustomerId, bills: 52, on_bills: '91270.00', overdue: '1000.00', oldest: '2026-11-02', balance: '91270.00', credit_days: 30, is_active: true });
     expect(found.rows[1]).toMatchObject({ bills: 0, on_bills: '0.00', oldest: null, balance: '0.00' });
+    // What is left of the opening balance, and of the customer's payments (013), reach the page.
+    expect(found.rows[0]).toMatchObject({ opening_due: '0.00', advance: '0.00' });
     expect((await customerBalances(client(), { page: 2 }, TODAY)).rows).toEqual([]);
     expect(await customerBalances(client(), { q: 'bharat' }, TODAY)).toMatchObject({ customers: 1, owing: 0, rows: [{ name: 'Bharat Fasteners Pvt Ltd' }] });
     actor = ACTORS.stranger;
@@ -147,6 +149,23 @@ describe('GET /api/customers/[id]/glance', () => {
     expect((await glance(md.tnCustomerId, '?type=other')).status).toBe(400);
     expect((await glance('nope')).status).toBe(400);
     expect((await glance(md.tnCustomerId, '', ACTORS.stranger)).status).toBe(403);
+  });
+
+  it('counts what a payment cleared of the opening balance, and takes off the advance (013)', async () => {
+    await queryAs(db, ACTORS.staff, 'update public.customers set opening_balance = 500 where id = $1', [md.kaCustomerId]);
+    // 800.00: 500.00 clears what was owed from before, 300.00 is kept as advance.
+    const [paid] = await queryAs<{ receipt_id: string }>(db, ACTORS.staff, 'select receipt_id from public.record_receipt($1::jsonb)', [JSON.stringify({
+      client_receipt_id: '0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e', customer_id: md.kaCustomerId, amount: '800.00', received_on: TODAY, mode: 'cash', reference: null,
+      shown: { lines: [{ due: 'opening', from_advance: '0.00', adjusted: '500.00' }], kept: '300.00' },
+    })]);
+    try {
+      // 500 owed before, 500 of it cleared, no bills, 300 left of the payment: the customer is 300 ahead.
+      expect((await glance(md.kaCustomerId)).data).toEqual({ bills: 0, balance: '-300.00', last: null });
+    } finally {
+      await queryAs(db, ACTORS.owner, 'select * from public.void_receipt($1, $2)', [paid!.receipt_id, 'test over']);
+      await queryAs(db, ACTORS.staff, 'update public.customers set opening_balance = 0 where id = $1', [md.kaCustomerId]);
+    }
+    expect((await glance(md.kaCustomerId)).data).toEqual({ bills: 0, balance: '0.00', last: null });
   });
 });
 

@@ -5,7 +5,6 @@
  */
 import * as f from './bill-form';
 import { SAY } from './entry-mode';
-import { financialYear } from './india';
 
 /** The line the entry row types into: the one asked for (double-click), else the blank line the form always keeps last. */
 export function entryKey(form: f.BillForm, asked: number | null): number {
@@ -36,8 +35,6 @@ export function removeLine(form: f.BillForm, key: number): f.BillForm {
 export const exactBill = <T extends { invoice_no: string }>(rows: readonly T[], number: string): T | null =>
   rows.find((row) => row.invoice_no === number) ?? null;
 
-/** A number in the bills list: its count alone this financial year, with its year otherwise. */
-export function shortBillNo(invoiceNo: string, today: string): string {
-  const [, year = '', count = invoiceNo] = invoiceNo.split('/');
-  return year === financialYear(today).slice(2) ? count : `${year}/${count}`;
-}
+// It lives with the other numbers in entry-mode.ts: payment-screen.ts takes it from there, so the new
+// look's Money page does not load the bill form with it.
+export { shortBillNo } from './entry-mode';

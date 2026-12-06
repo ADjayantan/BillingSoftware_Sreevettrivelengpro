@@ -51,8 +51,8 @@ const yes = async (sql: string, params: unknown[], on = db): Promise<boolean> =>
 const done = (c: Claim, ids = c.change_ids) => yes('book_done($1, $2, $3, $4, $5)', [c.month, c.token, ids, 'https://drive.google.com/file/d/x/view', 'a'.repeat(64)]);
 const hold = (c: Claim, seconds = 60) => yes('book_hold($1, $2, $3)', [c.month, c.token, seconds]);
 const fail = (c: Claim, unknownOutcome = false) => yes('book_failed($1, $2, $3, $4)', [c.month, c.token, 'Google Drive did not answer', unknownOutcome]);
-/** What is waiting, as [month, invoice]. */
-const waiting = async (on = db): Promise<[string, string][]> =>
+/** What is waiting, as [month, invoice]; a payment also marks its own month without a bill (013). */
+const waiting = async (on = db): Promise<[string, string | null][]> =>
   (await on.query<{ m: string; i: string }>('select distinct month::text as m, invoice_id::text as i from private.book_changes order by 1, 2')).rows.map((r) => [r.m, r.i]);
 const clear = async (): Promise<void> => {
   await db.exec('delete from private.book_changes; delete from private.month_books');
@@ -137,10 +137,10 @@ describe('a month is marked as changed', () => {
     await clear();
     await setToday(db, '2026-12-05');
     const paid = await recordPayment(db, ACTORS.staff, id, '500.00', { received_on: '2026-12-03' });
-    expect(await waiting()).toEqual([['2026-11-01', id], ['2026-12-01', id]]);
+    expect(await waiting()).toEqual([['2026-11-01', id], ['2026-12-01', id], ['2026-12-01', null]]);
     await clear();
     await queryAs(db, ACTORS.owner, 'select * from public.void_payment($1, $2)', [paid.payment_id, 'wrong bill']);
-    expect(await waiting()).toEqual([['2026-11-01', id], ['2026-12-01', id]]);
+    expect(await waiting()).toEqual([['2026-11-01', id], ['2026-12-01', id], ['2026-12-01', null]]);
     await setToday(db, '2026-11-23');
   });
 

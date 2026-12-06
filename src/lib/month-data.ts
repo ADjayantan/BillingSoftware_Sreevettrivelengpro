@@ -16,7 +16,7 @@ const DELIVERY =
   'id,invoice_id,dc_no,dc_seq,dc_date,transport_mode,vehicle_no,driver_name,driver_phone,lr_number,freight_paid_by,freight_amount::text,delivery_address,status,dispatched_at,delivered_at';
 const RETURN =
   'id,invoice_id,delivery_id,line_no,party_dc_no,party_dc_date,material_grade,goods_description,goods_hsn,pieces,returned_weight_kg::text,scrap_weight_kg::text,balance_after_kg::text,declared_value::text,reversed_at';
-const PAYMENT = 'id,invoice_id,amount::text,received_on,mode,reference,settles_invoice,voided_at,void_reason,created_at';
+const RECEIPT = 'id,receipt_no,receipt_seq,customer_id,received_on,amount::text,mode,reference,voided_at,void_reason';
 
 const page = (db: SupabaseClient, table: string, columns: string) => db.from(table).select(columns).order('id').limit(PAGE_ROWS);
 type Page = ReturnType<typeof page>;
@@ -55,20 +55,23 @@ export async function readMonth(db: SupabaseClient, month: string): Promise<Mont
   const during = (column: string) => (query: Page): Page => query.gte(column, month).lte(column, last);
   const invoices = await read(db, 'invoices', INVOICE, b.bookInvoice, during('invoice_date'));
   const ids = invoices.map((invoice) => invoice.id);
-  const [items, own, sentNow, payments, company] = [
+  const [items, own, sentNow, receipts, company] = [
     await readFor(db, 'invoice_items', ITEM, b.bookItem, 'invoice_id', ids),
     await readFor(db, 'deliveries', DELIVERY, b.bookDelivery, 'invoice_id', ids),
     await read(db, 'deliveries', DELIVERY, b.bookDelivery, during('dc_date')),
-    await read(db, 'payments', PAYMENT, b.bookPayment, during('received_on')),
+    // Payments, not the money they put on bills: money used later from an advance came with one of
+    // them, and money on the opening balance is on no bill.
+    await read(db, 'receipts', RECEIPT, b.bookReceipt, during('received_on')),
     must(await db.from('company_profile').select('legal_name').limit(1)),
   ];
   const returns = await readFor(db, 'job_work_returns', RETURN, b.bookReturn, 'delivery_id', sentNow.map((delivery) => delivery.id));
-  // Bills of other months, for the receipts and challans of this one.
+  const parties = await readFor(db, 'customers', 'id,name', b.bookParty, 'id', receipts.map((receipt) => receipt.customer_id));
+  // Bills of other months, for the challans of this one.
   const known = new Set(ids);
-  const others = [...sentNow, ...payments].map((row) => row.invoice_id).filter((id) => !known.has(id));
+  const others = sentNow.map((delivery) => delivery.invoice_id).filter((id) => !known.has(id));
   const elsewhere = await readFor(db, 'invoices', INVOICE, b.bookInvoice, 'id', others);
   return {
     month, company: parseRow(z.array(z.object({ legal_name: z.string() })), company)[0]?.legal_name ?? null,
-    invoices, elsewhere, items, deliveries: own, sentNow, returns, payments,
+    invoices, elsewhere, items, deliveries: own, sentNow, returns, receipts, parties,
   };
 }

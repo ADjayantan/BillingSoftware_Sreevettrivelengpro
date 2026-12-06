@@ -13,7 +13,8 @@ import * as f from '@/lib/bill-form';
 import { formatDate, formatTime, istDate } from '@/lib/india';
 import { searchStuds } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, paiseToDecimal, rupeesInWords } from '@/lib/money';
-import { payWay } from '@/lib/pay-ways';
+import { NEED_NUMBER, easyWords } from '@/lib/money-in';
+import { needsReference, payWay } from '@/lib/pay-ways';
 import type { InvoiceDocument } from '@/lib/schemas/invoices';
 import { TransportFields, type Transport } from '../../billing/transport-fields';
 
@@ -58,15 +59,24 @@ export function RecordMoney({ invoiceId, invoiceNo, balancePaise }: { invoiceId:
   // Kept until a receipt is saved, so a retry after a lost reply cannot record it twice.
   const receiptId = useRef<string | null>(null);
   const [form, setForm] = useState<MoneyForm | null>(null);
+  // What Save needs first, said before anything is sent.
+  const [problem, setProblem] = useState<string | null>(null);
 
   function open(): void {
     setForm({ amount: paiseToDecimal(balancePaise), mode: 'upi', receivedOn: istDate(new Date()), reference: '', settles: false });
+    setProblem(null);
     box.current?.showModal();
   }
 
-  async function save(event: FormEvent): Promise<void> {
+  async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (!form || busy) return;
+    if (needsReference(form.mode, form.reference)) {
+      setProblem(NEED_NUMBER);
+      event.currentTarget.querySelector<HTMLInputElement>('input[name="reference"]')?.focus();
+      return;
+    }
+    setProblem(null);
     receiptId.current ??= crypto.randomUUID();
     const saved = await send(api(`/api/invoices/${invoiceId}/payments`, 'POST', {
       client_receipt_id: receiptId.current, amount: form.amount.trim(), received_on: form.receivedOn, mode: form.mode, reference: form.reference, settles_invoice: form.settles,
@@ -82,8 +92,8 @@ export function RecordMoney({ invoiceId, invoiceNo, balancePaise }: { invoiceId:
       <Box title={`Money for ${invoiceNo}`} box={box}>
         {form ? (
           <form onSubmit={(event) => void save(event)} onKeyDown={enterAdvances} className="grid gap-4" aria-label="Record money">
-            <MoneyFields value={form} onChange={setForm} balancePaise={balancePaise} />
-            {error ? <Notice tone="warn">{error}</Notice> : null}
+            <MoneyFields value={form} onChange={setForm} hint={`To collect on this bill: ${formatInr(balancePaise)}`} billPaise={balancePaise} />
+            {problem || error ? <Notice tone="warn">{problem ?? easyWords(error ?? '')}</Notice> : null}
             <button className="btn btn-primary min-h-13" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
           </form>
         ) : null}
@@ -107,7 +117,7 @@ function Reason({ label, title, question, path, icon, className }: { label: stri
       <Box title={title} box={box}>
         <form onSubmit={(event) => void save(event)} className="grid gap-4">
           <Field label={question}><input className="field" name="reason" required minLength={3} maxLength={300} autoComplete="off" /></Field>
-          {error ? <Notice tone="warn">{error}</Notice> : null}
+          {error ? <Notice tone="warn">{easyWords(error)}</Notice> : null}
           <button className="btn border-warn text-warn" type="submit" disabled={busy}>{busy ? 'Saving…' : title}</button>
         </form>
       </Box>
@@ -359,20 +369,32 @@ export function Happened({ payments, invoiceDate, cancelled }: { payments: Invoi
       <div className="plain-head"><h2 className="card-title">What happened</h2></div>
       <ul className="mt-4 grid gap-3.5">
         {cancelled ? <li className="flex gap-3">{dot(false)}<span><b className="font-semibold">Cancelled</b><small className="block text-[13.5px] text-muted">{cancelled}</small></span></li> : null}
-        {[...payments].reverse().map((payment) => (
-          <li key={payment.id} className="flex gap-3">
-            {dot(payment.voided_at === null)}
-            <span className="min-w-0 flex-1">
-              <b className={`font-semibold ${payment.voided_at ? 'line-through' : ''}`}>{formatInr(decimalToPaise(payment.amount))} received</b>
-              <small className="block text-[13.5px] wrap-anywhere text-muted">
-                {[payWay(payment.mode), formatDate(payment.received_on), payment.reference, payment.settles_invoice ? 'full settlement' : null, payment.voided_at ? `not counted: ${payment.void_reason ?? ''}` : null].filter(Boolean).join(' · ')}
-              </small>
-            </span>
-            {payment.voided_at || cancelled !== null ? null : (
-              <Reason label="Undo" title="Undo this receipt" question="Why is it wrong?" path={`/api/payments/${payment.id}/void`} className="cursor-pointer self-start text-[13px] font-semibold tracking-[0.06em] text-warn uppercase" />
-            )}
-          </li>
-        ))}
+        {[...payments].reverse().map((payment) => {
+          const amount = formatInr(decimalToPaise(payment.amount));
+          const number = payment.receipt_no ?? 'this payment';
+          // Money kept from an earlier payment and put on this bill later: its number is that payment's.
+          const words = payment.from_advance
+            ? [`Kept from payment ${number}`, formatDate(payment.received_on)]
+            : [payment.receipt_no, payWay(payment.mode), formatDate(payment.received_on), payment.reference, payment.settles_invoice ? 'full settlement' : null];
+          return (
+            <li key={payment.id} className="flex gap-3">
+              {dot(payment.voided_at === null)}
+              <span className="min-w-0 flex-1">
+                <b className={`font-semibold ${payment.voided_at ? 'line-through' : ''}`}>{amount} {payment.from_advance ? 'from the advance' : 'received'}</b>
+                <small className="block text-[13.5px] wrap-anywhere text-muted">
+                  {[...words, payment.voided_at ? `deleted: ${payment.void_reason ?? ''}` : null].filter(Boolean).join(' · ')}
+                </small>
+              </span>
+              {/* Money from an advance goes only with the payment it came with: that one is deleted. */}
+              {payment.voided_at || payment.from_advance || cancelled !== null ? null : (
+                <Reason
+                  label="Undo" title={`Delete payment ${number}`} question="This deletes the whole payment, also from any other bill it paid. Why is it wrong?"
+                  path={`/api/payments/${payment.id}/void`} className="cursor-pointer self-start text-[13px] font-semibold tracking-[0.06em] text-warn uppercase"
+                />
+              )}
+            </li>
+          );
+        })}
         <li className="flex gap-3">{dot(true)}<span><b className="font-semibold">Bill made</b><small className="block text-[13.5px] text-muted">{formatDate(invoiceDate)}</small></span></li>
       </ul>
     </section>

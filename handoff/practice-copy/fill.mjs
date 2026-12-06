@@ -49,7 +49,11 @@ try {
     if (back > 30) await sql(`set session_replication_role = replica; `).then(() => sql(`update public.invoices set invoice_date = '${day(back)}', due_date = '${day(back - dueIn)}' where id = '${made.invoice_id}'`)).then(() => sql('set session_replication_role = origin'));
     return made;
   };
-  const pay = async (bill, amount, mode = 'upi', back = 0, over = {}) => ok(await api(`/api/invoices/${bill.invoice_id}/payments`, 'POST', { client_receipt_id: crypto.randomUUID(), amount, received_on: day(back), mode, reference: '', settles_invoice: false, ...over }), 'pay');
+  // Every way but cash needs its number (013), and a customer's number is never used twice.
+  let utr = 4400;
+  const pay = async (bill, amount, mode = 'upi', back = 0, over = {}) => ok(await api(`/api/invoices/${bill.invoice_id}/payments`, 'POST', {
+    client_receipt_id: crypto.randomUUID(), amount, received_on: day(back), mode, reference: mode === 'cash' ? '' : `UTR ${(utr += 1)}`, settles_invoice: false, ...over,
+  }), 'pay');
   const total = async (bill) => ok(await api(`/api/invoices/${bill.invoice_id}`), 'bill').invoice.grand_total;
 
   for (const [back, quantity] of [[160, '2600'], [130, '3300'], [98, '3000'], [67, '3900'], [40, '3700']]) {

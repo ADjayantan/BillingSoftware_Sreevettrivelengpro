@@ -112,24 +112,28 @@ try {
   check('job work shows its own section', /Job work/i.test(await text()) && (await page.run(`document.querySelector('[aria-pressed="true"]').textContent`)) === 'Job work');
   await clickText('Sale', 'main');
 
-  // ---- Money received
+  // ---- Money received: from a customer, over what it owes, oldest first (013)
   await page.go(`${APP}/money`, live(`document.querySelector('input[aria-label="Who paid"]')`));
   await page.run(`document.querySelector('input[aria-label="Who paid"]').focus()`);
   await typeThenEnter('kongu', 700);
-  check('the unpaid bill comes with its amount', await until(`document.querySelector('input[name="amount"]')?.value === '39309.00'`), await page.run(`document.querySelector('input[name="amount"]')?.value ?? 'no box'`));
-  await shot('6-money');
-  await page.run(`(() => { const e = document.querySelector('input[name="amount"]'); e.focus(); e.select(); })()`);
+  check('what the customer owes comes, and the cursor waits in the amount', await until(`/INV\\/26-27\\/0006[\\s\\S]*₹39,309\\.00/.test(document.querySelector('section[aria-label="What is owed"]')?.innerText ?? '') && document.activeElement?.name === 'amount'`), (await text()).slice(0, 300));
+  check('it says what is owed in all', /Owes ₹39,309\.00 in all/.test(await text()), (await text()).slice(0, 300));
+  const goes = () => text('section[aria-label="Where it goes"]');
   await page.type('40000');
   await sleep(150);
-  check('more than the bill needs is said at once', /More than this bill needs/.test(await text()));
+  check('more than is owed is kept as advance, and it says so', /Kept as advance[\s\S]*₹691\.00/.test(await goes()) && /owes ₹0\.00 and has ₹691\.00 as advance/.test(await goes()), await goes());
   await page.run(`(() => { const e = document.querySelector('input[name="amount"]'); e.focus(); e.select(); })()`);
   await page.type('39000');
   await sleep(150);
-  check('less than the bill offers full settlement', /settles the bill in full/.test(await text()));
+  check('less than is owed says what is still to pay', /₹309\.00 still to pay/.test(await goes()) && /Kongu Pump Works owes ₹309\.00\./.test(await goes()), await goes());
+  await shot('6-money');
+  await clickText('Save', 'form[aria-label="Write down money"]');
+  check('UPI needs its number: said, and the cursor goes there', await until(`/Type the UTR, cheque or other number/.test(document.querySelector('main').innerText) && document.activeElement?.name === 'reference'`), (await text()).slice(0, 300));
   await clickText('Cash', 'main');
   await clickText('Save', 'form[aria-label="Write down money"]');
-  check('saved, said in words', await until(`/₹39,000\\.00 from Kongu Pump Works for INV\\/26-27\\/0006 is saved/.test(document.querySelector('main').innerText)`), (await text()).slice(0, 300));
+  check('saved with the number the database gave, said in words', await until(`/Payment REC\\/26-27\\/\\d{4} is saved: ₹39,000\\.00 from Kongu Pump Works\\./.test(document.querySelector('main').innerText)`), (await text()).slice(0, 300));
   check('and it stands in the list', await until(`/Kongu Pump Works[\\s\\S]*₹39,000/.test(document.querySelector('section[aria-label="What came in"]').innerText)`));
+  check('the cursor is back in Who paid', (await page.run(`document.activeElement?.getAttribute('aria-label')`)) === 'Who paid', await focusName());
   await shot('7-money-saved');
 
   // ---- Send goods
@@ -158,13 +162,21 @@ try {
   await page.run(`(() => { const e = document.querySelector('dialog[open] input[name="amount"]'); e.focus(); e.select(); })()`);
   await page.type('984');
   await clickText('Save', 'dialog[open]');
+  check('UPI needs its number here too', await until(`/Type the UTR, cheque or other number/.test(document.querySelector('dialog[open]')?.innerText ?? '') && document.activeElement?.name === 'reference'`), await text('dialog[open]'));
+  await page.type('UTR 5150');
+  await clickText('Save', 'dialog[open]');
   check('the balance goes down', await until(`/₹9,000\\.00/.test(document.querySelector('section[aria-label="Money"]').innerText)`), await text('section[aria-label="Money"]'));
+  check('what happened names the payment', await until(`/₹984\\.00 received\\s*REC\\/26-27\\/\\d{4} · UPI/.test(document.querySelector('section[aria-label="What happened"]').innerText)`), await text('section[aria-label="What happened"]'));
   await clickText('Undo', 'section[aria-label="What happened"]');
   await sleep(250);
+  check('Undo says it deletes the whole payment', /This deletes the whole payment/.test(await text('dialog[open]')), await text('dialog[open]'));
   await page.run(`document.querySelector('dialog[open] input[name="reason"]').focus()`);
   await page.type('typed twice');
-  await clickText('Undo this receipt', 'dialog[open]');
-  check('Undo brings it back', await until(`/₹9,984\\.00/.test(document.querySelector('section[aria-label="Money"]').innerText)`), await text('section[aria-label="Money"]'));
+  await clickText('Delete payment', 'dialog[open]');
+  const undone = await until(`/₹9,984\\.00/.test(document.querySelector('section[aria-label="Money"]').innerText)`);
+  // Only the owner may delete a payment: if it is refused, say who the walk is signed in as (/api/books is the owner's).
+  const signedInAs = () => page.run(`fetch('/api/books').then((r) => (r.status === 200 ? 'signed in as the owner' : 'NOT signed in as the owner: /api/books ' + r.status))`);
+  check('Undo brings it back', undone, undone ? '' : `${await text('section[aria-label="Money"]')} · ${await signedInAs()}`);
   await clickText('Cancel bill', 'main');
   await sleep(250);
   await page.run(`document.querySelector('dialog[open] input[name="reason"]').focus()`);

@@ -127,13 +127,18 @@ describe('the workbook on Drive', () => {
     const { invoice_id, invoice_no } = await issue();
     await run();
     await setToday(db, '2026-12-05');
-    await recordPayment(db, ACTORS.staff, invoice_id, '500.00', { received_on: '2026-12-03' });
-    expect((await run()).map((one) => [one.month, one.outcome])).toEqual([['2026-11-01', 'written'], ['2026-12-01', 'written']]);
-    expect(receiptsIn('Billing_2026-12.xlsx')).toMatchObject([{ 'Invoice no': invoice_no, 'Amount ₹': '500' }]);
-    expect(inDrive('Billing_2026-12.xlsx')).toEqual([]); // the sale is November's
-    const november = table(readXlsx(drive.files().find((file) => file.name === 'Billing_2026-11.xlsx')!.bytes).sheets[0] as ReadSheet);
-    expect(november.find((row) => row['Invoice no'] === invoice_no)).toMatchObject({ 'Received ₹': '500', Status: 'Part paid' });
-    await setToday(db, '2026-11-23');
+    try {
+      await recordPayment(db, ACTORS.staff, invoice_id, '500.00', { received_on: '2026-12-03' });
+      // Both months are written again; which of them goes first does not matter.
+      expect((await run()).map((one) => [one.month, one.outcome]).sort()).toEqual([['2026-11-01', 'written'], ['2026-12-01', 'written']]);
+      const paid = (await db.query<{ n: string }>('select r.receipt_no as n from public.receipts r join public.payments p on p.receipt_id = r.id where p.invoice_id = $1', [invoice_id])).rows;
+      expect(receiptsIn('Billing_2026-12.xlsx')).toMatchObject([{ 'Payment no': paid[0]!.n, 'Amount ₹': '500' }]);
+      expect(inDrive('Billing_2026-12.xlsx')).toEqual([]); // the sale is November's
+      const november = table(readXlsx(drive.files().find((file) => file.name === 'Billing_2026-11.xlsx')!.bytes).sheets[0] as ReadSheet);
+      expect(november.find((row) => row['Invoice no'] === invoice_no)).toMatchObject({ 'Received ₹': '500', Status: 'Part paid' });
+    } finally {
+      await setToday(db, '2026-11-23');
+    }
   });
 
   it('a cancelled bill stays in it, labelled', async () => {
@@ -264,7 +269,7 @@ describe('Drive in trouble', () => {
     await issue();
     const broken = client(() => ACTORS.service);
     const from = broken.from.bind(broken);
-    broken.from = ((name: string) => (name === 'payments' ? from('no_such_table') : from(name))) as typeof broken.from;
+    broken.from = ((name: string) => (name === 'receipts' ? from('no_such_table') : from(name))) as typeof broken.from;
     expect(await run({ db: broken })).toMatchObject([{ outcome: 'failed', error: 'The books could not be read' }]);
     expect(drive.files()).toEqual([]);
     expect(await waiting()).toBeGreaterThan(0);
@@ -537,7 +542,9 @@ describe('the owner’s page', () => {
   it('opens the book of the moment, from the database, even when Drive is down', async () => {
     connectDrive();
     drive.fate = () => 'down';
-    const { invoice_no } = await issue();
+    const { invoice_id, invoice_no } = await issue();
+    const { payment_id } = await recordPayment(db, ACTORS.staff, invoice_id, '100.00', { received_on: '2026-11-21' });
+    const receipt_no = (await db.query<{ n: string }>('select r.receipt_no as n from public.receipts r join public.payments p on p.receipt_id = r.id where p.id = $1', [payment_id])).rows[0]!.n;
     const response = await download();
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -546,6 +553,8 @@ describe('the owner’s page', () => {
     const { sheets } = readXlsx(new Uint8Array(await response.arrayBuffer()));
     expect(table(sheets[0] as ReadSheet).map((row) => row['Invoice no'])).toEqual(await allBills());
     expect(await allBills()).toContain(invoice_no);
+    // The owner's own reading (not the worker's key) reaches the payments and whom they came from.
+    expect(table(sheets[3] as ReadSheet).find((row) => row['Payment no'] === receipt_no)).toMatchObject({ 'Amount ₹': '100', Customer: expect.stringMatching(/\S/) });
     expect(drive.calls).toEqual([]);
   });
 

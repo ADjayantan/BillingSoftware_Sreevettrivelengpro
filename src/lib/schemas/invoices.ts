@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REFERENCE_NEEDED, needsReference } from '@/lib/pay-ways';
 import * as c from './common';
 
 const TEMP_ID = /^OFFLINE-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -124,15 +125,24 @@ export type IssuedBill = z.infer<typeof issuedBill>;
 
 export const cancelInput = z.object({ reason: z.string().trim().min(3, 'Give a short reason').max(300) });
 
-export const paymentInput = z.object({
-  client_receipt_id: c.id,
-  amount: c.rupees.refine((value) => /[1-9]/.test(value), 'Must be more than zero'),
-  received_on: c.isoDate,
-  mode: paymentMode,
-  reference: c.optionalText(80),
-  /** Accept as full settlement although less than the total came (e.g. TDS deducted). */
-  settles_invoice: z.boolean().default(false),
-});
+/** Adds Durga's reference rule to a payment's input (013); the screens say it before they send. */
+export function withReferenceRule<T extends z.ZodType<{ mode: string; reference: string | null }>>(schema: T): T {
+  return schema.superRefine((value, context) => {
+    if (needsReference(value.mode, value.reference)) context.addIssue({ code: 'custom', path: ['reference'], message: REFERENCE_NEEDED });
+  });
+}
+
+export const paymentInput = withReferenceRule(
+  z.object({
+    client_receipt_id: c.id,
+    amount: c.rupees.refine((value) => /[1-9]/.test(value), 'Must be more than zero'),
+    received_on: c.isoDate,
+    mode: paymentMode,
+    reference: c.optionalText(80),
+    /** Accept as full settlement although less than the total came (e.g. TDS deducted). */
+    settles_invoice: z.boolean().default(false),
+  }),
+);
 
 export const paymentResult = z.object({
   payment_id: c.id,
@@ -252,16 +262,23 @@ export const returnRow = z.object({
   balance_after_kg: z.string(),
   declared_value: z.string().nullable(),
 });
+/** Money on a bill, as the bill page shows it, named by the payment it came with (REC/<FY>/<seq>). */
 export const paymentRow = z.object({
   id: c.id,
+  /** Null only if the payment cannot be read. */
+  receipt_no: z.string().nullable(),
   amount: z.string(),
   received_on: z.string(),
   mode: paymentMode,
   reference: z.string().nullable(),
   settles_invoice: z.boolean(),
+  /** What an older payment left (its advance), put on this bill later by a payment or Advance Post. */
+  from_advance: z.boolean(),
   voided_at: z.string().nullable(),
   void_reason: z.string().nullable(),
 });
+/** A row of `payments` before its payment's number is added. */
+export const paymentRead = paymentRow.omit({ receipt_no: true }).extend({ receipt_id: c.id });
 
 export interface InvoiceDocument {
   invoice: z.infer<typeof invoiceRow>;

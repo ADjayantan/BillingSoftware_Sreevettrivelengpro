@@ -91,19 +91,24 @@ export const bookReturn = z.object({
 });
 export type BookReturn = z.infer<typeof bookReturn>;
 
-export const bookPayment = z.object({
+/** A payment (REC/<FY>/<seq>): money that came in, once, whatever bills or advance it went to. */
+export const bookReceipt = z.object({
   id: c.id,
-  invoice_id: c.id,
-  amount: z.string(),
+  receipt_no: z.string(),
+  receipt_seq: z.number(),
+  customer_id: c.id,
   received_on: z.string(),
+  amount: z.string(),
   mode: paymentMode,
   reference: z.string().nullable(),
-  settles_invoice: z.boolean(),
   voided_at: z.string().nullable(),
   void_reason: z.string().nullable(),
-  created_at: z.string(),
 });
-export type BookPayment = z.infer<typeof bookPayment>;
+export type BookReceipt = z.infer<typeof bookReceipt>;
+
+/** Whom a payment came from. A payment keeps no copy of the party, so this is its name today. */
+export const bookParty = z.object({ id: c.id, name: z.string() });
+export type BookParty = z.infer<typeof bookParty>;
 
 // ---- The outbox ---------------------------------------------------------------
 /** '2026-11' in an address -> '2026-11-01' */

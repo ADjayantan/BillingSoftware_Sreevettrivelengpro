@@ -64,7 +64,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 | Item Master + Group Master | `stud-master` | Durga's boxes and order; Group button | item group and product category; purchase and stock unit with conversion; location; opening stock and date; min, max, re-order level and quantity | 7 (stock) |
 | Rate Master | new page | rate per item, party and date, with discount, taxes, packing, transport, net rate; the bill can take its rate from here | the whole table | is it used today? |
 | Delivery Challan Entry | `dispatch` | Durga's DC screen | **a challan before its bill**: today `deliveries.invoice_id` is required, so a DC exists only with a bill | 1 |
-| Payment Entry | `money` | one receipt over several bills, oldest first, opening dues included; what is left becomes an advance | receipt number; one receipt over several bills (today `payments.invoice_id` is required); advance; Payment For; the reference-used-before check | 2 |
+| Payment Entry | `money` | **Built in step 5** (`specs/durga-payment-plan.md`, migration 013): Durga's screen; one numbered payment (`REC/26-27/0001`) spread over the opening balance and the bills, oldest first; what is left is kept as advance and used first; Advance Post; Delete (the owner's) with a reason; the reference-used-before check | Print (grey for now); Payment For other than SALES; Edit (a wrong payment is deleted and typed again) | 2 (answered for the advance) |
 
 ### P3 to P5
 
@@ -78,7 +78,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 ## Open points (asked when we reach the screen)
 
 1. Do goods go out on a challan **before** the bill (DC first, bill later)? If yes, `deliveries` must allow a challan without a bill, with its own number at save and pending lines.
-2. Do you use the **discount %** on bills, the **Rate Generation** box (Size × Rate, Length, Disc), and the receipt **advance**?
+2. Do you use the **discount %** on bills, the **Rate Generation** box (Size × Rate, Length, Disc), and the receipt **advance**? *The advance: yes (5 Dec 2026, "Way 2, all recommended"): what a payment does not place is kept as the party's advance, the next payment uses it first, and Advance Post uses it with no new money. The discount % and Rate Generation are still open.*
 3. Customer Order: is it used often, and do orders arrive in parts?
 4. **PIN code directory**: may StudFlow carry India Post's public PIN list (about 19,000 rows) so an address fills itself?
 5. **Print copies**: Durga asks Original, Duplicate, Triplicate, Transporter, Extra. Which do you print?

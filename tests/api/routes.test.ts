@@ -606,7 +606,7 @@ describe('billing', () => {
     const { POST: pay } = await import('@/app/api/invoices/[id]/payments/route');
     await call(pay, {
       params: { id: first.data.invoice_id as string },
-      json: { client_receipt_id: '55555555-5555-4555-8555-555555555555', amount: '1000', received_on: '2026-11-21', mode: 'upi' },
+      json: { client_receipt_id: '55555555-5555-4555-8555-555555555555', amount: '1000', received_on: '2026-11-21', mode: 'upi', reference: 'UTR 55' },
     });
     expect(
       await edit(first.data.invoice_id, {

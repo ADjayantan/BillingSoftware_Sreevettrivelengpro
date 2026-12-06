@@ -32,6 +32,8 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
   src/lib/api/http.ts       route wrapper: session, Zod, error shape, SQLSTATE → HTTP
   src/lib/data.ts           all reads (numerics cast `::text`); src/proxy.ts refreshes the session
   src/lib/bill-state.ts     the state of a bill in words; goods-steps.ts, queue-note.ts, pay-ways.ts likewise (pure)
+  src/lib/payment-screen.ts Durga's Payment Entry: what it finds, shows and sends (pure); money-in.ts: the same
+                            payments in the new look's words
   src/lib/supabase/         server.ts (cookie session → RLS), client.ts (browser), admin.ts (secret key, cron/admin only)
   src/lib/offline-db.ts     Dexie tables + atomic moves; offline-sync.ts (queue), master-cache.ts (copy),
                             offline-client.ts (browser wiring). Load ONLY through offline.ts (lazy)
@@ -132,6 +134,15 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - `/api/drive/callback` is a cross-site visit from Google, so it is not behind `route()`: the state and PKCE verifier sealed in the `studflow_drive_oauth` cookie are its check. Only the words of `drive-words.ts` reach the page.
 - Google signs in only in a real browser: the PC app shows how instead of the button.
 
+## Payments (migration 013, `specs/durga-payment-plan.md`, approved 5 Dec 2026)
+- A payment that came in is a **receipt**, `REC/<FY>/<seq>`, numbered by the database at save and from 1 in each FY by itself (no opening number). A `payments` row is money of one receipt put on one bill, or on the party's opening balance (`invoice_id` null). Money taken with a bill (`paid_now`) gets its receipt from a trigger.
+- Where money goes is decided once in SQL (`private.plan_party_money`) and mirrored by `spreadMoney` (`billing-math.ts`): the opening balance still owed first, then open bills oldest first (job work too); older leftovers before new money; what is left is the party's **advance**, never stored (a receipt's amount less its live uses). A screen sends the posting it showed (`shown`); any other is refused (23514, "The bills of this party changed. Look at them again"). `tests/db/receipt-alignment.test.ts` proves the two agree.
+- Writes only through `record_receipt` (staff), `advance_post` (staff: no new money, dated today IST), `void_receipt` (owner: the whole payment, and later uses of its advance), and the bill page's `record_payment` / `void_payment` (one bill; Undo deletes its whole receipt). Each locks the party first (`pg_advisory_xact_lock`), then its bills by id, then the REC counter. Idempotent on `client_receipt_id`: a resend with other details is 23505.
+- Every way but cash needs its number, in the route Zod (`withReferenceRule`), never on `paid_now`. A number already on a live non-cash payment of the same party is refused, spaces and case ignored.
+- The opening balance cannot go below what payments cleared of it. `customer_balances.balance` = opening still owed + bills − advance; Home's "To collect" stays bills only.
+- Classic `/money` is Durga's Payment Entry (lazy, as `/dispatch`); the phone's Money received takes the same payments. Durga's words in `PAY_SAY` (`payment-screen.ts`), easy English in `money-in.ts`. A payment that paid no bill (opening balance or advance only) is deleted in Classic's Payment Entry.
+- The month book's Receipts sheet lists receipts, so money used from an advance is never counted twice; the weekly backup reads `receipts` and the new columns.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -155,11 +166,12 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
   `insert into private.app_users (user_id, display_name, role) select id, 'Owner', 'owner' from auth.users where email = '<owner email>';`
 - Go-live: open **both** series with the last numbers the old system used (0 = fresh start); billing is refused until then, later FYs roll forward by themselves:
   `insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', <last>), ('DC', '26-27', <last>);`
-- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–009).
+- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–013).
 - Go-live: turn off public sign-ups in Supabase Auth, and confirm the Data API gate registered (the migration warns if not).
 
 ## Performance budget
-- Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route (check `next build`).
+- Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
+- The bundler keeps a shared file whole: every export added to a file the bill screen loads (`billing-math.ts` too) is carried by `/billing`, which is at its limit since step 5 (6 Dec 2026).
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

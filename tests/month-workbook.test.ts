@@ -57,6 +57,11 @@ async function book(month: string, on = server): Promise<Book> {
   return { bills: table(bills), items: table(items), dispatch: table(dispatch), receipts: table(receipts), sheets: { Bills: bills, Items: items, 'Dispatch & Job Work': dispatch, Receipts: receipts } };
 }
 const of = (rows: Record<string, string>[], no: string): Record<string, string>[] => rows.filter((row) => row['Invoice no'] === no);
+/** The rows of the Receipts sheet with these payment numbers. */
+const byNo = (rows: Record<string, string>[], numbers: readonly string[]): Record<string, string>[] => rows.filter((row) => numbers.includes(row['Payment no'] ?? ''));
+/** The numbers of the payments that money on this bill came with, oldest first. */
+const paidWith = async (invoiceId: string): Promise<string[]> =>
+  (await db.query<{ receipt_no: string }>('select distinct r.receipt_no, r.receipt_seq from public.receipts r join public.payments p on p.receipt_id = r.id where p.invoice_id = $1 order by r.receipt_seq', [invoiceId])).rows.map((row) => row.receipt_no);
 const sql = async (query: string, params: unknown[] = []): Promise<string> => String((await db.query<{ v: string | null }>(`select (${query})::text as v`, params)).rows[0]?.v ?? '');
 const num = (text: string | undefined): number => Number(text ?? 'NaN');
 
@@ -167,31 +172,34 @@ describe('money', () => {
   it('a November bill paid in December: November’s balance, December’s receipts, no second sale', async () => {
     const november = await issue();
     await setToday(db, '2026-12-05');
-    await recordPayment(db, ACTORS.staff, november.invoice_id, '500.00', { received_on: '2026-12-03', mode: 'upi', reference: '004512345678' });
-    const [first, second] = [await book('2026-11-01'), await book('2026-12-01')];
-    expect(of(first.bills, november.invoice_no)).toMatchObject([{ 'Received ₹': '500', 'Balance ₹': '208', Status: 'Part paid' }]);
-    expect(of(first.receipts, november.invoice_no)).toEqual([]);
-    expect(second.bills).toEqual([]);
-    expect(second.items).toEqual([]);
-    expect(of(second.receipts, november.invoice_no)).toMatchObject([{ 'Amount ₹': '500', Mode: 'UPI', Reference: '004512345678', Customer: 'Murugan Engineering Works', Status: 'Received' }]);
-    expect(dateOf(of(second.receipts, november.invoice_no)[0]!['Received on']!)).toBe('2026-12-03');
-    expect(dateOf(of(second.receipts, november.invoice_no)[0]!['Invoice date']!)).toBe('2026-11-20');
-    expect(totals(second.sheets.Receipts)['Amount ₹']).toMatchObject({ value: '500' });
-    await setToday(db, '2026-11-23');
+    try {
+      await recordPayment(db, ACTORS.staff, november.invoice_id, '500.00', { received_on: '2026-12-03', mode: 'upi', reference: '004512345678' });
+      const paid = await paidWith(november.invoice_id);
+      const [first, second] = [await book('2026-11-01'), await book('2026-12-01')];
+      expect(of(first.bills, november.invoice_no)).toMatchObject([{ 'Received ₹': '500', 'Balance ₹': '208', Status: 'Part paid' }]);
+      expect(byNo(first.receipts, paid)).toEqual([]);
+      expect(second.bills).toEqual([]);
+      expect(second.items).toEqual([]);
+      expect(byNo(second.receipts, paid)).toMatchObject([{ 'Amount ₹': '500', Mode: 'UPI', Reference: '004512345678', Customer: 'Murugan Engineering Works', Status: 'Received' }]);
+      expect(dateOf(byNo(second.receipts, paid)[0]!['Received on']!)).toBe('2026-12-03');
+      expect(totals(second.sheets.Receipts)['Amount ₹']).toMatchObject({ value: '500' });
+    } finally {
+      await setToday(db, '2026-11-23');
+    }
   });
 
-  it('a voided receipt stays, labelled, and is not added up', async () => {
+  it('a deleted payment stays, labelled, and is not added up', async () => {
     const bill = await issue();
     const wrong = await recordPayment(db, ACTORS.staff, bill.invoice_id, '100.00');
     await recordPayment(db, ACTORS.staff, bill.invoice_id, '50.00');
     const before = num(totals((await book('2026-11-01')).sheets.Receipts)['Amount ₹']?.value);
     await queryAs(db, ACTORS.owner, 'select * from public.void_payment($1, $2)', [wrong.payment_id, 'wrong bill']);
     const { receipts, bills, sheets } = await book('2026-11-01');
-    expect(of(receipts, bill.invoice_no).map((row) => [row['Amount ₹'], row.Status, row['Why voided']])).toEqual([['100', 'VOIDED', 'wrong bill'], ['50', 'Received', '']]);
+    expect(byNo(receipts, await paidWith(bill.invoice_id)).map((row) => [row['Amount ₹'], row.Status, row['Why deleted']])).toEqual([['100', 'DELETED', 'wrong bill'], ['50', 'Received', '']]);
     expect(num(totals(sheets.Receipts)['Amount ₹']?.value)).toBe(before - 100);
-    expect(num(totals(sheets.Receipts)['Amount ₹']?.value)).toBe(num(await sql(`select sum(amount) from public.payments where received_on between '2026-11-01' and '2026-11-30' and voided_at is null`)));
+    expect(num(totals(sheets.Receipts)['Amount ₹']?.value)).toBe(num(await sql(`select sum(amount) from public.receipts where received_on between '2026-11-01' and '2026-11-30' and voided_at is null`)));
     expect(of(bills, bill.invoice_no)).toMatchObject([{ 'Received ₹': '50', 'Balance ₹': '658' }]);
-    expect(sheets.Receipts.rows.find((row) => row?.some((cell) => cell?.value === 'VOIDED'))?.filter(Boolean).every((cell) => cell!.strike)).toBe(true);
+    expect(sheets.Receipts.rows.find((row) => row?.some((cell) => cell?.value === 'DELETED'))?.filter(Boolean).every((cell) => cell!.strike)).toBe(true);
   });
 
   it('a bill settled short has no balance', async () => {
@@ -199,14 +207,36 @@ describe('money', () => {
     await recordPayment(db, ACTORS.staff, bill.invoice_id, '700.00', { settles_invoice: true });
     const { bills, receipts } = await book('2026-11-01');
     expect(of(bills, bill.invoice_no)).toMatchObject([{ 'Final amount ₹': '708', 'Received ₹': '700', 'Balance ₹': '0', Status: 'Paid, settled short' }]);
-    expect(of(receipts, bill.invoice_no)).toMatchObject([{ 'Settles the bill': 'Yes' }]);
+    expect(byNo(receipts, await paidWith(bill.invoice_id))).toMatchObject([{ 'Amount ₹': '700', Status: 'Received' }]);
   });
 
   it('a bill paid at the counter is paid, with its receipt', async () => {
     const bill = await issue({ paid_now: { amount: '708', mode: 'cash' } });
     const { bills, receipts } = await book('2026-11-01');
     expect(of(bills, bill.invoice_no)).toMatchObject([{ 'Received ₹': '708', 'Balance ₹': '0', Status: 'Paid' }]);
-    expect(of(receipts, bill.invoice_no)).toMatchObject([{ 'Amount ₹': '708', Mode: 'Cash' }]);
+    expect(byNo(receipts, await paidWith(bill.invoice_id))).toMatchObject([{ 'Amount ₹': '708', Mode: 'Cash' }]);
+  });
+
+  it('a payment that clears the opening balance and keeps an advance is there once, on the day its money came', async () => {
+    // Velan Traders owed 500 from before. It paid 2000 on 21 Nov: 500 cleared that, 1500 was kept.
+    // A bill of 708 on 22 Nov was then paid from that advance (Advance Post): no new money came.
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.customers (name, state_code, address, opening_balance) values ('Velan Traders', '33', '4 Test Street, Coimbatore 641001', 500) returning id`,
+    );
+    const party = rows[0]!.id;
+    const [paid] = await queryAs<{ receipt_no: string }>(db, ACTORS.staff, 'select * from public.record_receipt($1::jsonb)', [JSON.stringify({
+      client_receipt_id: randomUUID(), customer_id: party, amount: '2000.00', received_on: '2026-11-21', mode: 'upi', reference: 'UTR 77',
+      shown: { lines: [{ due: 'opening', from_advance: '0.00', adjusted: '500.00' }], kept: '1500.00' },
+    })]);
+    const bill = await issue({ customer_id: party, invoice_date: '2026-11-22' });
+    expect(await queryAs(db, ACTORS.staff, 'select * from public.advance_post($1)', [party])).toMatchObject([{ used: '708.00', items: 1, advance: '792.00' }]);
+    const { bills, receipts, sheets } = await book('2026-11-01');
+    expect(receipts.filter((row) => row.Customer === 'Velan Traders')).toMatchObject([
+      { 'Payment no': paid!.receipt_no, 'Amount ₹': '2000', Mode: 'UPI', Reference: 'UTR 77', Status: 'Received' },
+    ]);
+    expect(dateOf(byNo(receipts, [paid!.receipt_no])[0]!['Received on']!)).toBe('2026-11-21');
+    expect(of(bills, bill.invoice_no)).toMatchObject([{ 'Received ₹': '708', 'Balance ₹': '0', Status: 'Paid' }]);
+    expect(num(totals(sheets.Receipts)['Amount ₹']?.value)).toBe(num(await sql(`select sum(amount) from public.receipts where received_on between '2026-11-01' and '2026-11-30' and voided_at is null`)));
   });
 });
 
@@ -298,7 +328,7 @@ describe('large months', () => {
       const { bills, items, dispatch, receipts, sheets } = await book('2026-11-01', client(big));
       expect([bills.length, items.length, dispatch.length, receipts.length]).toEqual([1050, 2100, 1050, 1050]);
       expect(new Set(bills.map((row) => row['Invoice no'])).size).toBe(1050);
-      const { rows } = await big.query<{ total: string; lines: string; paid: string }>(`select sum(grand_total)::text as total, (select sum(line_total)::text from public.invoice_items) as lines, (select sum(amount)::text from public.payments) as paid from public.invoices`);
+      const { rows } = await big.query<{ total: string; lines: string; paid: string }>(`select sum(grand_total)::text as total, (select sum(line_total)::text from public.invoice_items) as lines, (select sum(amount)::text from public.receipts) as paid from public.invoices`);
       expect(num(totals(sheets.Bills)['Final amount ₹']?.value)).toBe(num(rows[0]!.total));
       expect(num(totals(sheets.Items)['Amount ₹']?.value)).toBe(num(rows[0]!.lines));
       expect(num(totals(sheets.Receipts)['Amount ₹']?.value)).toBe(num(rows[0]!.paid));
@@ -322,13 +352,16 @@ describe('the file', () => {
     expect(Buffer.from(monthWorkbook(data, '2026-11-25T05:02:30Z')).equals(Buffer.from(monthWorkbook(await readMonth(server, '2026-11-01'), '2026-11-25T05:02:30Z')))).toBe(true);
   });
 
-  it('receipts of one moment are in the order of their bills', async () => {
+  it('payments of one day are in the order of their numbers, 9999 before 10000', async () => {
     const data = await readMonth(server, '2026-11-01');
-    const same = data.payments.map((payment) => ({ ...payment, received_on: '2026-11-21', created_at: '2026-11-21T10:00:00+00:00' }));
-    const numbers = (payments: typeof same) => table(readXlsx(monthWorkbook({ ...data, payments }, '2026-11-25T05:02:30Z')).sheets[3]!).map((row) => row['Invoice no']);
+    const same = data.receipts.map((receipt) => ({ ...receipt, received_on: '2026-11-21' }));
+    const numbers = (receipts: typeof same) => table(readXlsx(monthWorkbook({ ...data, receipts }, '2026-11-25T05:02:30Z')).sheets[3]!).map((row) => row['Payment no']!);
     expect(new Set(numbers(same)).size).toBeGreaterThan(2);
-    expect(numbers(same)).toEqual([...numbers(same)].sort());
+    expect(numbers(same)).toEqual([...numbers(same)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
     expect(numbers([...same].reverse())).toEqual(numbers(same));
+    const [first, second] = same as [(typeof same)[number], (typeof same)[number]];
+    const late = [{ ...first, receipt_no: 'REC/26-27/10000', receipt_seq: 10000 }, { ...second, receipt_no: 'REC/26-27/9999', receipt_seq: 9999 }];
+    expect(numbers(late)).toEqual(['REC/26-27/9999', 'REC/26-27/10000']);
   });
 
   it('a month with nothing in it says so', async () => {

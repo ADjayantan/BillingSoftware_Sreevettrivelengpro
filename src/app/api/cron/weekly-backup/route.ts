@@ -70,8 +70,13 @@ const BACKUP_TABLES: ReadonlyArray<{
     columns: ['id', 'ledger_id', 'invoice_id', 'delivery_id', 'line_no', 'party_dc_no', 'party_dc_date', 'material_grade', 'goods_description', 'goods_hsn', 'pieces', 'returned_weight_kg', 'scrap_weight_kg', 'inward_weight_kg', 'balance_after_kg', 'declared_value', 'reversed_at', 'created_at'],
   },
   {
+    // A payment that came in (013); its money is in payments, one row per bill, or the opening balance.
+    name: 'receipts',
+    columns: ['id', 'receipt_no', 'fiscal_year', 'receipt_seq', 'customer_id', 'received_on', 'amount', 'mode', 'reference', 'client_receipt_id', 'voided_at', 'void_reason', 'created_by', 'created_at', 'updated_at'],
+  },
+  {
     name: 'payments',
-    columns: ['id', 'invoice_id', 'client_receipt_id', 'amount', 'received_on', 'mode', 'reference', 'settles_invoice', 'voided_at', 'void_reason', 'created_by', 'created_at', 'updated_at'],
+    columns: ['id', 'receipt_id', 'invoice_id', 'client_receipt_id', 'amount', 'from_advance', 'received_on', 'mode', 'reference', 'settles_invoice', 'voided_at', 'void_reason', 'created_by', 'created_at', 'updated_at'],
   },
   {
     name: 'quotes',

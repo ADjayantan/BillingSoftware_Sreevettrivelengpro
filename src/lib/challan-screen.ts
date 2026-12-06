@@ -4,8 +4,8 @@
  * them (print-documents.ts); only how they go and where they are change here. Pure.
  */
 import { sumKg, sumPaise } from './billing-math';
-import { foundWords } from './entry-mode';
-import { financialYear, formatPhone } from './india';
+import { foundWords, seriesNumberOf } from './entry-mode';
+import { formatPhone } from './india';
 import { decimalToPaise, formatPaise, rateText, trimZeros } from './money';
 import { CHARGE_LINES, groupWhole, kilograms, oneLine } from './print-documents';
 import { productCode } from './products';
@@ -36,19 +36,8 @@ export const challanFound = (doc: ChallanDocument): string =>
 export const challanEditing = (dcNo: string): string => `Editing ${dcNo}: change the Dispatch Details or Where it is, then Update`;
 export const deleteWithBill = (invoiceNo: string): string => `A challan is cancelled with its bill. Open bill ${invoiceNo} to cancel it?`;
 
-/**
- * A DC number as the database writes it: 'DC/', the year, the count in at least 4 digits, 16 letters
- * in all. A bare number is in this financial year's series. Null for anything else.
- */
-export function dcNumberOf(text: string, today: string): string | null {
-  const typed = text.trim();
-  const full = /^DC\/(\d{2}-\d{2})\/(\d{1,9})$/i.exec(typed);
-  if (!full && !/^\d{1,9}$/.test(typed)) return null;
-  const count = Number(full?.[2] ?? typed);
-  if (count < 1) return null;
-  const number = `DC/${full?.[1] ?? financialYear(today).slice(2)}/${String(count).padStart(4, '0')}`;
-  return number.length <= 16 ? number : null;
-}
+/** 'DC/26-27/0014', or a bare number of this financial year ('14'); null for anything else. */
+export const dcNumberOf = (text: string, today: string): string | null => seriesNumberOf('DC', text, today);
 
 /** Find: a number opens exactly that challan (the search matches part of one); else the only one found; else the list. */
 export function challanLookup(typed: string, rows: readonly ChallanRow[], today: string): { open: ChallanRow } | { list: string; say: string | null } {

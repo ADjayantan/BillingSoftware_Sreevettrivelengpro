@@ -78,7 +78,10 @@ describe('the software speaks easy English', () => {
     // both looks draw, which speaks from a .ts file since it left screen.tsx.
     .concat(['src/lib/entry-mode.ts', 'src/app/(app)/billing/use-bill-editor.ts', 'src/app/(app)/billing/use-found-bill.ts', 'src/lib/party-form.ts'])
     // Durga's Delivery Challan (specs/durga-dc-plan.md) and the words for where goods are.
-    .concat(['src/lib/challan-screen.ts', 'src/lib/goods-steps.ts']);
+    .concat(['src/lib/challan-screen.ts', 'src/lib/goods-steps.ts'])
+    // Durga's Payment Entry (specs/durga-payment-plan.md), the words for how money came, and the new
+    // look's Money received.
+    .concat(['src/lib/payment-screen.ts', 'src/lib/pay-ways.ts', 'src/lib/money-in.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

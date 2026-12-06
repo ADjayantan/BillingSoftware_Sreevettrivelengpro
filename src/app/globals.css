@@ -922,4 +922,124 @@ body {
   .cdc-steps input {
     @apply size-4;
   }
+
+  /* ---- Durga's Payment Entry (specs/durga-payment-plan.md, task 5): the head peach, the posting yellow
+     with blue words, the payments under both and the parties beside, at every Classic width (a party
+     is picked here before anything). The screen fills the window less the menu bar, the page's
+     margins and the status bar (the page's empty foot is given to it); the payments list takes what
+     the head and the posting leave, never fewer than three payments. From 1280 × 768 the page fits
+     the window; narrower, the head takes more lines and the page scrolls a little rather than the list
+     closing (classic-pay-check.mjs measures). Both lists are size-contained: however many rows they
+     hold, they scroll inside and never make the screen taller. */
+  @media screen and (min-width: 64rem) {
+    html[data-look='classic'] .page:has(.cpay) {
+      padding-bottom: 1.5rem;
+    }
+  }
+  .cpay {
+    grid-template-columns: minmax(0, 1fr) 104px 262px;
+    grid-template-rows: auto minmax(11rem, 1fr);
+    min-height: calc(100dvh - 136px);
+  }
+  .cpay > .cpay-list,
+  .cpay > .cpay-parties {
+    contain: size;
+  }
+  /* Narrower than 1088 px the parties give the posting room, so its eight columns, lakhs included,
+     never scroll sideways. */
+  @media (width < 68rem) {
+    .cpay {
+      grid-template-columns: minmax(0, 1fr) 104px 200px;
+    }
+    .cpay-grid .ctable th,
+    .cpay-grid .ctable td {
+      @apply px-1;
+    }
+  }
+  .cpay > .cinv-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .cpay > .cbtns {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .cpay > .cpay-parties {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    display: flex;
+  }
+  .cpay-list {
+    @apply flex min-h-0 flex-col overflow-hidden border border-[#8a8a8a] bg-[#ababab];
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .cpay-list tr.cgone td {
+    @apply text-[#6a6a6a] line-through;
+  }
+  .cpay-list th {
+    @apply whitespace-nowrap;
+  }
+  .cpay-list .cparties-find .cfield {
+    width: min(24rem, 100%);
+  }
+  .cpay-list .cname {
+    @apply max-w-0 w-full overflow-hidden text-ellipsis;
+  }
+  .cpay-head {
+    background: var(--durga-head);
+  }
+  .cpay-lab {
+    @apply w-[10.75rem] shrink-0;
+  }
+  .cpay-date {
+    @apply w-[9.5rem];
+  }
+  .cpay-code {
+    @apply w-24 shrink-0 text-center font-bold;
+  }
+  .cpay-amount {
+    @apply w-[9.5rem] text-right font-bold;
+  }
+  /* The party's advance: Durga's purple box. */
+  .cpay-adv {
+    @apply inline-flex h-8 min-w-[7.5rem] items-center justify-end border border-[#2d004f] bg-[#4b0082] px-2.5 font-bold whitespace-nowrap text-white;
+  }
+  .cpay-for {
+    @apply ml-auto flex shrink-0 items-center gap-2;
+  }
+  .cpay-for-box {
+    @apply w-32;
+  }
+  .cpay-mode {
+    @apply w-[11.5rem];
+  }
+  .cpay-ref {
+    @apply flex-1 uppercase placeholder:normal-case;
+  }
+  .cpay-post {
+    @apply ml-auto h-8 cursor-pointer border border-[#1b5e20] bg-[#008000] px-3 text-[14.5px] font-semibold text-white;
+  }
+  .cpay-post:focus {
+    @apply border-[#900] outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .cpay-post:disabled {
+    @apply cursor-default border-[#7aa57a] bg-[#8fbf8f] text-[#f4fbf4];
+  }
+  .cpay-used {
+    @apply border-[#c8c870];
+    background: var(--durga-items);
+  }
+  .cpay-used .ccap {
+    color: #0000ff;
+  }
+  /* Shorter on a 768 px window, where the payments under it need the room; five rows from 798 px. */
+  .cpay-grid {
+    @apply mt-2 overflow-auto border border-[#8a8a8a] bg-[#ababab];
+    height: clamp(164px, calc(100dvh - 604px), 194px);
+  }
+  .cpay-grid tr.cpay-adv-row td {
+    @apply bg-[#efe6ff] font-bold;
+  }
 }

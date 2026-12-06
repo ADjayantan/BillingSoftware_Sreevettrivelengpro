@@ -9,7 +9,12 @@ import type { Customer } from '@/lib/schemas/masters';
  * picks. From the cloud, or from this PC's copy when the cloud cannot be reached (searchCustomers),
  * where a typed code finds its party first. A party saved only on this PC has no code yet.
  */
-export function PartyList({ picked, onPick }: { picked: string | null; onPick: (customer: Customer) => void }) {
+export function PartyList({ picked, onPick, className }: {
+  picked: string | null;
+  onPick: (customer: Customer) => void;
+  /** A screen's own place for the list (Payment Entry: beside the head and the payments list). */
+  className?: string;
+}) {
   const [find, setFind] = useState('');
   const [rows, setRows] = useState<Customer[]>([]);
   useEffect(() => {
@@ -25,7 +30,7 @@ export function PartyList({ picked, onPick }: { picked: string | null; onPick: (
     };
   }, [find]);
   return (
-    <div className="cparties">
+    <div className={className ? `cparties ${className}` : 'cparties'}>
       <div className="cparties-find">
         <input aria-label="Find a party" placeholder="Find a party" data-enter-skip className="cfield" value={find} onChange={(event) => setFind(event.target.value.toUpperCase())} />
       </div>

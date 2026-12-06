@@ -10,7 +10,7 @@ import { BUTTONS, openButtons, type EntryButton, type EntryMode } from '@/lib/en
  * makes the menu bar leave that letter alone, as Durga's buttons win over its menus. `skip`
  * lists letters the screen keeps itself (Alt+N: a new bill), so nothing happens twice.
  */
-export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without }: {
+export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without, also }: {
   mode: EntryMode;
   onPress: (button: EntryButton) => void;
   busy?: boolean;
@@ -19,8 +19,10 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   cancelled?: boolean;
   /** Buttons this screen does not have yet: shown, always grey. */
   without?: readonly EntryButton[];
+  /** Buttons this screen opens beyond Durga's mode (Payment Entry: New beside a payment shown). */
+  also?: readonly EntryButton[];
 }) {
-  const open = openButtons(mode, { cancelled, without });
+  const open = openButtons(mode, { cancelled, without, also });
   const latest = useRef({ open, onPress, busy, skip });
   useEffect(() => {
     latest.current = { open, onPress, busy, skip };

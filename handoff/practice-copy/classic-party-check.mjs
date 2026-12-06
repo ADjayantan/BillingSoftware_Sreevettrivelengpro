@@ -326,7 +326,10 @@ try {
   await enter();
   check(await saying('Party Code Deleted Successfully'), `Yes: ${await said()}`);
   check(await until(`![...document.querySelectorAll('.cpm-list tbody tr')].some((r) => r.cells[0].textContent === ${JSON.stringify(velanCode)})`), 'and it leaves the list');
-  check(eq(await working(), START) && (await at()) === 'name', 'Start again, the cursor on Name');
+  // Read while the screen comes back from Delete's reply: on a busy PC it can take a moment longer.
+  const started = await until(`(() => { const open = [...document.querySelectorAll('.cparty .cbtns button')].filter((b) => !b.disabled).map((b) => b.textContent.trim());
+    return JSON.stringify(open) === ${JSON.stringify(JSON.stringify(START))} && document.activeElement?.dataset.box === 'name'; })()`);
+  check(started, `Start again, the cursor on Name${started ? '' : `: open ${(await working()).join(', ')}; the cursor on ${await at()}`}`);
   await alt('f');
   await type(murugan.party_code);
   await enter();

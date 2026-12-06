@@ -12,6 +12,7 @@ import * as exp from '@/lib/schemas/expenses';
 import * as inv from '@/lib/schemas/invoices';
 import * as m from '@/lib/schemas/masters';
 import * as q from '@/lib/schemas/quotes';
+import * as r from '@/lib/schemas/receipts';
 
 /*
  * Reads, shared by pages and route handlers. Numerics are cast to text: PostgREST would send
@@ -33,7 +34,7 @@ export const DELIVERY_COLUMNS =
   'id,dc_no,dc_date,transport_mode,vehicle_no,driver_name,driver_phone,lr_number,freight_paid_by,freight_amount::text,delivery_address,status,dispatched_at,delivered_at';
 const RETURN_COLUMNS =
   'line_no,party_dc_no,party_dc_date,material_grade,goods_description,goods_hsn,pieces,returned_weight_kg::text,scrap_weight_kg::text,inward_weight_kg::text,balance_after_kg::text,declared_value::text';
-const PAYMENT_COLUMNS = 'id,amount::text,received_on,mode,reference,settles_invoice,voided_at,void_reason';
+const PAYMENT_COLUMNS = 'id,receipt_id,amount::text,received_on,mode,reference,settles_invoice,from_advance,voided_at,void_reason';
 export const QUOTE_COLUMNS =
   'id,quote_no,bill_type,customer_id,quote_date,valid_until,place_of_supply,is_sez,customer_snapshot,lines,packing_charge::text,delivery_charge::text,freight_paid_by,delivery_taxable,charges_gst_rate::text,subtotal::text,cgst::text,sgst::text,igst::text,round_off::text,grand_total::text,notes,status,converted_invoice_id,converted_invoice_no';
 export const SUPPLIER_COLUMNS = 'id,name,gstin,phone,category,notes,is_active';
@@ -104,11 +105,25 @@ export async function findBills(db: SupabaseClient, ask: Partial<h.BillsQuery>, 
 export const homeFigures = async (db: SupabaseClient, today: string): Promise<h.HomeFigures> =>
   parseRow(h.homeFigures, must(await db.rpc('home_figures', { p_today: today })));
 
-export async function findReceipts(db: SupabaseClient, ask: Partial<Pick<h.BillsQuery, 'q' | 'month' | 'page'>>): Promise<h.ReceiptsFound & { page: number; hasMore: boolean }> {
+export async function findReceipts(db: SupabaseClient, ask: Partial<Pick<h.BillsQuery, 'q' | 'month' | 'page'>>): Promise<r.ReceiptsFound & { page: number; hasMore: boolean }> {
   const page = ask.page ?? 1;
-  // One more than a page shows: the count leaves the voided ones out, so it cannot tell.
-  const found = parseRow(h.receiptsFound, must(await db.rpc('receipts_found', { p_q: ask.q ?? '', p_month: monthArg(ask.month), p_skip: (page - 1) * PAGE_SIZE, p_take: PAGE_SIZE + 1 })));
+  // One more than a page shows: the count leaves the deleted ones out, so it cannot tell.
+  const found = parseRow(r.receiptsFound, must(await db.rpc('receipts_found', { p_q: ask.q ?? '', p_month: monthArg(ask.month), p_skip: (page - 1) * PAGE_SIZE, p_take: PAGE_SIZE + 1 })));
   return { ...found, rows: found.rows.slice(0, PAGE_SIZE), page, hasMore: found.rows.length > PAGE_SIZE };
+}
+
+/** What a party owes, in the order money clears it, and what is left of its payments (013). Null: no such party. */
+export async function partyDues(db: SupabaseClient, customerId: string): Promise<r.PartyDues | null> {
+  const { data, error } = await db.rpc('party_dues', { p_customer_id: customerId });
+  if (error) throw error;
+  return data === null ? null : parseRow(r.partyDues, data);
+}
+
+/** One payment and where its money went. Null: no such payment. */
+export async function getReceipt(db: SupabaseClient, receiptId: string): Promise<r.ReceiptFound | null> {
+  const { data, error } = await db.rpc('receipt_found', { p_receipt_id: receiptId });
+  if (error) throw error;
+  return data === null ? null : parseRow(r.receiptFound, data);
 }
 
 /** Every customer with what it owes, by name or who owes most first. `today` decides what is late. */
@@ -242,15 +257,26 @@ export async function getInvoice(db: SupabaseClient, invoiceId: string): Promise
     db.from('invoice_items').select(ITEM_COLUMNS).eq('invoice_id', invoiceId).order('line_no'),
     db.from('deliveries').select(DELIVERY_COLUMNS).eq('invoice_id', invoiceId).order('created_at').limit(1),
     db.from('job_work_returns').select(RETURN_COLUMNS).eq('invoice_id', invoiceId).order('line_no'),
-    db.from('payments').select(PAYMENT_COLUMNS).eq('invoice_id', invoiceId).order('created_at'),
+    // Money put on a bill by one payment at one moment shares its time: the id keeps the order fixed.
+    db.from('payments').select(PAYMENT_COLUMNS).eq('invoice_id', invoiceId).order('created_at').order('id'),
   ]);
+  const paid = parseRow(z.array(inv.paymentRead), must(payments));
+  const numbers = await receiptNumbers(db, paid.map((payment) => payment.receipt_id));
   return {
     invoice: found,
     items: parseRow(z.array(inv.invoiceItemRow), must(items)),
     delivery: parseRow(z.array(inv.deliveryRow), must(deliveries))[0] ?? null,
     returns: parseRow(z.array(inv.returnRow), must(returns)),
-    payments: parseRow(z.array(inv.paymentRow), must(payments)),
+    payments: paid.map(({ receipt_id, ...payment }) => ({ ...payment, receipt_no: numbers.get(receipt_id) ?? null })),
   };
+}
+
+/** The numbers of these payments (REC/<FY>/<seq>), by id. */
+async function receiptNumbers(db: SupabaseClient, ids: readonly string[]): Promise<Map<string, string>> {
+  const all = [...new Set(ids)];
+  if (all.length === 0) return new Map();
+  const rows = parseRow(z.array(z.object({ id: z.string(), receipt_no: z.string() })), must(await db.from('receipts').select('id,receipt_no').in('id', all)));
+  return new Map(rows.map((row) => [row.id, row.receipt_no]));
 }
 
 /** The latest rate of every grade. (The view has no id.) */

@@ -184,7 +184,11 @@ describe('money that came in', () => {
     expect(found.rows.map((row) => [row.amount, row.mode, row.received_on, row.voided])).toEqual([
       ['10.00', 'bank_transfer', TODAY, true], ['1734.60', 'bank_transfer', '2026-11-20', false], ['1770.00', 'upi', '2026-11-19', false], ['770.00', 'cash', '2026-11-18', false],
     ]);
-    expect(found.rows[2]).toMatchObject({ invoice_id: bills.paid!.invoice_id, invoice_no: bills.paid!.invoice_no, customer: 'Murugan Engineering Works', reference: 'UTR 42', settles_invoice: false });
+    // 013: a row is a payment (REC/…) and names the bills its money went to.
+    expect(found.rows[2]).toMatchObject({
+      receipt_no: expect.stringMatching(/^REC\/26-27\/\d{4}$/) as unknown, bills: [{ id: bills.paid!.invoice_id, invoice_no: bills.paid!.invoice_no }], customer: 'Murugan Engineering Works',
+      reference: 'UTR 42', kept: '0.00', opening: false,
+    });
   });
 
   it('found by customer, bill, reference or month', async () => {

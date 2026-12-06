@@ -1,7 +1,7 @@
 /** What Home, the list of bills, "Money received" and "Send goods" read (008_home.sql). */
 import { z } from 'zod';
 import * as c from './common';
-import { deliveryStatus, paymentMode, transportMode } from './invoices';
+import { deliveryStatus, transportMode } from './invoices';
 import { customerRow, studItemRow } from './masters';
 
 /** A sum of the database, never a JSON number. */
@@ -35,8 +35,12 @@ export const customersQuery = z.object({
 });
 export type CustomersQuery = z.infer<typeof customersQuery>;
 
-/** A customer and what it owes: bills not settled (`on_bills`), the late part, and `balance` with the dues from before. */
-export const customerBalance = customerRow.extend({ bills, on_bills: sum, overdue: sum, oldest: z.string().nullable(), balance: sum });
+/**
+ * A customer and what it owes: bills not settled (`on_bills`), the late part, what is left of the dues from
+ * before (`opening_due`, a minus is what we owe them), what is left of its payments (`advance`, 013), and
+ * `balance` with all of them.
+ */
+export const customerBalance = customerRow.extend({ bills, on_bills: sum, overdue: sum, oldest: z.string().nullable(), opening_due: sum, advance: sum, balance: sum });
 export type CustomerBalance = z.infer<typeof customerBalance>;
 
 export const customerBalances = z.object({ customers: bills, owing: bills, balance: sum, overdue: sum, rows: z.array(customerBalance) });
@@ -77,26 +81,6 @@ export const homeFigures = z.object({
   not_on_drive: bills,
 });
 export type HomeFigures = z.infer<typeof homeFigures>;
-
-export const receiptsFound = z.object({
-  receipts: bills,
-  total: sum,
-  rows: z.array(
-    z.object({
-      id: c.id,
-      invoice_id: c.id,
-      invoice_no: z.string(),
-      customer: z.string(),
-      amount: z.string(),
-      received_on: z.string(),
-      mode: paymentMode,
-      reference: z.string().nullable(),
-      settles_invoice: z.boolean(),
-      voided: z.boolean(),
-    }),
-  ),
-});
-export type ReceiptsFound = z.infer<typeof receiptsFound>;
 
 export const goodsRow = z.object({
   id: c.id,

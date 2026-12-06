@@ -18,18 +18,23 @@ import type { Customer } from '@/lib/schemas/masters';
 
 const rupees = (decimal: string): string => formatRupees(Math.abs(decimalToPaise(decimal)));
 
-/** What a customer owes: on bills, of which late, and with the dues from before. A minus is what we owe them. */
+/**
+ * What a customer owes: on bills, of which late, with what is left of the dues from before, less what is left
+ * of its payments (its advance). A minus is what we owe them, or what it paid ahead.
+ */
 function Balance({ row, today }: { row: CustomerBalance; today: string }) {
   const balance = decimalToPaise(row.balance);
-  const before = decimalToPaise(row.opening_balance);
+  const before = decimalToPaise(row.opening_due);
+  const advance = decimalToPaise(row.advance);
   const late = decimalToPaise(row.overdue);
   const href = `/invoices?customer=${row.id}${row.bills > 0 ? '&show=open' : ''}`;
   return (
     <Link href={href} prefetch={false} className="block hover:underline">
       <b className={`block font-semibold whitespace-nowrap ${balance === 0 ? 'font-normal text-muted' : ''}`}>{balance === 0 ? '—' : rupees(row.balance)}</b>
-      {balance < 0 ? <small className="block text-[13px] text-paid">we owe them</small> : null}
-      {before > 0 ? <small className="block text-[13px] text-muted">{decimalToPaise(row.on_bills) === 0 ? 'from before' : `${rupees(row.opening_balance)} of it from before`}</small> : null}
-      {before < 0 && balance > 0 ? <small className="block text-[13px] text-muted">less {rupees(row.opening_balance)} we owe them</small> : null}
+      {balance < 0 ? <small className="block text-[13px] text-paid">{advance > 0 ? 'advance' : 'we owe them'}</small> : null}
+      {before > 0 && balance > 0 ? <small className="block text-[13px] text-muted">{decimalToPaise(row.on_bills) === 0 && advance === 0 ? 'from before' : `${rupees(row.opening_due)} of it from before`}</small> : null}
+      {before < 0 && balance > 0 ? <small className="block text-[13px] text-muted">less {rupees(row.opening_due)} we owe them</small> : null}
+      {advance > 0 && balance > 0 ? <small className="block text-[13px] text-muted">less {rupees(row.advance)} advance</small> : null}
       {late > 0 ? <small className="block text-[13px] font-semibold text-warn lg:hidden">{rupees(row.overdue)} late</small> : null}
       {late > 0 && row.oldest ? <small className="block text-[13px] text-warn max-lg:hidden">oldest {daysBetween(row.oldest, today)} days</small> : null}
     </Link>

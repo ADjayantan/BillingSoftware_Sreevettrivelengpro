@@ -359,3 +359,138 @@ export function lotBalance(lot: { inward: string; outward: string; scrap: string
     over_returned: left < 0n && !within,
   };
 }
+
+/** One thing a party owes: the opening balance still owed, or one bill. */
+export interface DueItem {
+  key: string;
+  due_paise: number;
+}
+
+/** What is left of one older payment of the party. */
+export interface MoneySource {
+  key: string;
+  left_paise: number;
+}
+
+export interface MoneyUse {
+  due: string;
+  /** An older payment's key, or NEW_MONEY. */
+  source: string;
+  paise: number;
+}
+
+export interface MoneyPlan {
+  uses: MoneyUse[];
+  /** What the new money did not place: kept as the party's advance. */
+  kept_paise: number;
+}
+
+/** The source of the money that comes with this payment. */
+export const NEW_MONEY = 'new';
+
+// What spreadMoney and summarizePosting refuse can only come from a mistake in the code that calls them,
+// so two short sentences say it all: a due item or a payment named twice (an older payment named as the
+// new money too), and a posting that names what it was not given or takes more than there is. Short on
+// purpose: the bundler keeps this file whole, so the bill screen carries these words too, and its first
+// load is at the 170 KB of CLAUDE.md.
+const OWN_KEYS = 'a key used twice';
+const MISFIT = 'a posting that does not fit';
+
+/**
+ * Where a payment's money goes, exactly as the database posts it (private.plan_party_money, 013): each
+ * due item, in the order given, takes all it can from each source in turn, the older payments' leftovers
+ * in the order given first, the new money last. What the new money does not place is kept.
+ */
+export function spreadMoney(dues: readonly DueItem[], sources: readonly MoneySource[], newPaise: number): MoneyPlan {
+  const keys = new Set<string>();
+  const owed = dues.map((item) => {
+    if (keys.has(item.key)) fail(OWN_KEYS);
+    keys.add(item.key);
+    return { key: item.key, need: parsePaise(item.due_paise, 'amount due') };
+  });
+  const money = sources.map((source) => {
+    if (source.key === NEW_MONEY) fail(OWN_KEYS); // the new money's key
+    return { key: source.key, left: parsePaise(source.left_paise, 'money left') };
+  });
+  const fresh = { key: NEW_MONEY, left: parsePaise(newPaise, 'new money') };
+  money.push(fresh);
+
+  const uses: MoneyUse[] = [];
+  let at = 0;
+  for (const item of owed) {
+    for (let from = money[at]; item.need > 0n && from; from = money[at]) {
+      const take = item.need < from.left ? item.need : from.left;
+      if (take > 0n) {
+        uses.push({ due: item.key, source: from.key, paise: toSafeNumber(take, 'money used') });
+        item.need -= take;
+        from.left -= take;
+      }
+      if (from.left === 0n) at += 1;
+    }
+  }
+  return { uses, kept_paise: toSafeNumber(fresh.left, 'money kept') };
+}
+
+/** One due item after a posting: what it got from the new money and from older payments, and what it still owes. */
+export interface PostedItem {
+  key: string;
+  due_paise: number;
+  adjusted_paise: number;
+  from_advance_paise: number;
+  balance_paise: number;
+}
+
+export interface PostingSummary {
+  /** Every due item, in the order given, whether it got money or not. */
+  items: PostedItem[];
+  placed_paise: number;
+  /** The part of placed_paise that older payments' leftovers gave. */
+  from_advance_paise: number;
+  kept_paise: number;
+  /** What is left of the older payments after the posting; the new money's kept part is not in it. */
+  advance_left_paise: number;
+  /** What is still owed after the posting. */
+  owed_paise: number;
+}
+
+/**
+ * The figures of a posting, as the payment screen shows them (src/lib/payment-screen.ts). Refuses a
+ * posting that names a due item or an older payment it was not given, or that takes more than either has.
+ */
+export function summarizePosting(dues: readonly DueItem[], sources: readonly MoneySource[], plan: MoneyPlan): PostingSummary {
+  const items = new Map(dues.map((item) => [item.key, { key: item.key, due: parsePaise(item.due_paise, 'amount due'), adjusted: 0n, fromAdvance: 0n }]));
+  const left = new Map(sources.map((source) => [source.key, parsePaise(source.left_paise, 'money left')]));
+  if (items.size !== dues.length || left.size !== sources.length) fail(OWN_KEYS);
+  const kept = parsePaise(plan.kept_paise, 'money kept');
+  for (const use of plan.uses) {
+    const item = items.get(use.due) ?? fail(MISFIT);
+    const paise = parsePaise(use.paise, 'money used');
+    if (use.source === NEW_MONEY) {
+      item.adjusted += paise;
+    } else {
+      const there = left.get(use.source) ?? fail(MISFIT);
+      if (paise > there) fail(MISFIT);
+      left.set(use.source, there - paise);
+      item.fromAdvance += paise;
+    }
+    if (item.adjusted + item.fromAdvance > item.due) fail(MISFIT);
+  }
+
+  const posted = [...items.values()];
+  const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n);
+  const placed = sum(posted.map((item) => item.adjusted + item.fromAdvance));
+  return {
+    items: posted.map((item) => ({
+      key: item.key,
+      due_paise: toSafeNumber(item.due, 'amount due'),
+      adjusted_paise: toSafeNumber(item.adjusted, 'money used'),
+      from_advance_paise: toSafeNumber(item.fromAdvance, 'money used'),
+      balance_paise: toSafeNumber(item.due - item.adjusted - item.fromAdvance, 'balance'),
+    })),
+    placed_paise: toSafeNumber(placed, 'money used'),
+    from_advance_paise: toSafeNumber(sum(posted.map((item) => item.fromAdvance)), 'money used'),
+    kept_paise: toSafeNumber(kept, 'money kept'),
+    advance_left_paise: toSafeNumber(sum([...left.values()]), 'money left'),
+    owed_paise: toSafeNumber(sum(posted.map((item) => item.due - item.adjusted - item.fromAdvance)), 'amount owed'),
+  };
+}

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BillList } from '@/components/classic/bill-list';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
+import { focusLater } from '@/components/classic/focus-later';
 import { PartyList } from '@/components/classic/party-list';
 import { enterAdvances } from '@/components/enter-advance';
 import { Typeahead } from '@/components/typeahead';
@@ -96,14 +97,16 @@ export default function ClassicInvoice({ s, onReopen }: {
     patchLine(entry, change);
   };
 
-  const focus = (selector: string): void => {
-    requestAnimationFrame(() => {
-      const target0 = page.current?.querySelector<HTMLElement>(selector);
-      const target = target0?.matches('input, textarea, select, button') ? target0 : target0?.querySelector<HTMLElement>('input, textarea, select');
-      target?.focus();
-      if (target instanceof HTMLInputElement && target.type !== 'date') target.select();
-    });
-  };
+  const focus = (selector: string): void =>
+    focusLater(
+      () => {
+        const place = page.current?.querySelector<HTMLElement>(selector);
+        return place?.matches('input, textarea, select, button') ? place : place?.querySelector<HTMLElement>('input, textarea, select');
+      },
+      (target) => {
+        if (target instanceof HTMLInputElement && target.type !== 'date') target.select();
+      },
+    );
 
   // The shared editor asks for a place; in Classic a line's boxes are those of the entry row.
   const { cursor, latest } = s;

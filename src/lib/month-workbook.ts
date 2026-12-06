@@ -6,7 +6,7 @@ import { CHARGE_LINE } from './bill-draft';
 import { outstandingPaise, sumKg, sumPaise } from './billing-math';
 import { formatTime, monthName, stateLabel } from './india';
 import { decimalToPaise, paiseToDecimal } from './money';
-import type { BookDelivery, BookInvoice, BookItem, BookPayment, BookReturn } from './schemas/books';
+import type { BookDelivery, BookInvoice, BookItem, BookParty, BookReceipt, BookReturn } from './schemas/books';
 import { xlsx, type Column, type Kind, type Row, type Sheet } from './xlsx';
 
 export interface MonthData {
@@ -15,7 +15,7 @@ export interface MonthData {
   company: string | null;
   /** Bills by their own date. */
   invoices: BookInvoice[];
-  /** Bills of other months that this month's challans and receipts belong to. */
+  /** Bills of other months that this month's challans belong to. */
   elsewhere: BookInvoice[];
   items: BookItem[];
   /** The challans of this month's bills. */
@@ -23,12 +23,14 @@ export interface MonthData {
   /** The challans dated in this month. */
   sentNow: BookDelivery[];
   returns: BookReturn[];
-  /** Receipts by the day the money came. */
-  payments: BookPayment[];
+  /** Payments by the day the money came. */
+  receipts: BookReceipt[];
+  /** The parties those payments came from. */
+  parties: BookParty[];
 }
 
 const CANCELLED = 'CANCELLED';
-const VOIDED = 'VOIDED';
+const DELETED = 'DELETED';
 
 /** A column, and how a row fills it. */
 type Spec<T> = readonly [title: string, kind: Kind, width: number, value: (row: T) => string | number | null];
@@ -211,21 +213,27 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
   });
 
   // ---- Receipts ------------------------------------------------------------------
-  const payments = [...data.payments].sort((a, b2) => a.received_on.localeCompare(b2.received_on) || a.created_at.localeCompare(b2.created_at) || head(a).invoice_no.localeCompare(head(b2).invoice_no));
-  const receipts = sheet<BookPayment>('Receipts', [
-    ['Received on', 'date', 13, (p) => p.received_on],
-    ['Invoice no', 'text', 17, (p) => head(p).invoice_no],
-    ['Invoice date', 'date', 13, (p) => head(p).invoice_date],
-    ['Customer', 'text', 30, (p) => head(p).customer_snapshot.name],
-    ['Amount ₹', 'money', 14, (p) => p.amount],
-    ['Mode', 'text', 14, (p) => MODE[p.mode]],
-    ['Reference', 'text', 20, (p) => orNull(p.reference)],
-    ['Settles the bill', 'text', 14, (p) => (p.settles_invoice ? 'Yes' : null)],
-    ['Status', 'text', 12, (p) => (p.voided_at === null ? 'Received' : VOIDED)],
-    ['Why voided', 'text', 24, (p) => p.void_reason],
-  ], payments, {
-    isVoid: (p) => p.voided_at !== null, except: VOIDED, totalLabel: 'Total without voided',
-    sums: { 'Amount ₹': 'money' }, empty: 'No money was received this month.', notes: ['By the day the money came, whichever month the bill is from.'],
+  const names = new Map(data.parties.map((party) => [party.id, party.name]));
+  const partyOf = (receipt: BookReceipt): string => {
+    const found = names.get(receipt.customer_id);
+    if (found === undefined) throw new Error('a payment without its party'); // the worker tries again
+    return found;
+  };
+  // A month is never in two years, so the numbers of its payments are one series: 9999 before 10000.
+  const paid = [...data.receipts].sort((a, b2) => a.received_on.localeCompare(b2.received_on) || a.receipt_seq - b2.receipt_seq);
+  const receipts = sheet<BookReceipt>('Receipts', [
+    ['Received on', 'date', 13, (r) => r.received_on],
+    ['Payment no', 'text', 17, (r) => r.receipt_no],
+    ['Customer', 'text', 30, partyOf],
+    ['Amount ₹', 'money', 14, (r) => r.amount],
+    ['Mode', 'text', 14, (r) => MODE[r.mode]],
+    ['Reference', 'text', 20, (r) => orNull(r.reference)],
+    ['Status', 'text', 12, (r) => (r.voided_at === null ? 'Received' : DELETED)],
+    ['Why deleted', 'text', 24, (r) => r.void_reason],
+  ], paid, {
+    isVoid: (r) => r.voided_at !== null, except: DELETED, totalLabel: 'Total without deleted',
+    sums: { 'Amount ₹': 'money' }, empty: 'No money was received this month.',
+    notes: ['By the day the money came, whichever month the bills are from. Each payment is here once: money used later from an advance is not counted again.'],
   });
 
   return xlsx([bills, items, dispatch, receipts], { title: `Billing ${data.month.slice(0, 7)}` });

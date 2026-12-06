@@ -35,6 +35,7 @@ const PUBLIC_TABLES = [
   'metal_rates',
   'payments',
   'quotes',
+  'receipts',
   'stud_items',
   'suppliers',
 ] as const;
@@ -144,6 +145,7 @@ describe('migration', () => {
     expect(rows.filter((r) => r.role === 'authenticated').map((r) => r.fn)).toEqual([
       ...helpers,
       'private.product_code',
+      'public.advance_post',
       'public.bill_in_book',
       'public.book_due',
       'public.book_months',
@@ -155,10 +157,14 @@ describe('migration', () => {
       'public.find_bills',
       'public.goods_to_send',
       'public.home_figures',
+      'public.party_dues',
+      'public.receipt_found',
       'public.receipts_found',
       'public.record_payment',
+      'public.record_receipt',
       'public.sync_invoice',
       'public.void_payment',
+      'public.void_receipt',
     ]);
   });
 

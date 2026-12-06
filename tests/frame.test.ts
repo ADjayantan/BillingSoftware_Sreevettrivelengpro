@@ -81,7 +81,9 @@ describe('the software speaks easy English', () => {
     .concat(['src/lib/challan-screen.ts', 'src/lib/goods-steps.ts'])
     // Durga's Payment Entry (specs/durga-payment-plan.md), the words for how money came, and the new
     // look's Money received.
-    .concat(['src/lib/payment-screen.ts', 'src/lib/pay-ways.ts', 'src/lib/money-in.ts']);
+    .concat(['src/lib/payment-screen.ts', 'src/lib/pay-ways.ts', 'src/lib/money-in.ts'])
+    // Durga's Item Master (specs/durga-item-plan.md).
+    .concat(['src/lib/item-form.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

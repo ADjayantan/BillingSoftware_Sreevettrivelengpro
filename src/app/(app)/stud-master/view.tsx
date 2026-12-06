@@ -1,18 +1,40 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
+import { LoadOrElse } from '@/components/load-or-else';
 import { useAltN } from '@/components/use-alt-n';
 import { api, type ApiResult } from '@/lib/api-client';
 import { weightForPieces, wholePiecesForWeight } from '@/lib/billing-math';
+import { classicNow, onLookChange } from '@/lib/device-look';
 import { rateText, trimZeros } from '@/lib/money';
 import { offlineEngine, type OfflineEngine } from '@/lib/offline';
 import { attempt, blankProduct, editProduct, productInput, setStud, unitWeight, weightSpec, type ProductForm } from '@/lib/product-form';
 import { ownCode, productCode, productName } from '@/lib/products';
 import type { StudItem } from '@/lib/schemas/masters';
+
+const ClassicItem = lazy(() => import('./classic-item'));
+
+/**
+ * Durga's Item Master where Classic shows (specs/durga-item-plan.md), else the Products page. The server
+ * draws the Products page; on a Classic PC `look-new-only` keeps it hidden from the first paint. If the
+ * Classic screen cannot load, the Products page opens. The Classic screen reads its own list of items
+ * (GET /api/stud-items), as Payment Entry reads its payments, so its Find and its list search alike.
+ */
+export function StudMasterView({ children }: { children: ReactNode }) {
+  const classic = useSyncExternalStore(onLookChange, classicNow, () => false);
+  if (!classic) return <div className="look-new-only">{children}</div>;
+  return (
+    <LoadOrElse fallback={children}>
+      <Suspense fallback={<p className="text-muted" role="status">Opening…</p>}>
+        <ClassicItem />
+      </Suspense>
+    </LoadOrElse>
+  );
+}
 
 /** Best effort: without it the next refresh brings the copy up to date. */
 const inCopy = (work: (engine: OfflineEngine) => Promise<void>): void =>

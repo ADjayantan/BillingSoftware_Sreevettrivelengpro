@@ -1042,4 +1042,112 @@ body {
   .cpay-grid tr.cpay-adv-row td {
     @apply bg-[#efe6ff] font-bold;
   }
+
+  /* ---- Durga's Item Master (specs/durga-item-plan.md, task 2): Item Code and the Product ID on top, the
+     item's details peach, its size and rates green, and the items under both at every Classic width. As
+     Payment Entry, the screen fills the window less the menu bar, the page's margins and the status bar,
+     and the list takes what the boxes leave, never less than 11rem; it is size-contained, so however
+     many items it holds it scrolls inside. From 72rem the boxes keep the widths of the picture the owner
+     chose (item-way1-1536.png); narrower, labels take only their words' room, so Thread keeps room for
+     "ISO metric RH" at 1024 px (classic-item-check.mjs measures). */
+  @media screen and (min-width: 64rem) {
+    html[data-look='classic'] .page:has(.citem) {
+      padding-bottom: 1.5rem;
+    }
+  }
+  .citem {
+    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-rows: auto minmax(11rem, 1fr);
+    min-height: calc(100dvh - 136px);
+  }
+  .citem > .cinv-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .citem > .cbtns {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .citem-list {
+    @apply flex min-h-0 flex-col overflow-hidden border border-[#8a8a8a] bg-[#ababab];
+    grid-column: 1;
+    grid-row: 2;
+    contain: size;
+  }
+  .citem-list .cparties-find .cfield {
+    width: min(24rem, 100%);
+  }
+  .citem-list th {
+    @apply whitespace-nowrap;
+  }
+  .citem-scroll {
+    @apply min-h-0 flex-1 overflow-auto;
+  }
+  /* The description takes what the other columns leave: a long one ends in "…", its row's title has it whole. */
+  .citem-desc {
+    @apply w-full max-w-0 overflow-hidden;
+  }
+  .citem-top {
+    @apply flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5;
+  }
+  .citem-top .clabel {
+    @apply text-[15px];
+  }
+  .citem-code,
+  .citem-find {
+    @apply w-[11rem] shrink-0;
+  }
+  .citem-code {
+    @apply font-bold text-[#0000ff] uppercase placeholder:font-normal placeholder:normal-case;
+    font-family: Verdana, sans-serif;
+  }
+  .citem-idlabel {
+    @apply ml-3.5;
+  }
+  .citem-grid {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: 7rem minmax(0, 1fr) auto 9rem;
+  }
+  .citem-size {
+    @apply grid items-center gap-x-2 gap-y-[7px];
+    grid-template-columns: 7rem 5.75rem auto 5.75rem auto minmax(0, 1fr) auto 6.5rem;
+  }
+  @media (min-width: 72rem) {
+    .citem-grid {
+      grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem 12rem;
+    }
+    .citem-size {
+      @apply gap-x-2.5;
+      grid-template-columns: 8.5rem 6rem 6.5rem 6rem 4.5rem minmax(0, 1fr) 4.5rem 7rem;
+    }
+  }
+  .citem-grid .cfield,
+  .citem-size .cfield {
+    @apply w-full;
+  }
+  .citem-wide {
+    grid-column: span 3;
+  }
+  .citem-grid .citem-status {
+    @apply w-[9rem];
+  }
+  .citem-check {
+    @apply flex items-center gap-2 text-[14.5px] whitespace-nowrap;
+  }
+  .citem-check input {
+    @apply size-[18px];
+  }
+  .citem-stud {
+    grid-column: span 7;
+  }
+  .citem-note {
+    grid-column: span 2;
+  }
+  .citem-measured,
+  .citem-calc {
+    grid-column: span 4;
+  }
+  .citem-calc {
+    @apply text-[15px] font-bold whitespace-nowrap text-[#0000ff];
+  }
 }

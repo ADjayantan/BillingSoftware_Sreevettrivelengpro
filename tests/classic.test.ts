@@ -22,6 +22,12 @@ describe('the Classic menu bar', () => {
     ]);
   });
 
+  it("offers Durga's masters, the Rate Master after the Party Master", () => {
+    expect(CLASSIC_MENU[0]?.items?.map((item) => [item.label, item.key, item.href])).toEqual([
+      ['Item Master', 'I', '/stud-master'], ['Party Master', 'P', '/customers'], ['Rate Master', 'R', '/rate-master'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
+    ]);
+  });
+
   it('leads only to pages that exist', () => {
     for (const href of hrefs) expect(existsSync(pageOf(href)), href).toBe(true);
   });

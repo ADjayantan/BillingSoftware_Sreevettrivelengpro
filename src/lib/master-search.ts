@@ -74,9 +74,17 @@ export async function searchCustomers(q: string): Promise<Option<Customer>[]> {
   return customerOptions(rows, here, q);
 }
 
-export async function searchStuds(q: string): Promise<Option<StudItem>[]> {
+/** A bill's party and date: the cloud offers its products at the party's Rate Master rate of that day (014). */
+export interface PricedFor {
+  id: string;
+  on: string;
+}
+
+/** The copy on this PC holds the products' own rates: offline, a bill takes those. */
+export async function searchStuds(q: string, party?: PricedFor | null): Promise<Option<StudItem>[]> {
   if (q.trim() === '') return [];
-  const rows = await cloudOrCache(`/api/stud-items?${new URLSearchParams({ q }).toString()}`, (engine) => engine.cachedStuds(q));
+  const asked = new URLSearchParams({ q, ...(party ? { party: party.id, on: party.on } : {}) });
+  const rows = await cloudOrCache(`/api/stud-items?${asked.toString()}`, (engine) => engine.cachedStuds(q));
   const byId = typedProductNo(q) !== null;
   return rows
     .filter((row) => row.is_active)
@@ -91,8 +99,8 @@ export async function searchStuds(q: string): Promise<Option<StudItem>[]> {
 }
 
 /** For AI fill: the one stud whose own code has these words in it. Null when there are none or several. */
-export async function onlyStudByCode(words: string): Promise<StudItem | null> {
-  const options = await searchStuds(words);
+export async function onlyStudByCode(words: string, party?: PricedFor | null): Promise<StudItem | null> {
+  const options = await searchStuds(words, party);
   if (options.length === SHOWN) return null; // cut short: there may be others
   const found = options.filter(({ value }) => isStud(value) && value.sku_code.includes(words.trim().toUpperCase()));
   return found.length === 1 ? (found[0]?.value ?? null) : null;

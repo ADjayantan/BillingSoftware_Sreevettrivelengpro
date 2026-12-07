@@ -25,6 +25,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     items: [
       { label: 'Item Master', key: 'I', href: '/stud-master' },
       { label: 'Party Master', key: 'P', href: '/customers' },
+      { label: 'Rate Master', key: 'R', href: '/rate-master' },
       { label: 'Metal Rates', key: 'T', href: '/rates' },
       { label: 'Company', key: 'O', href: '/company' },
     ],

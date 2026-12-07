@@ -499,7 +499,7 @@ try {
   check(await showing(idOf(billed.product_no)), `${billed.name}, which is on bills`);
   await alt('d');
   await enter();
-  check(await saying('This item is on bills, so it stays. Choose Status DE-ACTIVE to stop using it'), `Delete refused: ${await said()}`);
+  check(await saying('This item is on bills or in the Rate Master, so it stays. Choose Status DE-ACTIVE to stop using it'), `Delete refused: ${await said()}`);
   check((await value('name')) === billed.name && eq(await working(), FOUND), 'the item stays on the screen');
 
   // ---- Every width of the PC: a full stud, every box inside its frame, the list seen

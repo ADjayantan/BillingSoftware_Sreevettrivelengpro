@@ -54,7 +54,7 @@ Priority from the prompt (P1 first). "Missing" means data StudFlow does not keep
 | Invoice Menu (main window) | `(app)/layout.tsx`, `components/frame/*` | Classic menu bar and status bar on desktop; Durga's menu labels mapped to today's pages (below) | nothing | Exit: close the PC app window or go to Home? |
 | Sales Invoice Entry | `billing` (+ `invoices`, `invoices/[id]`, print) | Durga's boxes, Tab order, buttons, item row with Update/Delete, item grid, party list, saved-bills list, Tax box; Save asks, then offers Print; Find shows a saved bill; Edit and Update use migration 010; Delete cancels | bill discount % (needs `billing-math.ts` and the check in `sync_invoice`); "Prepared" time (`created_at` may do); order mode DC and ORDER (needs P2 data) | open points 1, 2, 5, 6, 8 |
 
-Menu labels → pages: Item Master → `stud-master`; Party Master → `customers`; Company → `company`; Invoice → `billing`; Purchase Entry → `expenses`; Payment Entry → `money`; Customer Order → `quotes`; Delivery Challan → `dispatch`; Sales Register and Sales Report → `invoices` and `books`; Backup → `company#drive`; Utilities → `more`. Rate Master, Pin Code, Stock Ledger and the other reports appear when they are built. "Company Change" is left out (one company).
+Menu labels → pages: Item Master → `stud-master`; Party Master → `customers`; Company → `company`; Invoice → `billing`; Purchase Entry → `expenses`; Payment Entry → `money`; Customer Order → `quotes`; Delivery Challan → `dispatch`; Sales Register and Sales Report → `invoices` and `books`; Backup → `company#drive`; Utilities → `more`; Rate Master → `rate-master` (step 7: a screen of the Classic look only, so the new look's menu has no entry for it). Pin Code, Stock Ledger and the other reports appear when they are built. "Company Change" is left out (one company).
 
 ### P2
 
@@ -62,7 +62,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 |---|---|---|---|---|
 | Party Master | `customers` | Durga's boxes and order; automatic party code (first letter + number, A001) | party code; street, post office, PIN, taluk, district; type (SALES, PURCHASE, ALL); mobile; e-mail; contact person and mobile; GST date | 4 (PIN list) |
 | Item Master + Group Master | `stud-master` | **Built in step 6** (`specs/durga-item-plan.md`, Way 1, no migration): Durga's screen with today's product fields (Item Code and the Product ID; HSN, GST %, Description, Status; the size, the weight of a piece and of 1000, the rates) and the list of items under it; an item on a bill is never deleted (Status DE-ACTIVE instead) | item group and product category (Way 1 has no groups); purchase and stock unit with conversion; location; opening stock and date; min, max, re-order level and quantity (stock: its own step, open point 7); Print (grey for now) | 7 (stock) |
-| Rate Master | new page | rate per item, party and date, with discount, taxes, packing, transport, net rate; the bill can take its rate from here | the whole table | is it used today? |
+| Rate Master | `rate-master` | **Built in step 7** (`specs/durga-rate-plan.md`, Way 1 with every box of Durga's, migration 014): a rate per item, party, Store Unit and date of rate, with Durga's discount, CGST, SGST and IGST, packing, transport, Rounded Off and Net Rate / Unit, worked out by `rateNet`; her 21-column list of the item's rates; New, Find, Save, Delete (no Edit: a wrong rate is deleted and typed again); a bill in both looks takes the party's newest rate dated on or before its date, less the discount; phones and the new look get a note | Purchase Unit and Conversion Factor are kept and shown only (stock: open point 7) | 7 (stock) |
 | Delivery Challan Entry | `dispatch` | Durga's DC screen | **a challan before its bill**: today `deliveries.invoice_id` is required, so a DC exists only with a bill | 1 |
 | Payment Entry | `money` | **Built in step 5** (`specs/durga-payment-plan.md`, migration 013): Durga's screen; one numbered payment (`REC/26-27/0001`) spread over the opening balance and the bills, oldest first; what is left is kept as advance and used first; Advance Post; Delete (the owner's) with a reason; the reference-used-before check | Print (grey for now); Payment For other than SALES; Edit (a wrong payment is deleted and typed again) | 2 (answered for the advance) |
 
@@ -78,7 +78,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 ## Open points (asked when we reach the screen)
 
 1. Do goods go out on a challan **before** the bill (DC first, bill later)? If yes, `deliveries` must allow a challan without a bill, with its own number at save and pending lines.
-2. Do you use the **discount %** on bills, the **Rate Generation** box (Size × Rate, Length, Disc), and the receipt **advance**? *The advance: yes (5 Dec 2026, "Way 2, all recommended"): what a payment does not place is kept as the party's advance, the next payment uses it first, and Advance Post uses it with no new money. The discount % and Rate Generation are still open.*
+2. Do you use the **discount %** on bills, the **Rate Generation** box (Size × Rate, Length, Disc), and the receipt **advance**? *The advance: yes (5 Dec 2026, "Way 2, all recommended"): what a payment does not place is kept as the party's advance, the next payment uses it first, and Advance Post uses it with no new money. The discount %: in the Rate Master as Durga has it (6 Dec 2026, step 7), and a bill takes the rate less it; a discount typed on a bill line, and Rate Generation, are still open.*
 3. Customer Order: is it used often, and do orders arrive in parts?
 4. **PIN code directory**: may StudFlow carry India Post's public PIN list (about 19,000 rows) so an address fills itself?
 5. **Print copies**: Durga asks Original, Duplicate, Triplicate, Transporter, Extra. Which do you print?
@@ -95,7 +95,7 @@ One screen at a time, on the practice copy (`handoff/practice-copy/`, made-up da
 2. **Sales Invoice** in Classic on today's engine (DIRECT mode, today's totals, Find, Edit, Delete as cancel, Print), with the parts every entry screen shares, built where they are first used: the button column, entry modes, question box, Enter and Alt keys of the screen.
 3. **Party Master**: today's fields in Durga's layout first; the missing fields after the owner's yes to migration 012.
 4. **Delivery Challan** and **Payment Entry**: after open points 1 and 2.
-5. **Item Master** (built in step 6 without groups: the owner chose Way 1), then **Rate Master**.
+5. **Item Master** (built in step 6 without groups: the owner chose Way 1), then **Rate Master** (built in step 7 with migration 014: the owner chose Way 1, then every box as in Durga).
 6. Reports, Login, users, Backup, PIN, as the owner wants.
 
 Each screen passes the prompt's acceptance list (its section 8): labels and order, Durga's words, buttons and keys, input habits, numbers and dates, StudFlow still working (offline, Drive, print, AI fill), phone unchanged, the owner's OK on a desktop picture.

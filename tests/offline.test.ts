@@ -609,6 +609,31 @@ describe('search falls back to this PC', () => {
     }
   });
 
+  it("offers a product at the party's Rate Master rate of the bill's date, and at its own rate offline", async () => {
+    // 014: 42.50 less 2.5% from 1 Nov; the stud's own rate is 1.50 a piece.
+    await pg.query(
+      `insert into public.party_rates (customer_id, stud_item_id, unit, rate, rate_date, discount_percent, cgst_percent, sgst_percent, igst_percent, packing, transport)
+       values ($1, $2, 'pcs', 42.50, '2026-11-01', 2.5, 9, 9, 0, 0, 0)`,
+      [md.tnCustomerId, md.studItemId],
+    );
+    try {
+      const tn = { id: md.tnCustomerId, on: TEST_TODAY };
+      const rate = async (party?: { id: string; on: string }) => (await searchStuds('M12X150', party))[0]?.value.default_rate_per_piece;
+      expect(await rate(tn)).toBe('41.44');
+      expect(calls).toContain(`/api/stud-items?q=M12X150&party=${md.tnCustomerId}&on=${TEST_TODAY}`);
+      expect(await rate({ ...tn, on: '2026-10-31' })).toBe('1.500000');
+      expect(await rate({ id: md.kaCustomerId, on: TEST_TODAY })).toBe('1.500000');
+      expect(await rate()).toBe('1.500000');
+      expect((await onlyStudByCode('m12x150', tn))?.default_rate_per_piece).toBe('41.44');
+      // The copy on this PC holds the products' own rates, never a party's.
+      wire = 'down';
+      expect(await rate(tn)).toBe('1.500000');
+      expect((await onlyStudByCode('m12x150', tn))?.default_rate_per_piece).toBe('1.500000');
+    } finally {
+      await pg.query('delete from public.party_rates');
+    }
+  });
+
   it('does not make every keystroke wait for a dead network, and comes back by itself', async () => {
     wire = 'down';
     await searchCustomers('m');

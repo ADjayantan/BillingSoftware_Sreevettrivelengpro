@@ -494,3 +494,79 @@ export function summarizePosting(dues: readonly DueItem[], sources: readonly Mon
     owed_paise: toSafeNumber(sum(posted.map((item) => item.due - item.adjusted - item.fromAdvance)), 'amount owed'),
   };
 }
+
+/** What Durga's Rate Master holds for a party's rate: decimal strings, "0" for an empty box. */
+export interface RateTerms {
+  rate: string;
+  discount_percent: string;
+  cgst_percent: string;
+  sgst_percent: string;
+  igst_percent: string;
+  /** Per unit, in rupees. */
+  packing: string;
+  transport: string;
+}
+
+export interface RateNet {
+  discount_paise: number;
+  /** The rate less the discount: what a bill line takes. */
+  bill_rate_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  round_off_paise: number;
+  /** Net Rate / Unit: a whole rupee. */
+  net_paise: number;
+}
+
+/**
+ * A party's rate as the Rate Master works it out (specs/durga-rate-plan.md): the discount off the rate,
+ * each tax on what is left, both to the paisa; packing and transport added after the taxes; the sum
+ * to the whole rupee. A discount has 2 decimals and a tax % 3, as half of a GST % of 0.25 is 0.125.
+ */
+export function rateNet(terms: RateTerms): RateNet {
+  const exact = (value: string, label: string, scale: bigint): bigint => {
+    const { n, d } = parseDecimal(value, label);
+    if ((n * scale) % d !== 0n) fail(`${label} has too many decimals`);
+    return (n * scale) / d;
+  };
+  // A percent in units of 1/scale %; `below` is the first value refused.
+  const share = (paise: bigint, value: string, label: string, scale: bigint, below: bigint): bigint => {
+    const units = exact(value, label, scale);
+    if (units >= below) fail(`${label} is too high`);
+    return roundHalfUp(paise * units, scale * 100n);
+  };
+  const bill0 = exact(terms.rate, 'rate', 100n);
+  const discount = share(bill0, terms.discount_percent, 'discount', 100n, 10_000n);
+  const bill = bill0 - discount;
+  if (bill <= 0n) fail('rate must be greater than zero');
+  const tax = (value: string, label: string): bigint => share(bill, value, label, 1000n, 100_001n);
+  const [cgst, sgst, igst] = [tax(terms.cgst_percent, 'CGST'), tax(terms.sgst_percent, 'SGST'), tax(terms.igst_percent, 'IGST')];
+  const gross = bill + cgst + sgst + igst + exact(terms.packing, 'packing', 100n) + exact(terms.transport, 'transport', 100n);
+  const net = roundHalfUp(gross, 100n) * 100n;
+  const paise = (value: bigint): number => toSafeNumber(value, 'rate');
+  return {
+    discount_paise: paise(discount),
+    bill_rate_paise: paise(bill),
+    cgst_paise: paise(cgst),
+    sgst_paise: paise(sgst),
+    igst_paise: paise(igst),
+    round_off_paise: paise(net - gross),
+    net_paise: paise(net),
+  };
+}
+
+/** The tax % of an item for a party: half CGST and half SGST in Tamil Nadu, else IGST (an SEZ unit is '97'). */
+export function splitGst(gst_percent: string, state_code: string): { cgst: string; sgst: string; igst: string } {
+  const { n, d } = parseDecimal(gst_percent, 'GST %');
+  // n / d, or half of it, as a plain decimal without trailing zeros: d is a power of ten.
+  const plain = (num: bigint, places: number): string => {
+    const digits = num.toString().padStart(places + 1, '0');
+    const cut = digits.length - places;
+    return places === 0 ? digits : `${digits.slice(0, cut)}.${digits.slice(cut)}`.replace(/\.?0+$/, '');
+  };
+  const places = d.toString().length - 1;
+  if (state_code !== HOME_STATE) return { cgst: '0', sgst: '0', igst: plain(n, places) };
+  const half = plain(5n * n, places + 1);
+  return { cgst: half, sgst: half, igst: '0' };
+}

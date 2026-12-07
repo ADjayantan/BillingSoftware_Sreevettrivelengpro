@@ -6,12 +6,10 @@ import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
 import { connection, onConnection } from '@/lib/connection';
 import { newCustomerFrom } from '@/lib/customer-form';
-import { VOICE_FAILED, VOICE_IN_PC_APP, desktopBridge } from '@/lib/desktop';
-import { onlyStudByCode, openLots, searchCustomers } from '@/lib/master-search';
-import { trimZeros } from '@/lib/money';
+import { openLots, searchStuds, type PricedFor } from '@/lib/master-search';
 import type { OfflineEngine } from '@/lib/offline';
 import type { CustomerGlance } from '@/lib/schemas/home';
-import type { Customer, StudItem } from '@/lib/schemas/masters';
+import type { Customer } from '@/lib/schemas/masters';
 
 /**
  * Everything a bill being typed knows and does, without how it is drawn: the new look
@@ -19,44 +17,18 @@ import type { Customer, StudItem } from '@/lib/schemas/masters';
  * same bill in either (specs/durga-invoice-plan.md, task 1). Moved here from BillEditor unchanged.
  */
 
-interface ParsedDraftReply {
-  bill_type: f.BillType;
-  customer_query: string | null;
-  customer_id: string | null;
-  items: Array<{
-    item_query: string;
-    stud_item_id: string | null;
-    quantity: string | null;
-    billing_unit: 'pcs' | 'kg' | null;
-    rate_mention: string | null;
-  }>;
-  party_dc_no: string | null;
-  delivery: {
-    transport_mention: string | null;
-    vehicle_no: string | null;
-    freight_paid_by: 'seller' | 'buyer_to_pay' | null;
-    delivery_charge: { mention: string; amount_inr: string } | null;
-    packing_charge: { mention: string; amount_inr: string } | null;
-  };
-  warnings: Array<{ code: string; path: string }>;
-}
-
 interface MarginCheckReply {
   margin_alerts: Array<{ code: 'LOW_MARGIN'; line: number }>;
   warnings: Array<{ code: string; line: number }>;
-}
-
-function parseNumericRateFromMention(mention: string | null, blocked: boolean): string {
-  if (!mention || blocked) return '';
-  if (/\bThousand\b/i.test(mention)) return '';
-  const m = /\b(\d+(?:\.\d{1,4})?)\b/.exec(mention.replace(/,/g, ''));
-  return m?.[1] ? trimZeros(m[1]) : '';
 }
 
 /** The program only warns; the rate stays the owner's to decide. */
 const LOW_RATE = 'This rate looks too low for today’s steel rate';
 
 const CLEAR_ASK = 'Clear this bill? It has not been saved.';
+
+/** The AI fill or the voice could not be loaded: a lost connection, or a newer version of the site. */
+const NOT_STARTED = 'This could not start. Open the page again: nothing is lost.';
 
 /** Asks a yes-or-no question in the drawing's own way; `yes` runs only on Yes. */
 export type Asker = (text: string, yes: () => void) => void;
@@ -202,8 +174,14 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
 
   useAltN(() => (saved ? void startNew() : clear()));
 
+  // 014: a picked product comes at the party's Rate Master rate of the bill's date, and "Same items
+  // again" at the same; a rate typed on a line stays. Offline, the copy's own rates.
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(form.invoiceDate) ? form.invoiceDate : null;
+  const buyer: PricedFor | null = form.customer && day ? { id: form.customer.id, on: day } : null;
+  const searchGoods = (q: string) => searchStuds(q, buyer);
+
   // What this customer owes and bought last: a help, asked for beside the bill and never waited for.
-  const asked = form.customer && onlyHere !== form.customer.id && !isOffline ? `${form.customer.id}?type=${form.type}` : null;
+  const asked = form.customer && onlyHere !== form.customer.id && !isOffline ? `${form.customer.id}?type=${form.type}${day ? `&on=${day}` : ''}` : null;
   const [seen, setSeen] = useState<{ of: string; glance: CustomerGlance } | null>(null);
   const glance = seen !== null && seen.of === asked ? seen.glance : null;
   useEffect(() => {
@@ -274,140 +252,40 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     };
   }, [marginSignature, form.type, form.lines]);
 
+  // The AI fill and the voice load on the first press (ai-fill.ts): the bill screen is at its limit.
   async function applyAiQuickFill(): Promise<void> {
     const text = aiText.trim();
     if (!text || aiBusy || isOffline) return;
     setAiBusy(true);
     setAiStatus(null);
-    const res = await api<ParsedDraftReply>('/api/ai/parse-bill', 'POST', { text });
-    if (!res.ok) {
-      setAiBusy(false);
-      setAiStatus(res.message);
-      return;
-    }
-    const parsed = res.data;
-    let resolvedCustomer: Customer | null = null;
-    if (parsed.customer_id) {
-      const cRes = await api<Customer>(`/api/customers/${parsed.customer_id}`);
-      if (cRes.ok) resolvedCustomer = cRes.data;
-    } else if (parsed.customer_query) {
-      const found = await searchCustomers(parsed.customer_query);
-      if (found.length === 1) resolvedCustomer = found[0]!.value;
-    }
-
-    const builtLines: f.FormLine[] = [];
-    for (let idx = 0; idx < parsed.items.length; idx += 1) {
-      const item = parsed.items[idx]!;
-      let baseLine = f.blankLine(idx + 1, parsed.bill_type);
-      let resolvedStud: StudItem | null = null;
-      if (item.stud_item_id) {
-        const sRes = await api<StudItem>(`/api/stud-items/${item.stud_item_id}`);
-        if (sRes.ok) resolvedStud = sRes.data;
-      } else if (item.item_query) {
-        resolvedStud = await onlyStudByCode(item.item_query);
-      }
-      if (resolvedStud) {
-        baseLine = f.pickStud(baseLine, resolvedStud, parsed.bill_type);
-      } else {
-        baseLine = { ...baseLine, text: item.item_query };
-      }
-      if (item.billing_unit) {
-        baseLine = f.changeUnit(baseLine, item.billing_unit, parsed.bill_type);
-      }
-      const rateBlocked = parsed.warnings.some(
-        (w) =>
-          w.path === `items[${idx}].rate_mention` &&
-          (w.code === 'RATE_AMBIGUOUS' || w.code === 'RATE_MISSING' || w.code === 'RATE_UNIT_MISMATCH'),
-      );
-      const parsedRate = parseNumericRateFromMention(item.rate_mention, rateBlocked);
-      baseLine = {
-        ...baseLine,
-        quantity: item.quantity ?? '',
-        rate: parsedRate || baseLine.rate,
-      };
-      builtLines.push(baseLine);
-    }
-
-    const hasCustomerInNote = resolvedCustomer !== null || Boolean(parsed.customer_query);
-    if (hasCustomerInNote) setOnlyHere(null);
-    setForm((old) => ({
-      ...f.changeType(old, parsed.bill_type),
-      customer: hasCustomerInNote ? resolvedCustomer : old.customer,
-      customerText: resolvedCustomer?.name ?? parsed.customer_query ?? old.customerText,
-      newCustomer: hasCustomerInNote ? null : old.newCustomer,
-      dueDate: hasCustomerInNote ? null : old.dueDate,
-      lines: f.withTrailingBlank(builtLines.length > 0 ? builtLines : old.lines, parsed.bill_type),
-      packing: parsed.delivery.packing_charge ? trimZeros(parsed.delivery.packing_charge.amount_inr) : old.packing,
-      freight: parsed.delivery.delivery_charge ? trimZeros(parsed.delivery.delivery_charge.amount_inr) : old.freight,
-      freightPaidBy: parsed.delivery.freight_paid_by ?? old.freightPaidBy,
-      transport: {
-        ...old.transport,
-        vehicle_no: parsed.delivery.vehicle_no ?? old.transport.vehicle_no,
-      },
-    }));
-    if (hasCustomerInNote) void loadLots(resolvedCustomer);
+    const filled = await import('./ai-fill').then(({ aiFill }) => aiFill(text, { customer: form.customer, on: day }), () => ({ ok: false as const, message: NOT_STARTED }));
     setAiBusy(false);
-    setAiStatus(parsed.warnings.length > 0 ? 'Filled, but something was not clear. Check every box before you save.' : 'Filled. Check every box before you save.');
+    if (!filled.ok) return void setAiStatus(filled.message);
+    if (filled.namesCustomer) setOnlyHere(null);
+    setForm(filled.fill);
+    if (filled.namesCustomer) void loadLots(filled.customer);
+    setAiStatus(filled.status);
   }
 
   function startVoiceMic(): void {
     if (isOffline || listening) return;
-    // The PC app has no speech service of its own (specs/desktop-app.md, "Voice").
-    if (desktopBridge() !== null) {
-      setAiStatus(VOICE_IN_PC_APP);
-      return;
-    }
-    const SpeechCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => {
-          lang: string;
-          interimResults: boolean;
-          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-          onerror: (() => void) | null;
-          onend: (() => void) | null;
-          start: () => void;
-        };
-        webkitSpeechRecognition?: new () => {
-          lang: string;
-          interimResults: boolean;
-          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-          onerror: (() => void) | null;
-          onend: (() => void) | null;
-          start: () => void;
-        };
-      }
-    ).SpeechRecognition ??
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => {
-            lang: string;
-            interimResults: boolean;
-            onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-            onerror: (() => void) | null;
-            onend: (() => void) | null;
-            start: () => void;
-          };
-        }
-      ).webkitSpeechRecognition;
-
-    if (!SpeechCtor) {
-      setAiStatus('This browser cannot listen. Type it here instead.');
-      return;
-    }
-    const rec = new SpeechCtor();
-    rec.lang = 'ta-IN';
-    rec.interimResults = false;
+    // At once, as before the move: a second press while the file loads must not start a second listener.
     setListening(true);
-    rec.onresult = (ev) => {
-      const transcript = ev.results[0]?.[0]?.transcript ?? '';
-      if (transcript) setAiText((prev) => (prev ? `${prev} ${transcript}` : transcript));
-    };
-    rec.onerror = () => {
+    const stop = (say: string): void => {
       setListening(false);
-      setAiStatus(VOICE_FAILED);
+      setAiStatus(say);
     };
-    rec.onend = () => setListening(false);
-    rec.start();
+    void import('./ai-fill').then(
+      ({ listen }) => {
+        const instead = listen({
+          heard: (transcript) => setAiText((prev) => (prev ? `${prev} ${transcript}` : transcript)),
+          failed: stop,
+          ended: () => setListening(false),
+        });
+        if (instead) stop(instead);
+      },
+      () => stop(NOT_STARTED),
+    );
   }
 
   /** From the form's submit (new look) or the Save button after its question (Classic). */
@@ -446,7 +324,7 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, restored, setRestored, saved,
     onlyHere, setMoreOpen, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
     loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, glance, sameAgain, preview, bill, amounts, typedLines,
-    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save,
+    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
   };
 }
 

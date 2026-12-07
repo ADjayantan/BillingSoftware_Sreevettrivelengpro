@@ -336,7 +336,7 @@ try {
   check(await showing('Murugan Engineering Works'), 'Murugan Engineering Works, which has bills');
   await alt('d');
   await enter();
-  check(await saying('This party is on bills, quotes or job-work lots, so it stays. Choose Mem Mode DE-ACTIVE to stop using it'), `Delete refused: ${await said()}`);
+  check(await saying('This party is on bills, quotes, job-work lots or in the Rate Master, so it stays. Choose Mem Mode DE-ACTIVE to stop using it'), `Delete refused: ${await said()}`);
   check((await shownName()) === 'Murugan Engineering Works' && eq(await working(), FOUND), 'the party stays on the screen');
 
   // ---- Mem Mode DE-ACTIVE: kept, marked in the list

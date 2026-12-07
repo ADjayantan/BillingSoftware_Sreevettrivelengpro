@@ -41,7 +41,7 @@ describe("Durga's words, spelling corrected", () => {
 
   // Only bill lines point at a product (001): a billed one stays, as GST keeps the bill.
   it('says what keeps an item that is on bills, in easy English', () => {
-    expect(ITEM_SAY.inUse).toBe('This item is on bills, so it stays. Choose Status DE-ACTIVE to stop using it');
+    expect(ITEM_SAY.inUse).toBe('This item is on bills or in the Rate Master, so it stays. Choose Status DE-ACTIVE to stop using it');
   });
 
   it('names the ID a new item was given, as the Party Master names the code', () => {

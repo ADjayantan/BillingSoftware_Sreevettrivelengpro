@@ -35,7 +35,7 @@ describe("Durga's words, spelling corrected", () => {
 
   // Bills, quotes and job-work lots all point at a customer (001, 011): any of them keeps it.
   it('says what keeps a party that is in use, in easy English', () => {
-    expect(PARTY_SAY.inUse).toBe('This party is on bills, quotes or job-work lots, so it stays. Choose Mem Mode DE-ACTIVE to stop using it');
+    expect(PARTY_SAY.inUse).toBe('This party is on bills, quotes, job-work lots or in the Rate Master, so it stays. Choose Mem Mode DE-ACTIVE to stop using it');
   });
 
   it('names the other party with the same number, then asks', () => {

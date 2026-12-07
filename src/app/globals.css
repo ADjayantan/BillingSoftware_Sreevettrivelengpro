@@ -1150,4 +1150,97 @@ body {
   .citem-calc {
     @apply text-[15px] font-bold whitespace-nowrap text-[#0000ff];
   }
+
+  /* ---- Durga's Rate Master (specs/durga-rate-plan.md, task 4): the item on top, its units peach, the
+     party, rate and date yellow, the discount, taxes and charges green, and under them the item's rates
+     for every party in Durga's 21 columns, scrolling sideways inside their own frame. As the Item Master,
+     the screen fills the window less the menu bar, the page's margins and the status bar, and the list
+     takes what the boxes leave, never less than 11rem (four rates and the bar that scrolls them); it is
+     size-contained, so however many rates it holds it scrolls inside. The boxes keep the widths of the
+     picture the owner chose (rate-way1-1366.png) from 1024 to 1536 px (classic-rate-check.mjs measures). */
+  @media screen and (min-width: 64rem) {
+    html[data-look='classic'] .page:has(.crate) {
+      padding-bottom: 1.5rem;
+    }
+  }
+  .crate {
+    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-rows: auto minmax(11rem, 1fr);
+    min-height: calc(100dvh - 136px);
+  }
+  .crate > .cinv-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .crate > .cbtns {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .crate-list {
+    @apply flex min-h-0 flex-col overflow-hidden border border-[#8a8a8a] bg-[#ababab];
+    grid-column: 1;
+    grid-row: 2;
+    contain: size;
+  }
+  .crate-scroll {
+    @apply min-h-0 flex-1 overflow-auto;
+  }
+  /* The heads stay in view while the rates scroll under them. */
+  .crate-list .ctable th {
+    @apply sticky top-0 z-1 whitespace-nowrap text-[#0000ff];
+  }
+  .crate-top {
+    @apply grid min-w-0 items-center gap-x-2.5;
+    grid-template-columns: 8.5rem 11rem minmax(0, 1fr);
+  }
+  .crate-top .clabel {
+    @apply text-[15px];
+  }
+  /* After .cro, whose figures stand to the right: a code stands to the left. */
+  .crate-code {
+    @apply justify-start font-bold text-[#0000ff];
+    font-family: Verdana, sans-serif;
+  }
+  .crate-units {
+    @apply grid items-center gap-x-2.5;
+    grid-template-columns: 8.5rem 6.5rem auto 5.5rem auto 6.5rem;
+  }
+  .crate-rate {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: 8.5rem 6.5rem minmax(0, 1fr);
+  }
+  .crate-line {
+    @apply flex min-w-0 items-center justify-end gap-2.5;
+  }
+  .crate-date {
+    @apply w-[10rem] shrink-0;
+  }
+  /* Two columns, as Durga's: the discount and the taxes on the left, the charges and the net on the
+     right, so Enter goes down the left and then down the right. */
+  .crate-tax {
+    @apply flex min-w-0 items-start justify-between gap-x-4;
+  }
+  .crate-taxes {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: 8.5rem 4.5rem 1rem 8rem;
+  }
+  .crate-charges {
+    @apply grid items-center gap-x-2.5 gap-y-[7px];
+    grid-template-columns: auto 8rem;
+  }
+  /* Only the rate row's own boxes: two classes would beat .crate-date, and a date as wide as the row
+     pushes its label over Rate / Unit, where a click goes to the date. */
+  .crate-units .cfield,
+  .crate-rate > .cfield,
+  .crate-taxes .cfield,
+  .crate-charges .cfield {
+    @apply w-full;
+  }
+  /* Durga's red, darkened to read on the green (5.6 : 1). */
+  .crate-net {
+    @apply font-bold text-[#c00000];
+  }
+  .crate-netbox {
+    @apply text-[16px] font-bold text-[#0000ff];
+  }
 }

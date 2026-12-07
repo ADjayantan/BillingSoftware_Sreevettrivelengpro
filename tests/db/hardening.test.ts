@@ -75,6 +75,14 @@ describe('NaN never enters a numeric column', () => {
       `insert into public.expenses (expense_date, category, description, weight_kg, taxable_amount, gst_amount, total_amount)
        values ('2026-11-20', 'raw_material', 'EN8 16mm rod', 100, 7500, 1350, 8850)`,
     );
+    await queryAs(
+      ctx.db,
+      ACTORS.staff,
+      `insert into public.party_rates (customer_id, stud_item_id, unit, rate, rate_date, discount_percent, cgst_percent, sgst_percent,
+                                       igst_percent, packing, transport, purchase_unit, conversion_factor)
+       values ($1, $2, 'pcs', 42.5, '2026-12-01', 2.5, 9, 9, 0, 0.5, 0.25, 'KGS', 0.0666)`,
+      [ctx.md.tnCustomerId, ctx.md.studItemId],
+    );
 
     const { rows: columns } = await ctx.db.query<{ tbl: string; col: string }>(`
       select c.table_name as tbl, c.column_name as col
@@ -274,6 +282,7 @@ describe('GST records are permanent', () => {
       'public.job_work_ledger',
       'public.job_work_returns',
       'public.metal_rates',
+      'public.party_rates',
       'public.payments',
       'public.quotes',
       'public.receipts',

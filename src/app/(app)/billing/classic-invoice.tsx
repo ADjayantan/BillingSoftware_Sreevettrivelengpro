@@ -464,7 +464,7 @@ export default function ClassicInvoice({ s, onReopen }: {
             <div data-entry-box="text">
               <span className="chead-cap">Item Code / Description</span>
               <Typeahead
-                inputLabel="Item code or description" placeholder={rows.length === 0 ? 'Product name, ID or code' : 'Next item, or Enter for charges'} text={shownEntry.text} search={searchStuds} disabled={readOnly}
+                inputLabel="Item code or description" placeholder={rows.length === 0 ? 'Product name, ID or code' : 'Next item, or Enter for charges'} text={shownEntry.text} search={isFound ? searchStuds : s.searchGoods} disabled={readOnly}
                 onText={(text) => typeEntry((old) => f.typeText(old, text, form.type))}
                 onPick={(option) => typeEntry((old) => f.pickStud(old, option.value, form.type))}
                 onEmptyEnter={() => {

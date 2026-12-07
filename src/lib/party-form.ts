@@ -14,7 +14,7 @@ export const PARTY_SAY = {
   samePhone: 'This Phone or Mobile number already Found',
   enterAddress: 'Enter Street/Place Name',
   // StudFlow's own: GST keeps every party a bill was made to; quotes and lots point at it too.
-  inUse: 'This party is on bills, quotes or job-work lots, so it stays. Choose Mem Mode DE-ACTIVE to stop using it',
+  inUse: 'This party is on bills, quotes, job-work lots or in the Rate Master, so it stays. Choose Mem Mode DE-ACTIVE to stop using it',
   enterName: 'Type the party name',
   findWhat: 'Type a party code or name',
   notFound: 'No party has this code',

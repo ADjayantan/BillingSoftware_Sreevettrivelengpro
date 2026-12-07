@@ -1,11 +1,17 @@
 import { body, must, parseRow, query, route } from '@/lib/api/http';
-import { STUD_COLUMNS, listStudItems, studRecord } from '@/lib/data';
-import { listQuery } from '@/lib/schemas/common';
+import { STUD_COLUMNS, listStudItems, ratesOn, studRecord } from '@/lib/data';
+import { istDate } from '@/lib/india';
+import { pricedFor } from '@/lib/party-rates';
 import { studItemInput, studItemRow } from '@/lib/schemas/masters';
+import { pricedQuery } from '@/lib/schemas/rates';
 
 export const GET = route(async ({ request, supabase }) => {
-  const { q, page } = query(request, listQuery);
-  return listStudItems(supabase, q, page);
+  const { q, page, party, on } = query(request, pricedQuery);
+  const found = await listStudItems(supabase, q, page);
+  if (!party) return found;
+  // A bill's products, as its party buys them on the bill's date (014, Durga's Rate Master).
+  const rates = await ratesOn(supabase, party, on ?? istDate(new Date()), found.rows.map((row) => row.id));
+  return { ...found, rows: found.rows.map((row) => pricedFor(row, rates)) };
 });
 
 export const POST = route(async ({ request, supabase }) => {

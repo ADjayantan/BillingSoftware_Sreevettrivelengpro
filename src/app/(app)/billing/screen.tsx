@@ -11,7 +11,7 @@ import { addressSaved } from '@/lib/add-customer';
 import * as f from '@/lib/bill-form';
 import { classicNow, onLookChange } from '@/lib/device-look';
 import { addDays, formatDate, formatTime, istDate } from '@/lib/india';
-import { customerDetail, searchCustomers, searchStuds } from '@/lib/master-search';
+import { customerDetail, searchCustomers } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, formatRupees, rupeesInWords, trimZeros } from '@/lib/money';
 import { offlineEngine, type OfflineEngine } from '@/lib/offline';
 import { productCode } from '@/lib/products';
@@ -111,7 +111,7 @@ function BillEditor({ s, onReopen }: {
     engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, restored, setRestored, saved,
     onlyHere, setMoreOpen, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
     loadLots, pickCustomer, takeNew, openNew, startNew, clear, glance, sameAgain, preview, bill, amounts, typedLines,
-    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save,
+    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
   } = s;
   const page = useRef<HTMLFormElement>(null);
 
@@ -277,7 +277,7 @@ function BillEditor({ s, onReopen }: {
                 <div key={line.key} data-line={line.key} className={`grid grid-cols-6 items-start gap-x-2 gap-y-1.5 border-t border-line py-2.5 md:grid-cols-[6rem_5.4rem_7rem_minmax(0,1fr)_2.6rem] ${LINE_COLUMNS}`}>
                   <Cell name="Product" box="text" className="col-span-5 md:col-span-4 lg:col-span-1">
                     <Typeahead
-                      inputLabel={named('Product or ID')} placeholder={i === 0 ? 'Product name, ID or code' : 'Next item, or Enter to finish'} text={line.text} search={searchStuds}
+                      inputLabel={named('Product or ID')} placeholder={i === 0 ? 'Product name, ID or code' : 'Next item, or Enter to finish'} text={line.text} search={searchGoods}
                       onText={(text) => patchLine(line.key, (old) => f.typeText(old, text, form.type))}
                       onPick={(option) => patchLine(line.key, (old) => f.pickStud(old, option.value, form.type))}
                       onEmptyEnter={() => {

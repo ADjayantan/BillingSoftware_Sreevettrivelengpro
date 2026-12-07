@@ -130,7 +130,7 @@ No migration. The routes, `schemas/masters.ts`, `data.ts`, `master-cache.ts`, `p
 
 ## Progress
 
-6 Dec 2026: tasks 1 to 3 built and checked on the practice copy. Not committed and not deployed; this step has no database change.
+6 Dec 2026: tasks 1 to 3 built and checked on the practice copy; the same day, each with the owner's yes, committed (`591643d`), pushed and deployed live. This step has no database change.
 
 - `classic-item-check.mjs` 135 of 135 in Edge: a stud typed by keyboard alone; an item without a size; the same description asked about; a taken code and a P-code refused; Find by ID, own code, name, several, nothing and from the list; rates shown as 4.50 and 68.00; Update with nothing changed (no PUT sent) and with a change; a measured weight; a size half typed; DE-ACTIVE (marked in the list, found and made ACTIVE again, no longer offered by the bill or this PC's copy); Delete, and the refusal for an item on bills; every box and word whole from 1024 to 1536 px; the phone, the fallback, the look switch and Exit.
 - The other walks, on the same last build: `walk.mjs` 48 ALL GOOD, `outage.mjs` 13 ALL GOOD, `classic-check.mjs` 33 of 33, `classic-invoice-check.mjs` 114 of 114, `classic-party-check.mjs` 117 of 117, `classic-dc-check.mjs` 124 of 124, `classic-pay-check.mjs` 118 of 118.

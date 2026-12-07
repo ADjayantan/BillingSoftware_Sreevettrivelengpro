@@ -41,6 +41,13 @@ describe('the button column', () => {
   it('opens nothing while the screen is busy', () => {
     expect(buttons(column('new', true)).some(({ on }) => on)).toBe(false);
   });
+
+  it("leaves out the buttons a screen does not have (Durga's Rate Master), and keeps their letters from the menu bar", () => {
+    const html = renderToStaticMarkup(createElement(ButtonColumn, { mode: 'find', hidden: ['edit', 'update', 'print'], onPress: () => undefined }));
+    expect(buttons(html).map(({ text, on }) => (on ? text : `${text} (grey)`))).toEqual(['New (grey)', 'Find (grey)', 'Save (grey)', 'Delete', 'Cancel', 'Exit']);
+    // Alt+E, U or P still reaches the screen, which says why not; Alt+U never opens Utilities.
+    expect([...html.matchAll(/<span hidden="" data-alt="([a-z])"><\/span>/g)].map(([, letter]) => letter)).toEqual(['e', 'u', 'p']);
+  });
 });
 
 describe('the saved bill', () => {

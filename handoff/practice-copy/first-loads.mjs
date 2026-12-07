@@ -26,7 +26,7 @@ try {
   await signIn(page, APP);
   const [bill] = await sql(`select id from public.invoices where cancelled_at is null order by invoice_date desc, invoice_seq desc limit 1`);
   if (!bill) throw new Error('no bill to open: run fill.mjs first');
-  const routes = ['/billing', '/money', `/invoices/${bill.id}`, '/customers', '/dispatch', '/stud-master', '/home'];
+  const routes = ['/billing', '/money', `/invoices/${bill.id}`, '/customers', '/dispatch', '/stud-master', '/rate-master', '/home'];
   for (const route of routes) {
     const html = await page.run(`fetch(${JSON.stringify(route)}).then((r) => r.text())`);
     const sources = new Set([...html.matchAll(/<script\b([^>]*)>/g)].map(([, attrs]) => attrs).filter((attrs) => !/\bnoModule\b/i.test(attrs))

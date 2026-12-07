@@ -10,7 +10,7 @@ import { BUTTONS, openButtons, type EntryButton, type EntryMode } from '@/lib/en
  * makes the menu bar leave that letter alone, as Durga's buttons win over its menus. `skip`
  * lists letters the screen keeps itself (Alt+N: a new bill), so nothing happens twice.
  */
-export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without, also }: {
+export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without, also, hidden = [] }: {
   mode: EntryMode;
   onPress: (button: EntryButton) => void;
   busy?: boolean;
@@ -21,11 +21,16 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   without?: readonly EntryButton[];
   /** Buttons this screen opens beyond Durga's mode (Payment Entry: New beside a payment shown). */
   also?: readonly EntryButton[];
+  /**
+   * Buttons Durga's screen does not have (the Rate Master: Edit, Update, Print): not drawn. Their Alt
+   * letter still comes to onPress, which says why not, and keeps the menu bar's menu of that letter shut.
+   */
+  hidden?: readonly EntryButton[];
 }) {
   const open = openButtons(mode, { cancelled, without, also });
-  const latest = useRef({ open, onPress, busy, skip });
+  const latest = useRef({ open, onPress, busy, skip, hidden });
   useEffect(() => {
-    latest.current = { open, onPress, busy, skip };
+    latest.current = { open, onPress, busy, skip, hidden };
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -34,7 +39,7 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
       const now = latest.current;
       if (now.busy || now.skip.includes(letter)) return;
       const button = BUTTONS.find(({ key }) => key.toLowerCase() === letter);
-      if (!button || !now.open.has(button.id)) return;
+      if (!button || !(now.open.has(button.id) || now.hidden.includes(button.id))) return;
       event.preventDefault();
       now.onPress(button.id);
     };
@@ -44,6 +49,7 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   return (
     <div className="cbtns" role="group" aria-label="Buttons">
       {BUTTONS.map(({ id, label, key }) => {
+        if (hidden.includes(id)) return <span key={id} hidden data-alt={key.toLowerCase()} />;
         const on = open.has(id) && !busy;
         const at = label.toLowerCase().indexOf(key.toLowerCase());
         return (

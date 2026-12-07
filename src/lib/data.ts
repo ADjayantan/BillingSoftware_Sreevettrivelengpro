@@ -12,6 +12,7 @@ import * as exp from '@/lib/schemas/expenses';
 import * as inv from '@/lib/schemas/invoices';
 import * as m from '@/lib/schemas/masters';
 import * as q from '@/lib/schemas/quotes';
+import * as rt from '@/lib/schemas/rates';
 import * as r from '@/lib/schemas/receipts';
 
 /*
@@ -37,6 +38,9 @@ const RETURN_COLUMNS =
 const PAYMENT_COLUMNS = 'id,receipt_id,amount::text,received_on,mode,reference,settles_invoice,from_advance,voided_at,void_reason';
 export const QUOTE_COLUMNS =
   'id,quote_no,bill_type,customer_id,quote_date,valid_until,place_of_supply,is_sez,customer_snapshot,lines,packing_charge::text,delivery_charge::text,freight_paid_by,delivery_taxable,charges_gst_rate::text,subtotal::text,cgst::text,sgst::text,igst::text,round_off::text,grand_total::text,notes,status,converted_invoice_id,converted_invoice_no';
+export const RATE_COLUMNS =
+  'id,customer_id,stud_item_id,unit,rate::text,rate_date,discount_percent::text,cgst_percent::text,sgst_percent::text,igst_percent::text,packing::text,transport::text,purchase_unit,conversion_factor::text';
+export const RATE_PARTY_COLUMNS = 'id,name,party_code,state_code,is_sez';
 export const SUPPLIER_COLUMNS = 'id,name,gstin,phone,category,notes,is_active';
 export const EXPENSE_COLUMNS =
   'id,expense_date,category,supplier_id,supplier_name,bill_no,description,material_grade,weight_kg::text,taxable_amount::text,gst_amount::text,total_amount::text,payment_mode,payment_status';
@@ -71,6 +75,17 @@ export async function listStudItems(db: SupabaseClient, q: string, page: number)
   if (no !== null) request = request.neq('product_no', no);
   const others: unknown[] = must(await request);
   return toPage(m.studItemRow, page === 1 ? [...asked, ...others] : others, page);
+}
+
+/** Durga's Rate Master (014): an item's rates for every party, by party code, newest date first. */
+export async function listPartyRates(db: SupabaseClient, item: string, page: number): Promise<Page<rt.PartyRateRow>> {
+  return toPage(rt.partyRateRow, must(await db.rpc('party_rates_listed', { p_item: item, p_skip: from(page), p_take: PAGE_SIZE + 1 })), page);
+}
+
+/** The party's newest rate of each product and unit dated on or before `on` (014): one row each. */
+export async function ratesOn(db: SupabaseClient, party: string, on: string, items: readonly string[]): Promise<z.output<typeof rt.rateOn>[]> {
+  if (items.length === 0) return [];
+  return parseRow(z.array(rt.rateOn), must(await db.rpc('party_rates_on', { p_customer: party, p_on: on, p_items: items })));
 }
 
 export async function listLots(

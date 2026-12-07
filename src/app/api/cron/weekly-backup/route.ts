@@ -24,11 +24,23 @@ const BACKUP_TABLES: ReadonlyArray<{
 }> = [
   {
     name: 'customers',
-    columns: ['id', 'name', 'gstin', 'phone', 'state_code', 'is_sez', 'credit_days', 'address', 'opening_balance', 'is_active', 'created_at', 'updated_at'],
+    // Durga's Party Master (012) added the code and the contacts: after the older columns, which keep their places.
+    columns: [
+      'id', 'name', 'gstin', 'phone', 'state_code', 'is_sez', 'credit_days', 'address', 'opening_balance', 'is_active', 'created_at', 'updated_at',
+      'party_code', 'mobile', 'email', 'contact_person', 'contact_mobile', 'gst_date',
+    ],
   },
   {
     name: 'stud_items',
     columns: ['id', 'product_no', 'name', 'sku_code', 'diameter_mm', 'length_mm', 'thread_type', 'material_grade', 'hsn_sac', 'gst_rate_percent', 'unit_weight_kg', 'unit_weight_is_manual', 'default_rate_per_piece', 'default_rate_per_kg', 'is_active', 'created_at', 'updated_at'],
+  },
+  {
+    // Durga's Rate Master (014): a party's rate for an item, per unit and date, as typed.
+    name: 'party_rates',
+    columns: [
+      'id', 'customer_id', 'stud_item_id', 'unit', 'rate', 'rate_date', 'discount_percent', 'cgst_percent', 'sgst_percent', 'igst_percent',
+      'packing', 'transport', 'purchase_unit', 'conversion_factor', 'created_by', 'created_at', 'updated_at',
+    ],
   },
   {
     name: 'metal_rates',

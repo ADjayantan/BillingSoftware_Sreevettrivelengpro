@@ -699,6 +699,15 @@ describe('Weekly backup: nothing left out, and never "OK" when something is', ()
     expect(csv.find((line) => line.startsWith(rows[0]?.id ?? '?'))).toContain(`,${rows[0]?.no},"Backed-up ""nut"", M12",`);
   });
 
+  it("holds Durga's party code and contacts (012) and the Rate Master (014) in the CSV copy too", async () => {
+    const { files } = await backUp(client());
+    const head = (table: string): string => (files.get(`csv/${table}.csv`) ?? '').split('\r\n')[0]?.replace(/^﻿/, '') ?? '';
+    expect(head('customers').split(',')).toEqual(expect.arrayContaining(['party_code', 'mobile', 'email', 'contact_person', 'contact_mobile', 'gst_date']));
+    expect(head('party_rates')).toBe(
+      'id,customer_id,stud_item_id,unit,rate,rate_date,discount_percent,cgst_percent,sgst_percent,igst_percent,packing,transport,purchase_unit,conversion_factor,created_by,created_at,updated_at',
+    );
+  });
+
   it('fails and uploads nothing when rows are missing from what it read', async () => {
     await syncInvoice(db, ACTORS.staff, intraStatePayload(md));
     const blind = client({ wire: (real) => async (input, init) => (reads('invoices', input, init) ? Response.json([]) : real(input, init)) });

@@ -22,7 +22,7 @@ export const ITEM_SAY = {
   sameName: 'This Item Description is already Found',
   enterName: 'Empty Item Description not Accepted',
   // StudFlow's own: only bill lines point at a product (001), and GST keeps every bill.
-  inUse: 'This item is on bills, so it stays. Choose Status DE-ACTIVE to stop using it',
+  inUse: 'This item is on bills or in the Rate Master, so it stays. Choose Status DE-ACTIVE to stop using it',
   findWhat: 'Type a Product ID, item code or name',
   noItems: 'No item found',
   needsInternet: 'The Item Master needs the internet',

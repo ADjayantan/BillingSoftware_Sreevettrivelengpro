@@ -143,6 +143,12 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - Classic `/money` is Durga's Payment Entry (lazy, as `/dispatch`); the phone's Money received takes the same payments. Durga's words in `PAY_SAY` (`payment-screen.ts`), easy English in `money-in.ts`. A payment that paid no bill (opening balance or advance only) is deleted in Classic's Payment Entry.
 - The month book's Receipts sheet lists receipts, so money used from an advance is never counted twice; the weekly backup reads `receipts` and the new columns.
 
+## The Rate Master (migration 014, `specs/durga-rate-plan.md`, approved 6 Dec 2026)
+- `party_rates` keeps only what a person typed in Durga's boxes: one rate per party, product, unit (NOS / KGS) and date of rate (`party_rates_one_a_day`), the history kept. No update: a wrong rate is deleted (staff, into the edit log) and typed again. Disc Amt, the tax amounts, Rounded Off and the Net Rate are never stored: `rateNet` (`billing-math.ts`) works them out.
+- A bill takes the party's newest rate dated on or before the bill's date (`party_rates_on`) less its discount (`bill_rate_paise`), else the item's own rate; the GST % on the bill stays the product's own. Only the cloud prices: `/api/stud-items` with `party` and `on`, and the glance with `on` (`pricedFor`, `goodsAt` in `party-rates.ts`). The PC's copy, quotes and an issued bill's edit keep the items' own rates. A typed rate always wins; a customer or date changed later keeps the lines' rates.
+- A Classic screen only (`/rate-master`, from Master); elsewhere a note. Durga's words in `RATE_SAY` (`rate-form.ts`). Edit, Update and Print are not drawn (`ButtonColumn` `hidden`): their Alt letters say "This Provision is not allowed for this Entry" and never open the menu bar.
+- Deleting a product or party with rates is refused (23503) in words that name the Rate Master; the weekly backup reads `party_rates`.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -166,12 +172,12 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
   `insert into private.app_users (user_id, display_name, role) select id, 'Owner', 'owner' from auth.users where email = '<owner email>';`
 - Go-live: open **both** series with the last numbers the old system used (0 = fresh start); billing is refused until then, later FYs roll forward by themselves:
   `insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', <last>), ('DC', '26-27', <last>);`
-- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–013).
+- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–014).
 - Go-live: turn off public sign-ups in Supabase Auth, and confirm the Data API gate registered (the migration warns if not).
 
 ## Performance budget
 - Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
-- The bundler keeps a shared file whole: every export added to a file the bill screen loads (`billing-math.ts` too) is carried by `/billing`, which is at its limit since step 5 (6 Dec 2026).
+- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026, 658 bytes left.
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

@@ -33,6 +33,8 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   stud_items_sku_code_key: 'Another product already has this code',
   stud_items_own_code: 'Codes like P0007 are product IDs, given automatically: use another code',
   stud_items_formula_weight: 'The weight does not match the dimensions',
+  // Migration 014, Durga's Rate Master, in Durga's words.
+  party_rates_one_a_day: 'Rate for this Item with This Date already Entered',
   job_work_ledger_close_rule: 'To close this lot, its balance must be within 1% of the inward weight, or give a reason',
   invoices_gst_regime: 'The GST type does not match the customer’s state',
 };

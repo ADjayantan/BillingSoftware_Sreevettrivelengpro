@@ -244,7 +244,7 @@ Durga's: "Check Item Code or Item Description" (Save or Find with no item), "Ent
 
 ## Progress
 
-Built and checked on the practice copy on 6 and 7 Dec 2026, and committed on main on 7 Dec (the owner pressed Commit). **Not pushed, 014 not on the live database, nothing deployed**: each needs the owner's yes, and 014 goes live before the deploy.
+Built and checked on the practice copy on 6 and 7 Dec 2026, and committed on main as `6bab0ee` on 7 Dec (the owner pressed Commit). The same day, each on the owner's yes: pushed ("Yes, push"), 014 run on the live database ("Yes, run 014", recorded as version 014), then deployed ("Yes, deploy", `dpl_YmmLzUyVkAUt7TkJh3XiWJxurFDU`). So on 7 Dec main = live = `6bab0ee`, live database 001 to 014.
 
 - **Task 1**: `014_rate_master.sql` and `tests/db/rate-master.test.ts` as planned.
 - **Task 2**: `rateNet` and `splitGst` in `billing-math.ts`; `rate-form.ts`, `party-rates.ts` and `schemas/rates.ts`, each with its tests.

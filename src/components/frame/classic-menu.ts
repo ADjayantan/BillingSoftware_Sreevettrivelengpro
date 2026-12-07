@@ -1,7 +1,8 @@
 /**
  * Durga's menu bar for the Classic look (specs/durga-look.md): Durga's names and Alt letters,
- * leading only to pages that exist. A Durga screen StudFlow has not built yet is not here, so
- * "Master - Report" and the report screens wait, and "Company Change" is left out (one company).
+ * leading only to pages that exist. A Durga screen StudFlow has not built yet is not here
+ * (specs/durga-report-plan.md lists the reports that wait), and "Company Change" is left out
+ * (one company).
  */
 export interface ClassicItem {
   label: string;
@@ -10,11 +11,18 @@ export interface ClassicItem {
   href: string;
 }
 
+/** A list inside a menu's list, opening to its right: Durga's Sales, Payment and Delivery Challan. */
+export interface ClassicSub {
+  label: string;
+  key: string;
+  items: readonly ClassicItem[];
+}
+
 export interface ClassicMenu {
   label: string;
   key: string;
   /** A menu has items; Exit and Backup lead somewhere at once. */
-  items?: readonly ClassicItem[];
+  items?: readonly (ClassicItem | ClassicSub)[];
   href?: string;
 }
 
@@ -28,6 +36,15 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
       { label: 'Rate Master', key: 'R', href: '/rate-master' },
       { label: 'Metal Rates', key: 'T', href: '/rates' },
       { label: 'Company', key: 'O', href: '/company' },
+    ],
+  },
+  {
+    // Durga's Rate Master and Pin Code reports have no records here: two of its four.
+    label: 'Master - Report',
+    key: 'R',
+    items: [
+      { label: 'Item Master', key: 'I', href: '/reports/item-master' },
+      { label: 'Party Master', key: 'P', href: '/reports/party-master' },
     ],
   },
   {
@@ -47,7 +64,27 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     label: 'Transaction - Reports',
     key: 'R',
     items: [
-      { label: 'Sales Register', key: 'S', href: '/invoices' },
+      {
+        label: 'Sales',
+        key: 'S',
+        items: [
+          // Durga's range screen waits for the PC app to print many bills at once: each bill prints from its page.
+          { label: 'Invoice Print', key: 'P', href: '/invoices' },
+          { label: 'Sales Register', key: 'R', href: '/reports/sales-register' },
+          { label: 'Sales Report', key: 'S', href: '/reports/sales-report' },
+        ],
+      },
+      {
+        label: 'Payment',
+        key: 'P',
+        items: [
+          { label: 'Payment Register', key: 'R', href: '/reports/payment-register' },
+          { label: 'Payment Pending', key: 'P', href: '/reports/payment-pending' },
+          // Durga gives these two no letter.
+          { label: 'Payment Reg - Invoice', key: 'I', href: '/reports/payment-invoice' },
+        ],
+      },
+      { label: 'Delivery Challan', key: 'D', items: [{ label: 'DC Register', key: 'R', href: '/reports/dc-register' }] },
       { label: 'GSTR-1', key: 'G', href: '/gstr1' },
       { label: 'Excel Books', key: 'E', href: '/books' },
     ],
@@ -64,6 +101,10 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
   { label: 'Exit', key: 'X', href: '/home' },
   { label: 'Backup', key: 'B', href: '/company#drive' },
 ];
+
+/** Every link of a menu, its submenus' too. */
+export const menuLinks = (menu: Pick<ClassicMenu, 'items'>): ClassicItem[] =>
+  (menu.items ?? []).flatMap((entry) => ('items' in entry ? entry.items : [entry]));
 
 /**
  * The label around its Alt letter, for underlining. The capital wins ("Transaction - Reports":

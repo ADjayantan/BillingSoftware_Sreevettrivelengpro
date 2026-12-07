@@ -5,26 +5,42 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ClassicBar } from '@/components/frame/classic-bar';
-import { CLASSIC_MENU, mnemonic } from '@/components/frame/classic-menu';
+import { CLASSIC_MENU, menuLinks, mnemonic, type ClassicItem, type ClassicSub } from '@/components/frame/classic-menu';
 import { MENU } from '@/components/frame/menu';
 import { altLetter, stepIndex } from '@/lib/classic-keys';
 import { financialYear } from '@/lib/india';
 import { CLASSIC_FROM_PX, classicShowing, LOOK_KEY, LOOK_SCRIPT, lookFrom } from '@/lib/device-look';
 
 const pageOf = (href: string): string => `src/app/(app)${href.split(/[?#]/)[0] ?? ''}/page.tsx`;
-const hrefs = CLASSIC_MENU.flatMap((menu) => (menu.items ? menu.items.map((item) => item.href) : [menu.href ?? '']));
+const hrefs = CLASSIC_MENU.flatMap((menu) => (menu.items ? menuLinks(menu).map((item) => item.href) : [menu.href ?? '']));
+type Shape = [string, string, string | Shape[]];
+const shape = (entries: readonly (ClassicItem | ClassicSub)[] = []): Shape[] =>
+  entries.map((entry) => ('items' in entry ? [entry.label, entry.key, shape(entry.items)] : [entry.label, entry.key, entry.href]));
 
 describe('the Classic menu bar', () => {
   it("has Durga's menus in Durga's order, with their Alt letters", () => {
-    // "Master - Report" and "Company Change" wait: no report screens yet, and one company.
+    // "Company Change" waits: one company. Durga's two report menus share R.
     expect(CLASSIC_MENU.map((menu) => [menu.label, menu.key])).toEqual([
-      ['Master', 'M'], ['Transaction', 'T'], ['Transaction - Reports', 'R'], ['Utilities', 'U'], ['Exit', 'X'], ['Backup', 'B'],
+      ['Master', 'M'], ['Master - Report', 'R'], ['Transaction', 'T'], ['Transaction - Reports', 'R'], ['Utilities', 'U'], ['Exit', 'X'], ['Backup', 'B'],
     ]);
   });
 
   it("offers Durga's masters, the Rate Master after the Party Master", () => {
-    expect(CLASSIC_MENU[0]?.items?.map((item) => [item.label, item.key, item.href])).toEqual([
+    expect(shape(CLASSIC_MENU[0]?.items)).toEqual([
       ['Item Master', 'I', '/stud-master'], ['Party Master', 'P', '/customers'], ['Rate Master', 'R', '/rate-master'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
+    ]);
+  });
+
+  it("offers Durga's reports in Durga's submenus (specs/durga-report-plan.md)", () => {
+    expect(shape(CLASSIC_MENU[1]?.items)).toEqual([
+      ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
+    ]);
+    expect(shape(CLASSIC_MENU[3]?.items)).toEqual([
+      ['Sales', 'S', [['Invoice Print', 'P', '/invoices'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report']]],
+      ['Payment', 'P', [['Payment Register', 'R', '/reports/payment-register'], ['Payment Pending', 'P', '/reports/payment-pending'], ['Payment Reg - Invoice', 'I', '/reports/payment-invoice']]],
+      ['Delivery Challan', 'D', [['DC Register', 'R', '/reports/dc-register']]],
+      ['GSTR-1', 'G', '/gstr1'],
+      ['Excel Books', 'E', '/books'],
     ]);
   });
 
@@ -38,12 +54,17 @@ describe('the Classic menu bar', () => {
   });
 
   it('gives every menu and item a letter of its own name, once per list, and leaves the browser its letters', () => {
-    const letters = (list: readonly { label: string; key: string }[]): void => {
+    const letters = (list: readonly { label: string; key: string }[], twice: readonly string[] = []): void => {
       for (const { label, key } of list) expect(label.toLowerCase(), label).toContain(key.toLowerCase());
-      expect(new Set(list.map(({ key }) => key.toLowerCase())).size).toBe(list.length);
+      const keys = list.map(({ key }) => key.toLowerCase());
+      expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual(twice);
     };
-    letters(CLASSIC_MENU);
-    for (const menu of CLASSIC_MENU) if (menu.items) letters(menu.items);
+    // Only Durga's two report menus share a letter: a second Alt+R goes on to the second.
+    letters(CLASSIC_MENU, ['r']);
+    for (const menu of CLASSIC_MENU) {
+      letters(menu.items ?? []);
+      for (const entry of menu.items ?? []) if ('items' in entry) letters(entry.items);
+    }
     // Chrome and Edge keep Alt+D, Alt+E and Alt+F for themselves.
     expect(CLASSIC_MENU.filter(({ key }) => /^[def]$/i.test(key))).toEqual([]);
   });
@@ -59,9 +80,11 @@ describe('the Classic menu bar', () => {
     const html = renderToStaticMarkup(createElement(ClassicBar));
     for (const menu of CLASSIC_MENU) {
       expect(html).toContain(`data-key="${menu.key.toLowerCase()}"`);
-      for (const item of menu.items ?? []) expect(html).toContain(`href="${item.href}"`);
+      for (const item of menuLinks(menu)) expect(html).toContain(`href="${item.href}"`);
     }
     expect(html.match(/<details name="classic-menu"/g)).toHaveLength(CLASSIC_MENU.filter((menu) => menu.items).length);
+    // Durga's Sales, Payment and Delivery Challan: each a list of its own, one open at a time.
+    expect(html.match(/<details name="classic-sub" class="cm-sub" data-key="[a-z]"><summary class="cm-subname">/g)).toHaveLength(3);
     expect(html).not.toContain('aria-current');
     expect(html).not.toMatch(/@/);
   });
@@ -69,6 +92,8 @@ describe('the Classic menu bar', () => {
   it('keeps each label in one piece, so the flex box keeps its spaces ("Transaction - Reports", not "Transaction -Reports")', () => {
     const html = renderToStaticMarkup(createElement(ClassicBar));
     expect(html).toContain('<span>Transaction - <u>R</u>eports</span>');
+    expect(html).toContain('<span>Master - <u>R</u>eport</span>');
+    expect(html).toContain('<span>Payment Reg - <u>I</u>nvoice</span>');
     expect(html).toContain('<span>Customer <u>O</u>rder</span>');
   });
 });

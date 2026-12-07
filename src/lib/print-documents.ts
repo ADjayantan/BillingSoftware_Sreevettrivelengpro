@@ -73,7 +73,8 @@ export interface PrintOptions {
 /** Lines composed from charges (bill-draft.ts): billed, but not goods that travel. */
 export const CHARGE_LINES = new Set<string>(Object.values(CHARGE_LINE));
 
-const MODES = {
+/** How goods went: the challan says it, and the DC Register. */
+export const TRANSPORT_MODES = {
   own_vehicle: 'Own vehicle', transporter: 'Transporter', courier: 'Courier', customer_pickup: 'Self-collection', hand_delivery: 'Hand delivery',
 } as const;
 const STATUSES = { pending: 'Pending', packed: 'Packed', dispatched: 'Dispatched', delivered: 'Delivered' } as const;
@@ -213,7 +214,7 @@ function invoiceDocument(doc: InvoiceDocument, copyLabel: string): PrintDocument
   ];
   if (delivery) {
     const driver = [delivery.driver_name, delivery.driver_phone && formatPhone(delivery.driver_phone)].filter(Boolean).join(' · ');
-    if (delivery.transport_mode !== 'own_vehicle') facts.push({ label: 'Transport', value: MODES[delivery.transport_mode] });
+    if (delivery.transport_mode !== 'own_vehicle') facts.push({ label: 'Transport', value: TRANSPORT_MODES[delivery.transport_mode] });
     if (delivery.vehicle_no) facts.push({ label: 'Vehicle', value: delivery.vehicle_no });
     if (driver) facts.push({ label: 'Driver', value: driver });
     if (delivery.lr_number) facts.push({ label: 'LR No', value: delivery.lr_number });
@@ -343,7 +344,7 @@ function challanDocument(doc: InvoiceDocument, delivery: Delivery, copyLabel: st
     facts: [
       { label: 'Reason', value: jobWork ? 'Return after job work' : 'Sale' },
       ...(invoice.place_of_supply !== '33' ? [{ label: 'Place of supply', value: stateLabel(invoice.place_of_supply) }] : []),
-      { label: 'Mode', value: MODES[delivery.transport_mode] },
+      { label: 'Mode', value: TRANSPORT_MODES[delivery.transport_mode] },
       { label: 'Vehicle No', value: delivery.vehicle_no ?? '—' },
       { label: 'Driver', value: delivery.driver_name ?? '—' },
       { label: 'Driver Phone', value: delivery.driver_phone ? formatPhone(delivery.driver_phone) : '—' },

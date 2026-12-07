@@ -1,0 +1,370 @@
+// Step 8, Durga's reports (specs/durga-report-plan.md, task 5): the two report routes end to end, on
+// real Zod, supabase-js, SQL and RLS (PGlite). Bills, challans and payments are made by the database's
+// own functions; every report's figures are then held against the database's own sums, and Payment
+// Pending against customer_balances, party by party.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { createClient as createSupabase } from '@supabase/supabase-js';
+import { decimalToPaise } from '@/lib/money';
+import type { ReportDoc } from '@/lib/report-doc';
+import { reportPath, type ReportForm } from '@/lib/report-form';
+import { REPORT_SAY, type Choice, type ListName, type ReportName } from '@/lib/report-words';
+import { ACTORS, createTestDb, goodsLine, intraStatePayload, queryAs, seedMasterData, syncInvoice, type Actor, type MasterData, type Payload } from '../db/harness';
+import { pgliteFetch } from '../support/postgrest';
+
+const TODAY = '2026-11-23';
+let db: PGlite;
+let md: MasterData;
+let actor: Actor = ACTORS.staff;
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => {
+    const client = createSupabase('http://localhost', 'sb_publishable_test', {
+      global: { fetch: pgliteFetch(db, () => actor) },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    client.auth.getClaims = (async () => ({ data: { claims: {} }, error: null })) as unknown as typeof client.auth.getClaims;
+    return client;
+  },
+}));
+
+type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
+
+/** GET an address of the report routes, as `as`. */
+async function get(path: string, as: Actor = ACTORS.staff): Promise<Response> {
+  const [, name = '', search = ''] = /^\/api\/reports\/([a-z-]+)(\?.*)?$/.exec(path) ?? [];
+  const { GET } = name === 'choices' ? await import('@/app/api/reports/choices/route') : await import('@/app/api/reports/[name]/route');
+  actor = as;
+  try {
+    const params: Record<string, string> = name === 'choices' ? {} : { name };
+    return await (GET as Handler)(new Request(`http://localhost/api/reports/${name}${search}`), { params: Promise.resolve(params) });
+  } finally {
+    actor = ACTORS.staff;
+  }
+}
+interface Reply<T> {
+  status: number;
+  data: T;
+  error: { code: string; message: string };
+}
+async function answer<T>(path: string, as?: Actor): Promise<Reply<T>> {
+  const response = await get(path, as);
+  return { status: response.status, ...((await response.json()) as Omit<Reply<T>, 'status'>) };
+}
+async function report(name: ReportName, form: ReportForm, as?: Actor): Promise<ReportDoc> {
+  const reply = await answer<{ doc: ReportDoc }>(reportPath(name, form), as);
+  expect(reply.status, reply.error?.message).toBe(200);
+  return reply.data.doc;
+}
+const choices = async (list: ListName, as?: Actor): Promise<Choice[]> => (await answer<{ choices: Choice[] }>(`/api/reports/choices?list=${list}`, as)).data.choices;
+
+const inMonth = (label: string): ReportForm => ({ kind: 'range', for: label, from: '2026-11-01', to: TODAY });
+/** '1,23,456.78' as paise. */
+const paise = (text: string | undefined): number => decimalToPaise((text ?? '').replaceAll(',', ''));
+/** The Grand Total row. */
+const grand = (doc: ReportDoc): readonly string[] => doc.rows.at(-1)?.cells ?? [];
+const groups = (doc: ReportDoc): (string | undefined)[] => doc.rows.filter((row) => row.tone === 'group').map((row) => row.cells[0]);
+/** A sum of the database, read past RLS, in paise. */
+async function dbPaise(sql: string): Promise<number> {
+  const { rows } = await db.query<{ sum: string | null }>(sql);
+  return decimalToPaise(rows[0]?.sum ?? '0');
+}
+
+let annai = '';
+let kavin = '';
+let sakthi = '';
+const bills: Record<string, string> = {};
+
+async function party(name: string, opening = '0.00', mobile: string | null = null): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into public.customers (name, state_code, address, opening_balance, mobile)
+     values ($1, '33', '4 Test Street, Coimbatore 641001', $2, $3) returning id`,
+    [name, opening, mobile],
+  );
+  return rows[0]!.id;
+}
+
+/** A supply bill of 1000 pieces at `rate` a piece: 1 -> 1180.00, 1.5 -> 1770.00, 2 -> 2360.00. */
+async function bill(customer: string, date: string, rate: number, over: Payload = {}): Promise<string> {
+  const subtotal = 1000 * rate;
+  const half = subtotal * 0.09;
+  const payload = intraStatePayload(md, {
+    customer_id: customer,
+    invoice_date: date,
+    due_date: '2026-12-31',
+    items: [goodsLine(md, { unit_rate: rate.toFixed(4), line_total: subtotal.toFixed(2) })],
+    subtotal: subtotal.toFixed(2),
+    cgst: half.toFixed(2),
+    sgst: half.toFixed(2),
+    grand_total: (subtotal + 2 * half).toFixed(2),
+    ...over,
+  });
+  return (await syncInvoice(db, ACTORS.staff, payload)).invoice_id;
+}
+
+/** A job-work bill (LABOUR) of 1770.00, for material of the party's own lot. */
+async function jobWork(customer: string, date: string): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into public.job_work_ledger (customer_id, party_dc_no, party_dc_date, material_grade, inward_weight_kg)
+     values ($1, 'PDC-1', '2026-11-02', 'EN8', 100) returning id`,
+    [customer],
+  );
+  return bill(customer, date, 1.5, { bill_type: 'job_work', job_work_returns: [{ lot_id: rows[0]!.id, returned_weight_kg: '40', scrap_weight_kg: '0' }] });
+}
+
+/** A payment through record_receipt, with the posting the screen would have shown. */
+async function receive(customer: string, amount: string, mode: string, reference: string | null, lines: { due: string; adjusted: string }[], kept: string): Promise<string> {
+  const payload = {
+    client_receipt_id: randomUUID(),
+    customer_id: customer,
+    amount,
+    received_on: TODAY,
+    mode,
+    reference,
+    shown: { lines: lines.map(({ due, adjusted }) => ({ due, from_advance: '0.00', adjusted })), kept },
+  };
+  const rows = await queryAs<{ receipt_id: string }>(db, ACTORS.staff, 'select * from public.record_receipt($1::jsonb)', [JSON.stringify(payload)]);
+  return rows[0]!.receipt_id;
+}
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-23T06:00:00Z') });
+  db = await createTestDb();
+  md = await seedMasterData(db);
+  // Murugan Engineering Works (M001) brings 750.00 from the old books; Bharat Fasteners (B001) nothing.
+  await db.query('update public.customers set opening_balance = 750 where id = $1', [md.tnCustomerId]);
+  annai = await party('Annai Steels', '500.00', '9876500001');
+  kavin = await party('Kavin Forge');
+  sakthi = await party('Sakthi Auto');
+
+  bills.b1 = await bill(annai, '2026-11-10', 1);
+  bills.b2 = await bill(kavin, '2026-11-12', 1.5);
+  bills.b3 = await bill(annai, '2026-11-15', 2);
+  await queryAs(db, ACTORS.staff, `update public.invoices set cancelled_at = now(), cancellation_reason = 'wrong party' where id = $1`, [bills.b3]);
+  bills.b4 = await jobWork(kavin, '2026-11-18');
+  bills.b5 = await bill(annai, '2026-11-20', 1);
+  bills.b6 = await bill(sakthi, '2026-11-21', 1);
+
+  // Annai: the opening 500.00, then b1 in full, then 320.00 of b5 (860.00 still owed).
+  await receive(annai, '1000.00', 'cash', null, [{ due: 'opening', adjusted: '500.00' }, { due: bills.b1, adjusted: '500.00' }], '0.00');
+  await receive(annai, '1000.00', 'upi', 'UPI-77', [{ due: bills.b1, adjusted: '680.00' }, { due: bills.b5, adjusted: '320.00' }], '0.00');
+  // Kavin: b2 in full and 230.00 of the job-work bill b4; a second payment was deleted.
+  await receive(kavin, '2000.00', 'cheque', 'CHQ 1', [{ due: bills.b2, adjusted: '1770.00' }, { due: bills.b4, adjusted: '230.00' }], '0.00');
+  const bounced = await receive(kavin, '300.00', 'cash', null, [{ due: bills.b4, adjusted: '300.00' }], '0.00');
+  await queryAs(db, ACTORS.owner, 'select * from public.void_receipt($1, $2)', [bounced, 'cheque bounced']);
+  // Sakthi: b6 in full and 320.00 kept as advance; a later bill b7 is owed whole.
+  await receive(sakthi, '1500.00', 'bank_transfer', 'UTR 9', [{ due: bills.b6, adjusted: '1180.00' }], '320.00');
+  await receive(md.tnCustomerId, '250.00', 'cash', null, [{ due: 'opening', adjusted: '250.00' }], '0.00');
+  bills.b7 = await bill(sakthi, '2026-11-22', 1);
+});
+afterAll(async () => {
+  vi.useRealTimers();
+  await db.close();
+});
+
+describe('the drop-downs', () => {
+  it('give the bills of the year in number order, the parties by code and by name, the products', async () => {
+    expect((await choices('bills')).map((choice) => choice.code)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `INV/26-27/000${n}`));
+    expect((await choices('challans')).map((choice) => choice.code)).toHaveLength(7);
+    expect((await choices('parties-code')).map((choice) => choice.code)).toEqual(['A001', 'B001', 'K001', 'M001', 'S001']);
+    expect((await choices('parties-name')).map((choice) => choice.name)).toEqual([
+      'Annai Steels', 'Bharat Fasteners Pvt Ltd', 'Kavin Forge', 'Murugan Engineering Works', 'Sakthi Auto',
+    ]);
+    expect((await choices('receipts')).map((choice) => choice.code)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `REC/26-27/000${n}`));
+    expect((await choices('items-code')).map((choice) => choice.code)).toEqual(['M12X150-EN8']);
+  });
+});
+
+describe('the sales reports agree with the database', () => {
+  const live = `from public.invoices where cancelled_at is null and invoice_date between '2026-11-01' and '${TODAY}'`;
+
+  it('Sales Register by INVOICE DATE: every figure, the cancelled bill listed and not counted', async () => {
+    const doc = await report('sales-register', inMonth('INVOICE DATE'));
+    expect(grand(doc).slice(5).map(paise)).toEqual([
+      await dbPaise(`select sum(subtotal + packing_charge + delivery_charge)::text as sum ${live}`),
+      await dbPaise(`select sum(cgst)::text as sum ${live}`),
+      await dbPaise(`select sum(sgst)::text as sum ${live}`),
+      await dbPaise(`select sum(igst)::text as sum ${live}`),
+      await dbPaise(`select sum(round_off)::text as sum ${live}`),
+      await dbPaise(`select sum(grand_total)::text as sum ${live}`),
+    ]);
+    expect(doc.rows.filter((row) => row.mark === 'CANCELLED').map((row) => row.cells[1])).toEqual(['INV/26-27/0003']);
+    expect(doc.notes).toEqual(['Bills: 6. Cancelled, not counted: 1']);
+    expect([doc.title, doc.scope, doc.printed, doc.company.name]).toEqual([
+      'SALES REGISTER REPORT (BILL STATEMENT)', 'INVOICE DATE From 01/11/2026 To 23/11/2026', '23/11/2026', 'Demo Stud Works',
+    ]);
+  });
+
+  it('Sales Register by INVOICE NO and by PARTY NAME: the range of the year, both ends kept', async () => {
+    const numbers = await choices('bills');
+    const some = await report('sales-register', { kind: 'range', for: 'INVOICE NO', from: numbers[1]!.id, to: numbers[3]!.id });
+    expect(some.rows.slice(0, -1).map((row) => row.cells[1])).toEqual(['INV/26-27/0002', 'INV/26-27/0003', 'INV/26-27/0004']);
+    expect(some.scope).toBe('INVOICE NO INV/26-27/0002 To INV/26-27/0004 (2026-27)');
+
+    const names = await choices('parties-name');
+    const byName = await report('sales-register', { kind: 'range', for: 'PARTY NAME', from: names[0]!.id, to: names[2]!.id });
+    expect(groups(byName)).toEqual(['Annai Steels (A001)', 'Kavin Forge (K001)']);
+    expect(byName.scope).toBe('PARTY NAME Annai Steels To Kavin Forge (2026-27)');
+  });
+
+  it('Sales Report and DC Register: the goods of the live bills', async () => {
+    const goods = await report('sales-report', inMonth('INV DATE'));
+    expect(paise(grand(goods)[8])).toBe(
+      await dbPaise(`select sum(it.line_total)::text as sum from public.invoice_items as it join public.invoices as i on i.id = it.invoice_id
+                      where i.cancelled_at is null and i.invoice_date between '2026-11-01' and '${TODAY}'`),
+    );
+    const items = await choices('items-code');
+    const byItem = await report('sales-report', { kind: 'range', for: 'ITEM CODE', from: items[0]!.id, to: items.at(-1)!.id });
+    expect(grand(byItem).slice(5, 7)).toEqual(['6,000', '799.014']);
+
+    const challans = await report('dc-register', inMonth('DC DATE'));
+    const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from public.deliveries where dc_date between '2026-11-01' and '${TODAY}'`);
+    expect(challans.rows.slice(0, -1)).toHaveLength(rows[0]!.n);
+    expect(challans.rows.filter((row) => row.mark === 'CANCELLED')).toHaveLength(1);
+    expect(grand(challans).slice(8)).toEqual(['6,000', '799.014']);
+  });
+});
+
+describe('the payment reports agree with the database', () => {
+  it('Payment Register by PAYMENT DATE: what came in, what went on bills, what is advance', async () => {
+    const doc = await report('payment-register', { kind: 'range', for: 'PAYMENT DATE', from: TODAY, to: TODAY });
+    const [adjusted, advance, amount] = grand(doc).slice(7).map(paise);
+    expect(amount).toBe(await dbPaise('select sum(amount)::text as sum from public.receipts where voided_at is null'));
+    expect(adjusted).toBe(await dbPaise('select sum(amount)::text as sum from public.payments where voided_at is null'));
+    expect(advance).toBe(32_000);
+    expect(doc.rows.filter((row) => row.mark === 'DELETED')).toHaveLength(1);
+    expect(doc.notes).toEqual(['Payments: 5. Deleted, not counted: 1']);
+  });
+
+  it('Payment Register SALES, LABOUR and ADVANCE', async () => {
+    const day = { kind: 'range', from: TODAY, to: TODAY } as const;
+    const sales = await report('payment-register', { ...day, for: 'SALES' });
+    expect(paise(grand(sales)[8])).toBe(
+      await dbPaise(`select sum(p.amount)::text as sum from public.payments as p join public.invoices as i on i.id = p.invoice_id
+                      where p.voided_at is null and i.bill_type = 'supply'`),
+    );
+    const labour = await report('payment-register', { ...day, for: 'LABOUR' });
+    expect(labour.rows.slice(0, -1).map((row) => [row.cells[5], row.cells[8]])).toEqual([['INV/26-27/0004', '230.00']]);
+    const advance = await report('payment-register', { ...day, for: 'ADVANCE' });
+    expect(advance.rows.slice(0, -1).map((row) => row.cells.slice(6))).toEqual([['1,500.00', '1,180.00', '320.00']]);
+  });
+
+  it('Payment Pending agrees with customer_balances for every party', async () => {
+    const pending = (mode: 'sales' | 'labour'): Promise<ReportDoc> => report('payment-pending', { kind: 'pending', mode, on: TODAY, parties: 'all' });
+    const sales = await pending('sales');
+    expect(groups(sales)).toEqual(['Annai Steels (A001)', 'Murugan Engineering Works (M001)', 'Sakthi Auto (S001)']);
+    expect(sales.rows.filter((row) => row.tone === undefined).map((row) => [row.cells[1], ...row.cells.slice(5)])).toEqual([
+      ['INV/26-27/0005', '1,180.00', '320.00', '860.00'],
+      ['Opening Balance', '750.00', '250.00', '500.00'],
+      ['INV/26-27/0007', '1,180.00', '0.00', '1,180.00'],
+    ]);
+    expect(grand(sales).slice(5)).toEqual(['3,110.00', '570.00', '2,540.00']);
+    expect(sales.notes).toEqual(['Advances not on any bill: 320.00']);
+    expect(sales.scope).toBe('SALES, bills up to 23/11/2026, Selected Parties : All');
+
+    // Opening still owed + what is owed on bills of both kinds - advance = the balance Payment Entry shows.
+    const owing = (doc: ReportDoc): Map<string, { due: number; advance: number }> => {
+      const found = new Map<string, { due: number; advance: number }>();
+      let party = { due: 0, advance: 0 };
+      for (const row of doc.rows) {
+        if (row.tone === 'group') found.set(row.cells[0] ?? '', (party = { due: 0, advance: 0 }));
+        else if (row.tone === undefined) party.due += paise(row.cells[7]);
+        else if (row.tone === 'note') party.advance = paise(row.cells[0]?.split(': ')[1]);
+      }
+      return found;
+    };
+    const [supply, labour] = [owing(sales), owing(await pending('labour'))];
+    const [answer] = await queryAs<{ b: { rows: { id: string; name: string; balance: string }[] } }>(
+      db, ACTORS.staff, `select public.customer_balances(null, 'name', $1, 0, 100) as b`, [TODAY],
+    );
+    const { rows: codes } = await db.query<{ id: string; party_code: string }>('select id, party_code from public.customers');
+    const codeOf = new Map(codes.map((row) => [row.id, row.party_code]));
+    expect(answer!.b.rows).toHaveLength(5);
+    for (const row of answer!.b.rows) {
+      const heading = `${row.name} (${codeOf.get(row.id)})`;
+      const [s, l] = [supply.get(heading), labour.get(heading)];
+      const advance = Math.max(s?.advance ?? 0, l?.advance ?? 0);
+      expect((s?.due ?? 0) + (l?.due ?? 0) - advance, row.name).toBe(decimalToPaise(row.balance));
+    }
+  });
+
+  it('Payment Pending for ticked parties, as a PDF', async () => {
+    const form: ReportForm = { kind: 'pending', mode: 'sales', on: TODAY, parties: ['A001', 'S001'] };
+    const doc = await report('payment-pending', form);
+    expect(groups(doc)).toEqual(['Annai Steels (A001)', 'Sakthi Auto (S001)']);
+    expect(doc.scope).toBe('SALES, bills up to 23/11/2026, Selected Parties : 2');
+    const response = await get(reportPath('payment-pending', form, 'pdf'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/pdf');
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="Payment Pending 23-11-2026.pdf"');
+    expect(new TextDecoder().decode((await response.arrayBuffer()).slice(0, 5))).toBe('%PDF-');
+  });
+
+  it('Payment Register Invoice Wise: billed, received and balance of the live supply bills', async () => {
+    const doc = await report('payment-invoice', { kind: 'invoice', for: 'sales', selection: 'all', party: '', from: '2026-11-01', to: TODAY });
+    const supply = `from public.invoices where bill_type = 'supply' and cancelled_at is null and invoice_date between '2026-11-01' and '${TODAY}'`;
+    expect([3, 8, 9].map((at) => paise(grand(doc)[at]))).toEqual([
+      await dbPaise(`select sum(grand_total)::text as sum ${supply}`),
+      await dbPaise(`select sum(p.amount)::text as sum from public.payments as p join public.invoices as i on i.id = p.invoice_id
+                      where p.voided_at is null and i.bill_type = 'supply' and i.cancelled_at is null`),
+      await dbPaise(`select sum(grand_total - amount_paid)::text as sum ${supply}`),
+    ]);
+    const one = await report('payment-invoice', { kind: 'invoice', for: 'labour', selection: 'selection', party: kavin, from: '2026-11-01', to: TODAY });
+    expect(groups(one)).toEqual(['Kavin Forge (K001)']);
+    expect(grand(one).slice(8)).toEqual(['230.00', '1,540.00']);
+  });
+});
+
+describe('the master reports', () => {
+  it('Party Master by PARTY CODE and by MOBILE NO, Item Master by ITEM CODE', async () => {
+    const codes = await choices('parties-code');
+    const doc = await report('party-master', { kind: 'range', for: 'PARTY CODE', from: codes[0]!.id, to: codes.at(-1)!.id });
+    expect(doc.rows.slice(0, -1).map((row) => row.cells[1])).toEqual(['A001', 'B001', 'K001', 'M001', 'S001']);
+    expect(paise(grand(doc)[6])).toBe(await dbPaise('select sum(opening_balance)::text as sum from public.customers'));
+    const mobiles = await report('party-master', { kind: 'range', for: 'MOBILE NO', from: '', to: '' });
+    expect(mobiles.rows.slice(0, -1).map((row) => row.cells[2])).toEqual(['Annai Steels']);
+    expect(mobiles.scope).toBe('Every party with a MOBILE NO');
+
+    const items = await choices('items-code');
+    const products = await report('item-master', { kind: 'range', for: 'ITEM CODE', from: items[0]!.id, to: items.at(-1)!.id });
+    expect(products.rows.map((row) => row.cells[1])).toEqual(['M12X150-EN8']);
+  });
+});
+
+describe('what the routes refuse', () => {
+  const refused = async (path: string): Promise<[number, string | undefined]> => {
+    const reply = await answer<unknown>(path);
+    return [reply.status, reply.error?.message];
+  };
+
+  it('a signed-in outsider gets nothing', async () => {
+    const doc = await report('sales-register', inMonth('INVOICE DATE'), ACTORS.stranger);
+    expect([doc.rows, doc.notes, doc.company.name]).toEqual([[], [], '']);
+    expect(await choices('bills', ACTORS.stranger)).toEqual([]);
+  });
+
+  it('wrong boxes, in Durga\'s words', async () => {
+    expect((await refused('/api/reports/sales-register?for=PURCHASE&from=2026-11-01&to=2026-11-23'))[0]).toBe(400);
+    expect(await refused(reportPath('sales-register', { kind: 'range', for: 'INVOICE DATE', from: TODAY, to: '2026-11-01' }))).toEqual([400, REPORT_SAY.order]);
+    expect(await refused(reportPath('sales-register', { kind: 'range', for: 'PARTY CODE', from: randomUUID(), to: kavin }))).toEqual([400, REPORT_SAY.details]);
+    const names = await choices('parties-name');
+    expect(await refused(reportPath('sales-register', { kind: 'range', for: 'PARTY NAME', from: names[3]!.id, to: names[1]!.id }))).toEqual([400, REPORT_SAY.order]);
+    expect(await refused(reportPath('payment-invoice', { kind: 'invoice', for: 'sales', selection: 'selection', party: '', from: '2026-11-01', to: TODAY })))
+      .toEqual([400, REPORT_SAY.party]);
+    expect(await refused(reportPath('payment-invoice', { kind: 'invoice', for: 'sales', selection: 'selection', party: randomUUID(), from: '2026-11-01', to: TODAY })))
+      .toEqual([400, REPORT_SAY.party]);
+    expect(await refused(reportPath('payment-pending', { kind: 'pending', mode: 'sales', on: TODAY, parties: ['Z999'] }))).toEqual([400, REPORT_SAY.parties]);
+    expect((await refused('/api/reports/stock-ledger?for=ITEM'))[0]).toBe(404);
+    expect((await refused('/api/reports/choices?list=suppliers'))[0]).toBe(400);
+  });
+
+  it('a report of more than 4000 rows, after reading every page of them', async () => {
+    // Typed codes: the trigger only checks them, so 4000 parties go in at once.
+    await db.query(`insert into public.customers (name, state_code, party_code) select 'Zeta ' || g, '33', 'Z' || g from generate_series(1, 4000) as g`);
+    const codes = await choices('parties-code');
+    expect(codes).toHaveLength(4005);
+    const reply = await answer<unknown>(reportPath('party-master', { kind: 'range', for: 'PARTY CODE', from: codes[0]!.id, to: codes.at(-1)!.id }));
+    expect([reply.status, reply.error.code, reply.error.message]).toEqual([422, 'TOO_MANY', REPORT_SAY.many]);
+  });
+});

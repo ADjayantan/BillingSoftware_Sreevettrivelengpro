@@ -54,7 +54,7 @@ Priority from the prompt (P1 first). "Missing" means data StudFlow does not keep
 | Invoice Menu (main window) | `(app)/layout.tsx`, `components/frame/*` | Classic menu bar and status bar on desktop; Durga's menu labels mapped to today's pages (below) | nothing | Exit: close the PC app window or go to Home? |
 | Sales Invoice Entry | `billing` (+ `invoices`, `invoices/[id]`, print) | Durga's boxes, Tab order, buttons, item row with Update/Delete, item grid, party list, saved-bills list, Tax box; Save asks, then offers Print; Find shows a saved bill; Edit and Update use migration 010; Delete cancels | bill discount % (needs `billing-math.ts` and the check in `sync_invoice`); "Prepared" time (`created_at` may do); order mode DC and ORDER (needs P2 data) | open points 1, 2, 5, 6, 8 |
 
-Menu labels → pages: Item Master → `stud-master`; Party Master → `customers`; Company → `company`; Invoice → `billing`; Purchase Entry → `expenses`; Payment Entry → `money`; Customer Order → `quotes`; Delivery Challan → `dispatch`; Sales Register and Sales Report → `invoices` and `books`; Backup → `company#drive`; Utilities → `more`; Rate Master → `rate-master` (step 7: a screen of the Classic look only, so the new look's menu has no entry for it). Pin Code, Stock Ledger and the other reports appear when they are built. "Company Change" is left out (one company).
+Menu labels → pages: Item Master → `stud-master`; Party Master → `customers`; Company → `company`; Invoice → `billing`; Purchase Entry → `expenses`; Payment Entry → `money`; Customer Order → `quotes`; Delivery Challan → `dispatch`; Invoice Print → `invoices`; GSTR-1 → `gstr1`; Excel Books → `books`; the eight reports of step 8 → `reports/<name>` (Classic only, like the Rate Master); Backup → `company#drive`; Utilities → `more`; Rate Master → `rate-master` (step 7: a screen of the Classic look only, so the new look's menu has no entry for it). Pin Code, Stock Ledger and Durga's other reports appear when they are built. "Company Change" is left out (one company).
 
 ### P2
 
@@ -71,7 +71,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 - **Login**: Durga's box and words on Supabase sign-in; Enter signs in. **Company Selection**: not built (one company). **Company**: Durga's layout on `company`.
 - **Customer Order**: `quotes` becomes orders with lines and pending quantity, pulled into DC and bill ("ORDER" mode). Needs order lines with delivered quantities (open point 3).
 - **Production Entry**: only if the owner asks (into `job-work`).
-- **Reports** (Invoice Print with copies Original, Duplicate, Triplicate, Transporter, Extra; Sales Register; Sales Report; Sales Invoice Pending; Payment Register, Pending, Invoice-wise; Order Register and Pending; DC Print and Register; Stock Ledger; Item, Party and Pin Code lists): one shared report screen (title strip, Report For, From and To, Screen and Print), each on data StudFlow has. Purchase reports read Expenses. Stock Ledger needs stock (open point 7).
+- **Reports** (Invoice Print with copies Original, Duplicate, Triplicate, Transporter, Extra; Sales Register; Sales Report; Sales Invoice Pending; Payment Register, Pending, Invoice-wise; Order Register and Pending; DC Print and Register; Stock Ledger; Item, Party and Pin Code lists): one shared report screen (title strip, Report For, From and To, Screen and Print), each on data StudFlow has. Purchase reports read Expenses. Stock Ledger needs stock (open point 7). Step 8 built eight of them (Sales Register, Sales Report, Payment Register, Payment Pending, Payment Reg - Invoice Wise, DC Register, Party Master, Item Master; `specs/durga-report-plan.md`), each screen as Durga draws it; Invoice Print and DC Print as one range job wait for the PC app to allow it, Sales Invoice Pending and the order reports for orders tied to bills.
 - **User Entry** and **Password Change**: on Supabase Auth and `private.app_users` (open point 9). **Backup**: a "Backup now" with a question first, plus the Drive copies. **Pincode Directory**: with open point 4.
 - **Not built** unless the owner asks: Purchase Entry (Expenses does it), the old Payment Entry, Payment Post, Process Master, Bill of Material, the payment checker (not on Durga's menu).
 
@@ -96,7 +96,7 @@ One screen at a time, on the practice copy (`handoff/practice-copy/`, made-up da
 3. **Party Master**: today's fields in Durga's layout first; the missing fields after the owner's yes to migration 012.
 4. **Delivery Challan** and **Payment Entry**: after open points 1 and 2.
 5. **Item Master** (built in step 6 without groups: the owner chose Way 1), then **Rate Master** (built in step 7 with migration 014: the owner chose Way 1, then every box as in Durga).
-6. Reports, Login, users, Backup, PIN, as the owner wants.
+6. Reports, Login, users, Backup, PIN, as the owner wants. Reports first (step 8, 7 Dec 2026, `specs/durga-report-plan.md`).
 
 Each screen passes the prompt's acceptance list (its section 8): labels and order, Durga's words, buttons and keys, input habits, numbers and dates, StudFlow still working (offline, Drive, print, AI fill), phone unchanged, the owner's OK on a desktop picture.
 

@@ -45,10 +45,11 @@ const status = await page.run(`document.querySelector('.classic-status').innerTe
 check(/Year 20\d\d-\d\d/.test(status) && /Online|Sending|No internet|Signed out|need/.test(status), `status bar: ${status.replace(/\s+/g, ' ').trim()}`);
 // The words themselves (textContent): innerText follows CSS, a closed <details> included.
 const order = await page.run(`[...document.querySelectorAll('.classic-bar > *')].map((e) => (e.querySelector(':scope > summary') ?? e).textContent.trim()).join('|')`);
-check(order === 'Master|Transaction|Transaction - Reports|Utilities|Exit|Backup', `menus in Durga order: ${order}`);
+check(order === 'Master|Master - Report|Transaction|Transaction - Reports|Utilities|Exit|Backup', `menus in Durga order: ${order}`);
 // As drawn (innerText): a flex box once dropped the spaces beside the underlined letter.
-const drawnTop = await page.run(`document.querySelector('[data-key="r"] > summary').innerText`);
-check(drawnTop === 'Transaction - Reports', `menu drawn with its spaces: ${drawnTop}`);
+// Durga's two report menus share R (specs/durga-report-plan.md): Alt+R opens the first, again the second.
+const drawnTop = await page.run(`[...document.querySelectorAll('.classic-bar > [data-key="r"] > summary')].map((e) => e.innerText).join('|')`);
+check(drawnTop === 'Master - Report|Transaction - Reports', `menus drawn with their spaces: ${drawnTop}`);
 await picture('home-1536');
 
 await alt('t');
@@ -64,7 +65,7 @@ await press('ArrowUp', 'ArrowUp', 38);
 await press('ArrowUp', 'ArrowUp', 38);
 check((await focused()) === 'Job Work', 'Up from the first comes round to the last');
 await press('ArrowRight', 'ArrowRight', 39);
-check((await openMenu()) === 'r' && (await focused()) === 'Sales Register', 'Right opens Transaction - Reports');
+check((await openMenu()) === 'r' && (await focused()) === 'Sales', 'Right opens Transaction - Reports, its Sales submenu first');
 await press('ArrowLeft', 'ArrowLeft', 37);
 check((await openMenu()) === 't', 'Left goes back to Transaction');
 await press('Escape', 'Escape', 27);

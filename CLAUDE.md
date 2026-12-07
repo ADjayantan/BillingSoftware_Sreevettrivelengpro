@@ -149,6 +149,13 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - A Classic screen only (`/rate-master`, from Master); elsewhere a note. Durga's words in `RATE_SAY` (`rate-form.ts`). Edit, Update and Print are not drawn (`ButtonColumn` `hidden`): their Alt letters say "This Provision is not allowed for this Entry" and never open the menu bar.
 - Deleting a product or party with rates is refused (23503) in words that name the Rate Master; the weekly backup reads `party_rates`.
 
+## Durga's reports (no migration, `specs/durga-report-plan.md`, 7 Dec 2026: owner "You decide")
+- Eight Classic screens under `/reports/<name>` (Sales Register, Sales Report, Payment Register, Payment Pending, Payment Reg - Invoice Wise, DC Register, Party Master, Item Master); elsewhere a note. Master - Report and Transaction - Reports share Alt+R (again: the second); a submenu is a `<details name="classic-sub">`. Durga's words in `REPORT_SAY` (`report-words.ts`).
+- The server makes a report (`reports.ts`, server-only): reads with the cookie client (`report-data.ts`, `readTable` / `readTableIn`, past 1000 rows), adds up only with `billing-math.ts`, and answers a `ReportDoc`, every figure already text. The screen only draws it (`reportSheets` → `Sheets`); `as=pdf` is `sheetsToPdf` of the same pages. Over `MOST_ROWS` (4000): 422 `TOO_MANY`. Report client code never loads `billing-math.ts`.
+- The boxes are checked by `formProblem` on the screen and again in the route (400, Durga's words). A drop-down range runs from its From entry to its To entry in the server's one order (`pickRange`, by id), within the year on the status bar (`fiscal_year`). Payment Pending's ticked parties travel as party codes.
+- Payment Pending agrees with `customer_balances` (`tests/api/reports.test.ts`); cancelled bills and deleted receipts are listed, marked, never counted.
+- Print: the screen adds `@page { size: A4 portrait; margin: 0; }` while open, and `@media print` shows only `.crpt-pages`, one sheet a page; `print.css` stays the bill's. The PDF button saves through a blob, as the month book.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -177,7 +184,7 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 
 ## Performance budget
 - Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
-- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026, 658 bytes left.
+- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left.
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

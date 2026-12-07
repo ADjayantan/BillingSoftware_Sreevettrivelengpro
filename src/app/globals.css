@@ -473,7 +473,10 @@ body {
   .cm[open] > .cm-top,
   .cm-top:focus-visible,
   .cm-item:hover,
-  .cm-item:focus-visible {
+  .cm-item:focus-visible,
+  .cm-subname:hover,
+  .cm-sub[open] > .cm-subname,
+  .cm-subname:focus-visible {
     background: var(--durga-menu-hot);
     border-color: var(--durga-menu-line);
     outline: none;
@@ -484,6 +487,25 @@ body {
   }
   .cm-item {
     @apply flex h-[34px] items-center border border-transparent pr-7 pl-8 whitespace-nowrap text-black;
+  }
+  /* A submenu (Durga's Sales, Payment, Delivery Challan): its name is an item with Windows' arrow,
+     its list opens to the right. */
+  .cm-sub {
+    @apply relative;
+  }
+  .cm-subname {
+    @apply flex h-[34px] cursor-default items-center border border-transparent pr-2.5 pl-8 whitespace-nowrap text-black select-none;
+    list-style: none;
+  }
+  .cm-subname::-webkit-details-marker {
+    display: none;
+  }
+  .cm-subname::after {
+    @apply ml-auto pl-8 text-[12px];
+    content: '\25B8';
+  }
+  .cm-sub > .cm-list {
+    @apply -top-[4px] left-full;
   }
   .classic-bar u {
     text-underline-offset: 3px;
@@ -1242,5 +1264,183 @@ body {
   }
   .crate-netbox {
     @apply text-[16px] font-bold text-[#0000ff];
+  }
+
+  /* ---- Durga's reports (specs/durga-report-plan.md, task 6): her lavender band (or plain grey window)
+     of boxes and buttons over her report window, where the pages show white on grey as they print. The
+     screen fills the window less the menu bar, the page's margins and the status bar; the pages scroll
+     inside. Narrower than the boxes need, the buttons go under them. Contrast: labels #800000 on the
+     lavender 6.4 : 1, the red labels and Exit #e00000 under white 5.0 : 1. */
+  @media screen and (min-width: 64rem) {
+    html[data-look='classic'] .page:has(.crpt) {
+      padding-bottom: 1.5rem;
+    }
+  }
+  .crpt {
+    @apply flex flex-col gap-2 text-black;
+    height: calc(100dvh - 136px);
+    min-height: 26rem;
+  }
+  .crpt-band {
+    @apply grid gap-2 border border-[#a0a0e0] bg-[#c0c0ff] px-3 py-2.5;
+  }
+  .crpt-plain {
+    @apply border-transparent bg-transparent;
+  }
+  .crpt-title {
+    @apply text-center text-[19px] font-black tracking-[0.02em] text-[#0000ff];
+    font-family: 'Algerian', 'Copperplate Gothic Bold', 'Segoe UI', serif;
+  }
+  .crpt-row {
+    @apply flex flex-wrap items-center gap-x-5 gap-y-2.5;
+  }
+  .crpt-boxes {
+    @apply grid min-w-0 items-center gap-x-2.5;
+    flex: 1 1 50rem;
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .crpt .cfield {
+    @apply w-full;
+  }
+  .crpt-label {
+    @apply text-[16px] whitespace-nowrap text-[#800000];
+    font-family: 'Times New Roman', Times, serif;
+  }
+  .crpt-black {
+    @apply text-black;
+  }
+  .crpt-redbox {
+    @apply justify-self-start px-1.5 py-px text-[15px] font-bold whitespace-nowrap text-white;
+    background: var(--durga-btn-focus);
+    font-family: 'Times New Roman', Times, serif;
+  }
+  .crpt-pending {
+    @apply grid min-w-0 items-stretch gap-x-4;
+    flex: 1 1 40rem;
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+  .crpt-left {
+    @apply grid content-start items-center gap-x-2.5 gap-y-4 pt-2;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .crpt-grid {
+    @apply h-[8.5rem] overflow-auto border border-[#5050c0];
+    background: var(--durga-igst);
+  }
+  .crpt-grid .ctable {
+    @apply bg-transparent;
+  }
+  .crpt-grid .ctable th {
+    @apply sticky top-0 z-1 bg-white;
+  }
+  .crpt-grid .ctable td {
+    @apply border-[#6a6ae0];
+  }
+  .crpt-tick {
+    @apply w-16;
+  }
+  /* One line from 1280 px with its buttons, and from 1024 px with the buttons under it; a date keeps its
+     label beside it when the line breaks. */
+  .crpt-inv {
+    @apply flex min-w-0 flex-wrap items-end gap-x-2.5 gap-y-2;
+    flex: 1 1 55rem;
+  }
+  .crpt-stack {
+    @apply grid w-[7.5rem] gap-1;
+  }
+  .crpt-stack + .crpt-stack {
+    @apply w-[8rem];
+  }
+  .crpt-stack.crpt-party {
+    @apply w-auto min-w-[10rem] flex-1;
+  }
+  .crpt-pair {
+    @apply flex items-center gap-2;
+  }
+  .crpt-pair .cfield {
+    @apply w-[9rem];
+  }
+  .crpt-btns {
+    @apply flex shrink-0 flex-wrap gap-2.5;
+  }
+  .crpt[data-report='payment-pending'] .crpt-btns {
+    @apply grid grid-cols-2;
+  }
+  .crpt-btn {
+    @apply h-9 min-w-[88px] cursor-pointer border border-[#6f6f6f] px-3 text-[17px] font-bold;
+    font-family: 'Times New Roman', Times, serif;
+  }
+  .crpt-btn:focus-visible {
+    outline: 2px solid #000;
+    outline-offset: 1px;
+  }
+  .crpt-btn:disabled {
+    @apply cursor-default opacity-60;
+  }
+  .crpt-screen {
+    @apply bg-[#ffc0ff] text-[#a00000];
+  }
+  .crpt-print {
+    @apply bg-[#80ff80] text-[#0000ff];
+  }
+  .crpt-pdf {
+    @apply bg-[#ffff80] text-[#a00000];
+  }
+  .crpt-exit {
+    @apply text-white;
+    background: var(--durga-btn-focus);
+  }
+  .crpt-btns-plain .crpt-btn {
+    @apply border-[#adadad] bg-[#e1e1e1] font-normal text-black;
+  }
+  .crpt-view {
+    @apply flex min-h-0 flex-1 flex-col border border-[#8f8f8f] bg-[#f0f0f0];
+  }
+  .crpt-strip {
+    @apply flex h-7 shrink-0 items-center gap-5 border-b border-[#c8c8c8] bg-[#f7f7f7] px-2.5 text-[13.5px] text-[#333];
+  }
+  .crpt-pages {
+    @apply min-h-0 flex-1 overflow-auto px-4 py-3;
+    background: var(--durga-workspace);
+  }
+  .crpt-pages .sheet {
+    @apply mx-auto mb-3 border border-[#7a7a7a] bg-white;
+    width: min(210mm, 100%);
+  }
+  .crpt-pages .sheet svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  /* Print (Alt+P): only the pages, one sheet a page, none of the frame. The screen's @page rule gives
+     A4 and no margin; the drawing has its own. */
+  @media print {
+    html:has(.crpt-pages) body *:not(:has(.crpt-pages), .crpt-pages, .crpt-pages *) {
+      display: none !important;
+    }
+    html:has(.crpt-pages),
+    html:has(.crpt-pages) body,
+    html:has(.crpt-pages) :has(.crpt-pages),
+    .crpt-pages {
+      display: block !important;
+      height: auto !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      border: 0 !important;
+      background: none !important;
+    }
+    .crpt-pages .sheet {
+      width: 210mm;
+      height: 296mm;
+      margin: 0;
+      overflow: hidden;
+      border: 0;
+      break-inside: avoid;
+    }
+    .crpt-pages .sheet + .sheet {
+      break-before: page;
+    }
   }
 }

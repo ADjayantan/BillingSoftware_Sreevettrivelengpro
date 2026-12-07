@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { CLASSIC_MENU } from '@/components/frame/classic-menu';
+import { CLASSIC_MENU, menuLinks } from '@/components/frame/classic-menu';
 import { MAKE, MENU } from '@/components/frame/menu';
 import { deviceState } from '@/lib/queue-note';
 
@@ -22,8 +22,9 @@ describe('the menu', () => {
   });
 
   it('reaches every page that is a place of its own', () => {
-    // A screen of the Classic look alone (the Rate Master, specs/durga-rate-plan.md) is reached from Durga's menu bar.
-    const classic = CLASSIC_MENU.flatMap((menu) => menu.items ?? []).map(({ href }) => pageOf(href));
+    // A screen of the Classic look alone (the Rate Master, specs/durga-rate-plan.md; the reports,
+    // specs/durga-report-plan.md) is reached from Durga's menu bar.
+    const classic = CLASSIC_MENU.flatMap(menuLinks).map(({ href }) => pageOf(href));
     const reached = new Set([...entries.map(({ href }) => pageOf(href)), ...classic, pageOf('/find'), pageOf('/more')]);
     const places = files('src/app/(app)').filter((file) => file.endsWith('/page.tsx') && !file.includes('['));
     expect(places.filter((file) => !reached.has(file))).toEqual([]);
@@ -88,7 +89,11 @@ describe('the software speaks easy English', () => {
     // look's Money received.
     .concat(['src/lib/payment-screen.ts', 'src/lib/pay-ways.ts', 'src/lib/money-in.ts'])
     // Durga's Item Master (specs/durga-item-plan.md) and Rate Master (specs/durga-rate-plan.md).
-    .concat(['src/lib/item-form.ts', 'src/lib/rate-form.ts']);
+    .concat(['src/lib/item-form.ts', 'src/lib/rate-form.ts'])
+    // Durga's reports (specs/durga-report-plan.md): the screen, the pages, and what the builders write
+    // on them (headings, totals, notes).
+    .concat(['src/lib/report-words.ts', 'src/lib/report-form.ts', 'src/lib/report-sheets.ts'])
+    .concat(['src/lib/report-rows.ts', 'src/lib/report-sales.ts', 'src/lib/report-money.ts', 'src/lib/report-masters.ts', 'src/lib/reports.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

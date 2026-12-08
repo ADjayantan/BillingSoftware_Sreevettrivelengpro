@@ -1,17 +1,22 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { altLetter, stepIndex } from '@/lib/classic-keys';
-import { classicNow } from '@/lib/device-look';
+import { altLetter, appKey, stepIndex } from '@/lib/classic-keys';
 
 /**
- * Durga's keys on the Classic menu bar (specs/durga-look.md): Alt + a letter opens its menu or
- * goes (Exit, Backup), and again opens the next menu of that letter (Durga's two report menus);
- * arrows move, → and ← open and close a submenu, Esc closes, a letter alone picks in an open list.
- * A button of the page that claims the same letter (data-alt, Durga's button column) comes first,
- * as in Durga. Works on the bar's own HTML, so the menu itself is not in this script.
+ * Durga's keys on the Classic menu bar (specs/durga-look.md), on every device
+ * (specs/durga-everywhere-plan.md): Alt + a letter opens its menu or goes (Exit, Backup), and again
+ * opens the next menu of that letter (Durga's two report menus); arrows move, → and ← open and close
+ * a submenu, Esc closes, a letter alone picks in an open list. A button of the page that claims the
+ * same letter (data-alt, Durga's button column) comes first, as in Durga. Works on the bar's own
+ * HTML, so the menu itself is not in this script.
+ *
+ * The two keys of the whole app are here too: Ctrl+K opens the Find page, and Alt+N starts a new
+ * bill when neither the page nor the bar has an N of its own.
  */
 export function ClassicKeys() {
+  const router = useRouter();
   useEffect(() => {
     const bar = (): HTMLElement | null => document.querySelector('.classic-bar');
     const menus = (): HTMLDetailsElement[] => [...(bar()?.querySelectorAll<HTMLDetailsElement>(':scope > details') ?? [])];
@@ -30,13 +35,26 @@ export function ClassicKeys() {
       openList(menu);
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (!classicNow()) return;
+      const app = appKey(event);
+      if (app === '/find') {
+        event.preventDefault();
+        router.push('/find');
+        return;
+      }
       const letter = altLetter(event);
       if (letter !== null) {
         if (document.querySelector(`main [data-alt="${letter}"]`)) return; // the page's own button
         const all = [...(bar()?.querySelectorAll<HTMLElement>(`:scope > [data-key="${letter}"]`) ?? [])];
         const target = all[(all.findIndex((menu) => menu instanceof HTMLDetailsElement && menu.open) + 1) % all.length];
-        if (!target) return;
+        if (!target) {
+          // A screen's own New (useAltN) may hear the key after this listener: it goes first.
+          if (app === '/billing') {
+            setTimeout(() => {
+              if (!event.defaultPrevented) router.push('/billing');
+            });
+          }
+          return;
+        }
         event.preventDefault();
         if (target instanceof HTMLDetailsElement) openMenu(target);
         else target.click();
@@ -89,6 +107,6 @@ export function ClassicKeys() {
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('click', onClick);
     };
-  }, []);
+  }, [router]);
   return null;
 }

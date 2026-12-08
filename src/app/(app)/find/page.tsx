@@ -44,7 +44,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHead title="Find" note={q === '' ? 'Type a bill number, a customer, a P.O. or a product.' : nothing ? `Nothing found for “${q}”.` : `Found for “${q}”`} />
-      <FindBox className={`mb-4 ${q === '' || nothing ? '' : 'side:hidden'}`} />
+      <FindBox className="mb-4" />
       <div className="grid gap-4">
         {bills && bills.rows.length > 0 ? (
           <Found title="Bills" more={bills.hasMore ? `/invoices?${search}` : null}>

@@ -1,5 +1,7 @@
 # The new look, part 1 (approved by the owner, 25 Nov 2026)
 
+Status: **its frame and screens were removed on 8 Dec 2026** (the owner: "remove the new look"; `specs/durga-everywhere-plan.md`): Durga's look at every width, phones too. What stays of it: its easy-English words, its figures, and the clean styles of the pages without a Durga screen (Home, Find, the bills, a bill's page and the rest).
+
 Owner: "not professional, like the software a bigger company uses", "hard to use", then "like Zoho billing, free", then "OK, start, but no Tanglish in the software, easy English". On 26 Nov 2026, after seeing it built: "take the AJIO website as the reference, clean". The look below is that one, approved by the owner the same day ("Nalla irukku"); what the pages do did not change.
 
 Models: `specs/ui-model/` (first) and the pictures of the second one. All figures in them are made up. Zoho is the measure for how complete and easy it is; its name, logo and screens are not copied.

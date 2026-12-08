@@ -5,7 +5,7 @@ import { Net } from './net';
 
 /**
  * Durga's status bar (specs/durga-look.md): the company, the year, the connection, and Sign out,
- * which a PC always has in sight here (specs/sign-out-plan.md).
+ * which every device always has in sight here (specs/sign-out-plan.md, specs/durga-everywhere-plan.md).
  */
 export function ClassicStatus() {
   return (
@@ -18,7 +18,7 @@ export function ClassicStatus() {
       </span>
       <Net className="cs-cell" />
       <span className="flex-1" />
-      <SignOut className="cs-out" />
+      <SignOut className="cs-out">Sign out</SignOut>
     </footer>
   );
 }

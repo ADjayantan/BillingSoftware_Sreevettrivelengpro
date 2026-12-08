@@ -19,12 +19,13 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
 - Layout:
   ```
   src/app/                  routes, layouts, route handlers
-  src/components/           UI (server by default); frame/ = menu, find box, "+" (around every page, without data)
+  src/components/           UI (server by default); frame/ = Durga's menu bar, status bar and keys (around every
+                            page, without data); load-screen.tsx: a Durga screen loaded when opened
   src/lib/billing-math.ts   ALL money/tax/weight arithmetic (pure)
   src/lib/bill-form.ts      billing screen state → draft (pure); bill-draft.ts: draft → sync payload
   src/lib/customer-form.ts  a new customer typed inside a bill (pure); customer-match.ts: who it may already be;
                             add-customer.ts: "Save & use"; counter-customer.ts: the server side of it
-  src/lib/products.ts       product names, IDs, finding (pure); product-form.ts: Products page state (pure)
+  src/lib/products.ts       product names, IDs, finding (pure); product-form.ts: the Item Master's product (pure)
   src/lib/print-documents.ts  what an issued bill and its challan say (pure); bill-sheets.ts: the owner's bill drawn
                             from it; sheet.ts, text-width.ts, bill-art.ts: pen, measuring, gear and Vel (pure);
                             components/sheets.tsx → SVG, sheet-pdf.ts + latin.ts → PDF
@@ -33,7 +34,7 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
   src/lib/data.ts           all reads (numerics cast `::text`); src/proxy.ts refreshes the session
   src/lib/bill-state.ts     the state of a bill in words; goods-steps.ts, queue-note.ts, pay-ways.ts likewise (pure)
   src/lib/payment-screen.ts Durga's Payment Entry: what it finds, shows and sends (pure); money-in.ts: the same
-                            payments in the new look's words
+                            payments in easy English, on a bill's page
   src/lib/supabase/         server.ts (cookie session → RLS), client.ts (browser), admin.ts (secret key, cron/admin only)
   src/lib/offline-db.ts     Dexie tables + atomic moves; offline-sync.ts (queue), master-cache.ts (copy),
                             offline-client.ts (browser wiring). Load ONLY through offline.ts (lazy)
@@ -111,13 +112,14 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - P.O. number and date (`po_no`, `po_date`): left out of the sync payload when there is none, so that a bill sent before keeps its fingerprint. The same goes for every later addition to the payload.
 
 ## The new look, part 1 (migration 008, `specs/new-look.md`, approved 25 Nov 2026)
+Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: its words, its figures, and the clean styles of the pages without a Durga screen (Home, Find, the bills, a bill's page and the rest).
 - **Every word the software says is easy English**: screens, Telegram, WhatsApp drafts. What it understands may be Tamil or Tanglish (`gemini.ts`). `tests/frame.test.ts` reads every file that speaks; the owner's chat is not part of it.
-- The frame (`(app)/layout.tsx`) is also around the static `/billing`: no data in it on the server. The company name comes from this device (`company-name.ts`, taken off at sign-out), what waits from `queue-note.ts`.
-- `MENU` and `MAKE` (`frame/menu.ts`) list only pages that exist. `?new` opens the empty form of a page. Alt+N: a page's own new record first (`useAltN`), else New bill; Ctrl+K: the find box.
+- The frame (`(app)/layout.tsx`, Durga's) is also around the static `/billing`: no data in it on the server. The company name comes from this device (`company-name.ts`, taken off at sign-out), what waits from `queue-note.ts`.
+- `MENU` (`frame/menu.ts`, on the More page) lists only pages that exist. `?new` opens the empty form of a page that has one.
 - One place for each wording: `billState`, `STEP`, `deviceState`, `payWay`. A state is always a sign and words, never colour alone.
 - Figures are added up by the database when asked (`home_figures`, `find_bills`, `receipts_found`, `goods_to_send`, `customer_balances`): read-only, run as the caller, staff only, amounts as text, "today" passed in. Cancelled bills count nowhere. Nothing is stored for them, and **no generated or search column on `invoices`**: `invoices_guard_issued` compares whole rows and would refuse every update.
-- "Same items again" (`repeatGoods`) never copies a GST %.
-- From `side:` (52rem) the menu stands on top (`.head`, then `.top-nav`, which sticks): a page has the window less 56 px, at most 1300 px. Look at 320, 390, 832, 1024, 1093 (a 1366 laptop at 125%), 1280, 1366 and 1536 (the owner's PC). Words inside a drawing shrink on a phone: the sales bars are boxes.
+- "Same items again" (`repeatGoods`) never copies a GST %; no screen offers it since 8 Dec 2026.
+- A page is at most 1300 px wide (`.page`), inside Durga's window. Look at phones of 360 and 390 px, a 900 px window, 1024, 1093 (a 1366 laptop at 125%), 1280, 1366 and 1536 (the owner's PC): `widths.mjs`.
 - The clean look (owner, 26 Nov 2026: "AJIO as the reference", approved the same day): white, thin lines, 3 px corners, no shadows; one gold (`accent`) for the main action, slate for what is chosen, crimson only for the thin lines; states without boxes; the serif (`--font-serif`) for titles only, never for numbers. Nothing of AJIO's own (name, logo, pictures). Tokens in `globals.css`; classes that a utility must be able to beat go into `@layer components`. Contrast ≥ 4.5 for text.
 
 ## The PC app (`desktop/`, `specs/desktop-app.md`, approved 26 Nov 2026)
@@ -140,34 +142,37 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - Writes only through `record_receipt` (staff), `advance_post` (staff: no new money, dated today IST), `void_receipt` (owner: the whole payment, and later uses of its advance), and the bill page's `record_payment` / `void_payment` (one bill; Undo deletes its whole receipt). Each locks the party first (`pg_advisory_xact_lock`), then its bills by id, then the REC counter. Idempotent on `client_receipt_id`: a resend with other details is 23505.
 - Every way but cash needs its number, in the route Zod (`withReferenceRule`), never on `paid_now`. A number already on a live non-cash payment of the same party is refused, spaces and case ignored.
 - The opening balance cannot go below what payments cleared of it. `customer_balances.balance` = opening still owed + bills − advance; Home's "To collect" stays bills only.
-- Classic `/money` is Durga's Payment Entry (lazy, as `/dispatch`); the phone's Money received takes the same payments. Durga's words in `PAY_SAY` (`payment-screen.ts`), easy English in `money-in.ts`. A payment that paid no bill (opening balance or advance only) is deleted in Classic's Payment Entry.
+- `/money` is Durga's Payment Entry (loaded when opened, as `/dispatch`). Durga's words in `PAY_SAY` (`payment-screen.ts`), easy English in `money-in.ts`. A payment that paid no bill (opening balance or advance only) is deleted in Classic's Payment Entry.
 - The month book's Receipts sheet lists receipts, so money used from an advance is never counted twice; the weekly backup reads `receipts` and the new columns.
 
 ## The Rate Master (migration 014, `specs/durga-rate-plan.md`, approved 6 Dec 2026)
 - `party_rates` keeps only what a person typed in Durga's boxes: one rate per party, product, unit (NOS / KGS) and date of rate (`party_rates_one_a_day`), the history kept. No update: a wrong rate is deleted (staff, into the edit log) and typed again. Disc Amt, the tax amounts, Rounded Off and the Net Rate are never stored: `rateNet` (`billing-math.ts`) works them out.
 - A bill takes the party's newest rate dated on or before the bill's date (`party_rates_on`) less its discount (`bill_rate_paise`), else the item's own rate; the GST % on the bill stays the product's own. Only the cloud prices: `/api/stud-items` with `party` and `on`, and the glance with `on` (`pricedFor`, `goodsAt` in `party-rates.ts`). The PC's copy, quotes and an issued bill's edit keep the items' own rates. A typed rate always wins; a customer or date changed later keeps the lines' rates.
-- A Classic screen only (`/rate-master`, from Master); elsewhere a note. Durga's words in `RATE_SAY` (`rate-form.ts`). Edit, Update and Print are not drawn (`ButtonColumn` `hidden`): their Alt letters say "This Provision is not allowed for this Entry" and never open the menu bar.
+- Durga's screen (`/rate-master`, from Master). Durga's words in `RATE_SAY` (`rate-form.ts`). Edit, Update and Print are not drawn (`ButtonColumn` `hidden`): their Alt letters say "This Provision is not allowed for this Entry" and never open the menu bar.
 - Deleting a product or party with rates is refused (23503) in words that name the Rate Master; the weekly backup reads `party_rates`.
 
 ## Durga's reports (no migration, `specs/durga-report-plan.md`, 7 Dec 2026: owner "You decide")
-- Eight Classic screens under `/reports/<name>` (Sales Register, Sales Report, Payment Register, Payment Pending, Payment Reg - Invoice Wise, DC Register, Party Master, Item Master); elsewhere a note. Master - Report and Transaction - Reports share Alt+R (again: the second); a submenu is a `<details name="classic-sub">`. Durga's words in `REPORT_SAY` (`report-words.ts`).
+- Eight Classic screens under `/reports/<name>` (Sales Register, Sales Report, Payment Register, Payment Pending, Payment Reg - Invoice Wise, DC Register, Party Master, Item Master). Master - Report and Transaction - Reports share Alt+R (again: the second); a submenu is a `<details name="classic-sub">`. Durga's words in `REPORT_SAY` (`report-words.ts`).
 - The server makes a report (`reports.ts`, server-only): reads with the cookie client (`report-data.ts`, `readTable` / `readTableIn`, past 1000 rows), adds up only with `billing-math.ts`, and answers a `ReportDoc`, every figure already text. The screen only draws it (`reportSheets` → `Sheets`); `as=pdf` is `sheetsToPdf` of the same pages. Over `MOST_ROWS` (4000): 422 `TOO_MANY`. Report client code never loads `billing-math.ts`.
 - The boxes are checked by `formProblem` on the screen and again in the route (400, Durga's words). A drop-down range runs from its From entry to its To entry in the server's one order (`pickRange`, by id), within the year on the status bar (`fiscal_year`). Payment Pending's ticked parties travel as party codes.
 - Payment Pending agrees with `customer_balances` (`tests/api/reports.test.ts`); cancelled bills and deleted receipts are listed, marked, never counted.
 - Print: the screen adds `@page { size: A4 portrait; margin: 0; }` while open, and `@media print` shows only `.crpt-pages`, one sheet a page; `print.css` stays the bill's. The PDF button saves through a blob, as the month book.
 
 ## Durga's Login (migration 015, `specs/durga-login-plan.md`, approved 7 Dec 2026: owner "Way 2", "Design OK")
-- A Classic PC (from 64rem) gets Durga's Login window (`classic-login.tsx`): User Name, Password, Exit / Clear / Login. Both looks are drawn by the server and CSS shows one (`.look-new-only`, `.look-classic-only`); the new look's form stays first in the page (the practice checks sign in with the first form).
+- Every device gets Durga's Login window (`classic-login.tsx`): User Name, Password, Exit / Clear / Login. It is the only sign-in: `login/page.tsx` draws hers alone, and the practice checks fill it (`cdp.mjs` `signIn`).
 - A person may have a short user name, `private.app_users.user_name`: capitals, digits and single spaces, at most 15, unique; given in the SQL editor until a User Entry screen exists. The box takes a user name or an e-mail (`loginKind`, `login-form.ts`, pure); capitals are drawn by CSS and made by the server.
 - Supabase signs in only with an e-mail, so `signInByName` first asks `public.login_email` with the secret key (`emailOfName`: `service_role` only, active users only). An unknown, inactive or misshapen name is still put to Supabase, as `no-such-name@studflow.invalid`: every refusal and every "too many tries" is the same whatever was typed, so names cannot be found by trying.
 - Durga's words in `LOGIN_SAY`: one refusal for any wrong name or password (Password emptied, the cursor there); no internet, a 5xx or a lost answer → "Login needs the internet", a 429 → "Too Many Tries…" (both boxes kept, the cursor on Login). The action never redirects: it answers `{ go }` (through `safeNext`) and the page replaces itself.
-- Keys, only while the window shows (`classicNow()`): Enter in User Name → Password; Enter in Password or Alt+L → Login; Alt+C clears; Alt+X closes the PC app (`window.close()`) and is grey in a browser.
+- Keys: Enter in User Name → Password; Enter in Password or Alt+L → Login; Alt+C clears; Alt+X closes the PC app (`window.close()`) and is grey in a browser.
 
-## Durga only on the PC (`specs/sign-out-plan.md`, approved 8 Dec 2026)
-- The width alone chooses the look: from 1024 px (`CLASSIC_FROM_PX`, the CSS's `64rem`) always Durga's, below it (phones too) the new look. The server writes `<html data-look="classic">`; the `html[data-look='classic']` rules apply only from `64rem`. No switch anywhere: `LOOK_SCRIPT` only takes away the `studflow-look` a PC kept before.
-- Sign out is on Durga's status bar (company | year | connection | Sign out, in sight from 1024 px) and on More. It asks the cloud first (`/api/ping`): with no internet or the cloud down it changes nothing on the device and says so; a 401 goes on. Then, as before, the question about bills still on the device, and the copy, the offline page and the company name taken off.
+## Durga everywhere (`specs/durga-everywhere-plan.md`, approved 8 Dec 2026; before it `specs/sign-out-plan.md`)
+- One look at every width, phones too: Durga's. The server writes `<html data-look="classic">`. The viewport is `width=1024` with no initial scale (`app/layout.tsx`): a phone lays the page out 1024 px wide and the person zooms in. On the screen her frame is at least 1024 px (`.app`; a narrower window scrolls sideways, the status bar keeps to the window); in print it is never drawn (her rules sit in `@media screen`). No switch anywhere: `LOOK_SCRIPT` only takes away the `studflow-look` a PC kept before.
+- Durga's Sales Invoice is part of `/billing` itself (a plain import), so this PC's offline copy keeps it: the service worker keeps only the files the page names. On `/billing` only what needs the cloud anyway loads later: the bill list, and Find and Edit (`found-bill-work.ts`, the one file there that reaches `bill-reopen.ts`).
+- Every other Durga screen loads when opened (`LoadScreen`, `components/load-screen.tsx`): "Opening…", then her screen, or the one line "This screen did not load. Check the internet, then press F5." (`SCREEN_NOT_LOADED`).
+- Alt+N and Ctrl+K live in `ClassicKeys` (`frame/classic-keys.tsx`): Ctrl+K opens the Find page; Alt+N a page's own new record first (`useAltN`, or the page's own button for N), else a new bill.
+- Durga's Login is the only sign-in (above).
+- Sign out is on Durga's status bar (company | year | connection | Sign out, in sight at every width) and on More. It asks the cloud first (`/api/ping`): with no internet or the cloud down it changes nothing on the device and says so; a 401 goes on. Then, as before, the question about bills still on the device, and the copy, the offline page and the company name taken off.
 - Nothing signs a PC out by habit: Exit (Alt+X) still goes Home.
-- The new look's top row is whole from 832 px: below `lg` its spacing is narrower.
 
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
@@ -199,7 +204,7 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 
 ## Performance budget
 - Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
-- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left. Durga only on the PC (8 Dec 2026, the switch gone): `/billing` 169.38 KB, 635 bytes left.
+- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left. Durga only on the PC (8 Dec 2026, the switch gone): `/billing` 169.38 KB, 635 bytes left. Durga everywhere (8 Dec 2026): her invoice inside `/billing`, paid for by the new look's leftovers, Sign out's icon, the bill list and Find/Edit loaded when first used, and an issued bill's boxes in `bill-reopen.ts` (the build keeps a module whole, with every export any part of the page uses, lazy parts included): `/billing` 169.98 KB, 20 bytes left.
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

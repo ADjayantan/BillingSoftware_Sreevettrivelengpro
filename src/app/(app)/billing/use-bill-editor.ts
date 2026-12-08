@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAltN } from '@/components/use-alt-n';
 import { api } from '@/lib/api-client';
 import { autosave } from '@/lib/autosave';
@@ -8,13 +8,11 @@ import { connection, onConnection } from '@/lib/connection';
 import { newCustomerFrom } from '@/lib/customer-form';
 import { openLots, searchStuds, type PricedFor } from '@/lib/master-search';
 import type { OfflineEngine } from '@/lib/offline';
-import type { CustomerGlance } from '@/lib/schemas/home';
 import type { Customer } from '@/lib/schemas/masters';
 
 /**
- * Everything a bill being typed knows and does, without how it is drawn: the new look
- * (screen.tsx) and the Classic look (classic-invoice.tsx) both draw from it, so a bill is the
- * same bill in either (specs/durga-invoice-plan.md, task 1). Moved here from BillEditor unchanged.
+ * Everything a bill being typed knows and does, without how it is drawn: Durga's Sales Invoice
+ * (classic-invoice.tsx) draws it (specs/durga-invoice-plan.md; specs/durga-everywhere-plan.md).
  */
 
 interface MarginCheckReply {
@@ -54,11 +52,9 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   const [form, setForm] = useState<f.BillForm>(opened.form);
   const [error, setError] = useState<string | null>(opened.error ?? null);
   const [busy, setBusy] = useState(false);
-  const [restored, setRestored] = useState(restoredAt !== null);
   const [saved, setSaved] = useState<{ issued: Issued | null } | null>(null);
   /** The new customer of this bill is, so far, on this device only. */
   const [onlyHere, setOnlyHere] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [noCompany, setNoCompany] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -174,34 +170,11 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
 
   useAltN(() => (saved ? void startNew() : clear()));
 
-  // 014: a picked product comes at the party's Rate Master rate of the bill's date, and "Same items
-  // again" at the same; a rate typed on a line stays. Offline, the copy's own rates.
+  // 014: a picked product comes at the party's Rate Master rate of the bill's date; a rate typed on
+  // a line stays. Offline, the copy's own rates.
   const day = /^\d{4}-\d{2}-\d{2}$/.test(form.invoiceDate) ? form.invoiceDate : null;
   const buyer: PricedFor | null = form.customer && day ? { id: form.customer.id, on: day } : null;
   const searchGoods = (q: string) => searchStuds(q, buyer);
-
-  // What this customer owes and bought last: a help, asked for beside the bill and never waited for.
-  const asked = form.customer && onlyHere !== form.customer.id && !isOffline ? `${form.customer.id}?type=${form.type}${day ? `&on=${day}` : ''}` : null;
-  const [seen, setSeen] = useState<{ of: string; glance: CustomerGlance } | null>(null);
-  const glance = seen !== null && seen.of === asked ? seen.glance : null;
-  useEffect(() => {
-    if (asked === null) return;
-    let left = false;
-    void api<CustomerGlance>(`/api/customers/${asked.replace('?', '/glance?')}`).then((reply) => {
-      if (!left && reply.ok) setSeen({ of: asked, glance: reply.data });
-    });
-    return () => {
-      left = true;
-    };
-  }, [asked]);
-
-  function sameAgain(): void {
-    const last = glance?.last;
-    if (!last) return;
-    const next = f.repeatGoods(latest.current, last.lines);
-    setForm(next);
-    putCursor(f.firstUnfinished(next).place === 'line' ? f.firstUnfinished(next) : { place: 'line', key: next.lines[0]?.key ?? 1, box: 'quantity' });
-  }
 
   const preview = f.previewBill(form);
   const bill = preview.bill ?? null;
@@ -210,7 +183,6 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   const mixedRates = distinctRates(typedLines.filter((line) => line.gst !== '').map((line) => ({ gst_rate: line.gst })));
   const buyerPays = form.freightPaidBy === 'buyer_to_pay';
   const needsAddress = 'problem' in preview && preview.place === 'address';
-  const showMore = moreOpen || f.hasDispatchDetails(form);
 
   // Non-blocking margin watchdog: checks confirmed rates on supply lines when online.
   const marginSignature =
@@ -288,9 +260,8 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     );
   }
 
-  /** From the form's submit (new look) or the Save button after its question (Classic). */
-  async function save(event?: FormEvent): Promise<void> {
-    event?.preventDefault();
+  /** From Durga's Save, once her question has its Yes (classic-invoice.tsx). */
+  async function save(): Promise<void> {
     if (busy || saved) return;
     if (form.newCustomer) {
       setError('Finish the new customer first: Save and use in this bill');
@@ -321,10 +292,10 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   }
 
   return {
-    engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, restored, setRestored, saved,
-    onlyHere, setMoreOpen, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
-    loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, glance, sameAgain, preview, bill, amounts, typedLines,
-    mixedRates, buyerPays, needsAddress, showMore, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
+    engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, saved,
+    onlyHere, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
+    loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, preview, bill, amounts, typedLines,
+    mixedRates, buyerPays, needsAddress, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
   };
 }
 

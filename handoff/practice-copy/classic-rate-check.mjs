@@ -2,16 +2,16 @@
 // Alt+M, R opens it; rates typed with the keyboard alone (a NOS rate less a discount, the same again
 // refused, KGS for the same day, a party of another state, a typed tax % kept when the party changes);
 // Durga's other sentences; Find, a rate opened from the list and deleted; New and Cancel asking about a
-// typed rate; a bill in both looks taking the party's rate of its date (not a rate dated tomorrow, not
-// offline, never over a typed rate), "Same items again" too; an item in the Rate Master kept by the Item
-// Master; every box whole from 1024 to 1536 px and the list scrolling sideways; a phone, the new look and
-// a PC that cannot load Classic's file shown the note; Exit asking. Pictures in pictures-classic/.
+// typed rate; a bill taking the party's rate of its date (not a rate dated tomorrow, not offline, never
+// over a typed rate); an item in the Rate Master kept by the Item Master; every box whole from 1024 to
+// 1536 px and the list scrolling sideways; a phone; Durga's own file missing (her one line); Exit asking.
+// Pictures in pictures-classic/.
 // Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-rate-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'pictures-classic');
 mkdirSync(out, { recursive: true });
@@ -137,7 +137,6 @@ const SAY = {
   saveAsk: 'Are you Sure To Save this Entry',
   deleteAsk: 'Are you Sure To Delete this Entry',
   clearAsk: 'Clear this rate? It has not been saved.',
-  note: 'The Rate Master is on the PC, in the Classic look.',
 };
 const CLEAR_BILL = 'Clear this bill? It has not been saved.';
 
@@ -400,35 +399,18 @@ try {
   await alt('c');
   if (await asked(CLEAR_BILL)) await yes();
 
-  // The new look, below 1024 px (specs/sign-out-plan.md): "Same items again", a product picked, and offline.
-  await page.size(1000, 768);
-  await page.go(`${APP}/billing`, `document.querySelector('[data-place="customer"] input') && !document.querySelector('.cinv')`);
-  await page.run(`document.querySelector('[data-place="customer"] input').focus()`);
-  await type(murugan.party_code);
-  await enter();
-  check(await until(`[...document.querySelectorAll('main button')].some((b) => b.textContent === 'Same items again')`, 10000), `the new look at 1000 px, ${murugan.party_code}: "Same items again"`);
-  await page.run(`[...document.querySelectorAll('main button')].find((b) => b.textContent === 'Same items again').click()`);
-  const firstRate = () => page.run(`document.querySelector('[data-line] [data-box="rate"] input')?.value ?? null`);
-  check(await until(`document.querySelector('[data-line] [data-box="rate"] input')?.value === '41.44'`), `the last bill's stud at the party's 41.44 (${await firstRate()})`);
-  await picture('rate-same-again-1000');
-  check(await until(`[...document.querySelectorAll('[data-line] [data-box="text"] input')].some((i) => i.value === '')`), 'a blank line to type the next item in');
-  const blankLine = `[...document.querySelectorAll('[data-line] [data-box="text"] input')].find((i) => i.value === '')`;
-  await page.run(`${blankLine}.focus()`);
-  await type(idOf(stud.product_no));
-  await enter();
-  const lastRate = () => page.run(`(() => { const lines = [...document.querySelectorAll('[data-line]')].filter((l) => l.querySelector('[data-box="text"] input')?.value !== ''); return lines.at(-1)?.querySelector('[data-box="rate"] input')?.value ?? null; })()`);
-  check(await until(`(() => { const lines = [...document.querySelectorAll('[data-line]')].filter((l) => l.querySelector('[data-box="text"] input')?.value !== ''); return lines.length === 2 && lines[1].querySelector('[data-box="rate"] input')?.value === '41.44'; })()`),
-    `a product picked: 41.44 (${await lastRate()})`);
-  // Offline: the PC's copy has the products' own rates.
+  // Offline (the cloud silent): this PC's copy keeps the items' own rates, so Murugan's stud is 42.50.
   for (let i = 0; i < 80 && (await inCopy(stud.id)) !== true; i += 1) await sleep(250);
   await local('down');
-  await page.run(`${blankLine}.focus()`);
-  await type(idOf(stud.product_no));
+  await retype('.cinv [data-place="customer"] input', murugan.party_code);
   await enter();
-  check(await until(`(() => { const lines = [...document.querySelectorAll('[data-line]')].filter((l) => l.querySelector('[data-box="text"] input')?.value !== ''); return lines.length === 3 && lines[2].querySelector('[data-box="rate"] input')?.value === '42.5'; })()`, 15000),
-    `the cloud silent: the item's own 42.50 from this PC's copy (${await lastRate()})`);
+  await retype(entryItem, idOf(stud.product_no));
+  await enter();
+  check(await until(`document.querySelector('.cinv [data-entry-box="rate"] input')?.value === '42.5'`),
+    `the cloud silent, ${murugan.party_code}: the item's own 42.50 from this PC's copy (${await entryRate()})`);
   await local('up');
-  await page.size(1366, 768);
+  await alt('c');
+  if (await asked(CLEAR_BILL)) await yes();
 
   // ---- An item in the Rate Master stays in the Item Master
   const washer = (await api('/api/stud-items', 'POST', {
@@ -483,32 +465,28 @@ try {
   await page.size(1366, 768);
   await sleep(300);
 
-  // ---- Below 1024 px and on a phone: the note. The width alone chooses the look (specs/sign-out-plan.md).
-  await page.size(1000, 768);
-  check(await until(`!document.querySelector('.crate') && document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`), `at 1000 px: ${SAY.note}`);
-  await page.size(1366, 768);
-  check(await until(`document.querySelector('.crate')`), 'at 1366 px the Rate Master is back');
-  // A PC that chose the new look before 8 Dec 2026 still gets the Rate Master, and the choice goes.
+  // ---- A PC that chose the new look before 8 Dec 2026 still gets the Rate Master, and the choice goes.
   await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/rate-master`, `document.querySelector('main')`);
   check(await until(`document.querySelector('.crate')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Rate Master');
+
+  // ---- A phone gets the Rate Master, laid out 1024 px wide (specs/durga-everywhere-plan.md)
   await page.size(390, 844, true);
-  await page.go(`${APP}/rate-master`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`);
-  check(!(await page.run(`!!document.querySelector('.crate')`)), `at 390 px: ${SAY.note}`);
+  await page.go(`${APP}/rate-master`, `document.querySelector('.crate')`);
+  check(await page.run(`document.documentElement.clientWidth === 1024`), "at 390 px /rate-master is Durga's Rate Master, 1024 px wide");
   await picture('rate-phone-390');
   await page.size(1366, 768);
 
-  // ---- Classic's own file cannot load: the note
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
+  // Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'crate-top');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/rate-master`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && !document.querySelector('.crate') && document.querySelector('main').innerText.includes(${JSON.stringify(SAY.note)}) && !document.querySelector('main').innerText.includes('Opening…')`, 15000),
-    'Classic cannot load: the note instead');
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/rate-master`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('.crate') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
   await picture('rate-fallback-1366');
   await page.cdp('Network.setBlockedURLs', { urls: [] });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });

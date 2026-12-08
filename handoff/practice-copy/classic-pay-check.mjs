@@ -2,14 +2,14 @@
 // a payment over the opening balance and a bill with money left as advance, the number every way but
 // cash needs, Save asked and answered; Advance Post onto a new bill; Find by number and Delete with its
 // reason; the same reference twice; another PC's payment while Save is asked; the lists beside and
-// under; every box inside its frame from 1024 to 1536 px; a phone keeps "Money received" and takes money
-// there, and so does a PC that cannot load Classic's file. Pictures in pictures-classic/. Run on fresh data:
+// under; every box inside its frame from 1024 to 1536 px; a phone, laid out 1024 px wide; Durga's own
+// file missing (her one line). Pictures in pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-pay-check.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'pictures-classic');
@@ -185,17 +185,6 @@ try {
   await page.size(1366, 768);
   await local('up');
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
-  // In every frame until the payment screen is drawn: is any of "Money received" on the screen?
-  // Classic must hide it before the first paint, not a moment later.
-  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-    window.__newLookFrames = 0;
-    const look = () => {
-      const box = document.querySelector('.look-new-only');
-      if (box && box.getClientRects().length > 0) window.__newLookFrames += 1;
-      if (!document.querySelector('.cpay') && performance.now() < 15000) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  })()` });
   await signIn(page, APP);
   const today = await page.run('new Date(Date.now() + 19800000).toISOString().slice(0, 10)');
   const later = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
@@ -211,7 +200,6 @@ try {
 
   // ---- Start
   await page.go(`${APP}/money`, `document.querySelector('.cpay')`);
-  check((await page.run('window.__newLookFrames')) === 0, `at 1366 px /money opens Durga's Payment Entry, "Money received" never on the screen (${await page.run('window.__newLookFrames')} frames)`);
   check(await cursorOn('party'), `the cursor starts on Party Name (${await at()})`);
   check(eq(await working(), START), `Start: ${(await working()).join(', ')}`);
   check((await number()) === 'On Save' && (await grid()).length === 0 && (await foot()) === 'Pick the party first', `nothing typed: Payment No. "${await number()}", the posting waits: "${await foot()}"`);
@@ -489,35 +477,23 @@ try {
   await alt('x');
   check(await until(`location.pathname === '/home'`), 'Exit: Home');
 
-  // ---- A phone keeps "Money received", and takes money there
+  // ---- A phone gets the Payment Entry, laid out 1024 px wide (specs/durga-everywhere-plan.md)
   await page.size(390, 844, true);
-  await page.go(`${APP}/money`, `[...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Money received')`);
-  check(!(await page.run(`!!document.querySelector('.cpay')`)), 'at 390 px /money is "Money received"');
-  await page.run(`document.querySelector('input[aria-label="Who paid"]').focus()`);
-  await type('siruvani');
-  await until(`document.querySelector('form[aria-label="Write down money"] [role="option"]')`);
-  await enter();
-  check(await until(`document.querySelector('section[aria-label="What is owed"]')?.textContent.includes(${JSON.stringify(bill9.invoice_no)})`), 'Siruvani Motors: what is owed shows');
-  check(await until(`document.activeElement?.name === 'amount'`), 'the cursor in the amount');
-  await type('50');
-  await page.run(`[...document.querySelectorAll('form[aria-label="Write down money"] fieldset button')].find((b) => b.textContent.trim() === 'Cash').click()`);
-  await sleep(200);
-  await page.run(`document.querySelector('form[aria-label="Write down money"] button[type="submit"]').click()`);
-  check(await until(`/Payment REC\\/\\d\\d-\\d\\d\\/\\d{4} is saved: ₹50\\.00 from Siruvani Motors\\./.test(document.querySelector('form[aria-label="Write down money"]').textContent)`, 15000), 'Save: "Payment … is saved: ₹50.00 from Siruvani Motors."');
+  await page.go(`${APP}/money`, `document.querySelector('.cpay')`);
+  check(await page.run(`document.documentElement.clientWidth === 1024`), "at 390 px /money is Durga's Payment Entry, 1024 px wide");
   await picture('pay-phone-390');
   await page.size(1366, 768);
 
-  // ---- Classic's own file cannot load: "Money received" takes over
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
+  // Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'cpay-post');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/money`, `[...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Money received')`);
-  check((await page.run('window.__newLookFrames')) > 0, `at 900 px "Money received" shows, and the frame count sees it (${await page.run('window.__newLookFrames')} frames)`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && [...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Money received') && !document.querySelector('.cpay') && !document.querySelector('main').innerText.includes('Opening…')`, 15000), 'Classic cannot load: "Money received" instead');
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/money`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('.cpay') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
   await picture('pay-fallback-1366');
   await page.cdp('Network.setBlockedURLs', { urls: [] });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });

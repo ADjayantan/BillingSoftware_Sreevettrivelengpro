@@ -3,14 +3,14 @@
 // phone, No, Yes, nothing changed, an emptied box, Cancel, another PC's change kept); Delete opens
 // the bill; Print opens the challan's three copies; New and Alt+N open a new bill; a cancelled
 // bill's challan, also one cancelled while it is open here; every box inside its frame from 1024 to
-// 1536 px; a phone keeps "Send goods", and so does a PC that cannot load Classic's file. Pictures in
+// 1536 px; a phone, laid out 1024 px wide; Durga's own file missing (her one line). Pictures in
 // pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-dc-check.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'pictures-classic');
@@ -150,17 +150,6 @@ try {
   await page.size(1366, 768);
   await local('up');
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
-  // In every frame until the challan screen is drawn: is any of "Send goods" on the screen? Classic
-  // must hide it before the first paint, not a moment later.
-  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-    window.__newLookFrames = 0;
-    const look = () => {
-      const box = document.querySelector('.look-new-only');
-      if (box && box.getClientRects().length > 0) window.__newLookFrames += 1;
-      if (!document.querySelector('.cdc') && performance.now() < 15000) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  })()` });
   await signIn(page, APP);
   const today = await page.run('new Date(Date.now() + 19800000).toISOString().slice(0, 10)');
   const [year, month] = today.split('-').map(Number);
@@ -176,7 +165,6 @@ try {
 
   // ---- Start
   await page.go(`${APP}/dispatch`, `document.querySelector('.cdc')`);
-  check((await page.run('window.__newLookFrames')) === 0, `at 1366 px /dispatch opens Durga's Delivery Challan, "Send goods" never on the screen (${await page.run('window.__newLookFrames')} frames)`);
   check(await cursorOn('alt-f'), `the cursor starts on Find (${await at()})`);
   check(eq(await working(), START), `Start: ${(await working()).join(', ')}`);
   check(await until(`document.querySelectorAll('.cdc-list tbody tr').length === 16`), 'the list shows the 16 challans');
@@ -449,24 +437,23 @@ try {
   await alt('x');
   check(await until(`location.pathname === '/home'`), 'Exit: Home');
 
-  // ---- A phone keeps "Send goods"
+  // ---- A phone gets the Delivery Challan, laid out 1024 px wide (specs/durga-everywhere-plan.md)
   await page.size(390, 844, true);
-  await page.go(`${APP}/dispatch`, `[...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Send goods')`);
-  check(!(await page.run(`!!document.querySelector('.cdc')`)), 'at 390 px /dispatch is "Send goods"');
+  await page.go(`${APP}/dispatch`, `document.querySelector('.cdc')`);
+  check(await page.run(`document.documentElement.clientWidth === 1024`), "at 390 px /dispatch is Durga's Delivery Challan, 1024 px wide");
   await picture('dc-phone-390');
   await page.size(1366, 768);
 
-  // ---- Classic's own file cannot load: "Send goods" takes over
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
+  // Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'cdc-pair');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/dispatch`, `[...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Send goods')`);
-  check((await page.run('window.__newLookFrames')) > 0, `at 900 px "Send goods" shows, and the frame count sees it (${await page.run('window.__newLookFrames')} frames)`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && [...document.querySelectorAll('h1')].some((h) => h.textContent.trim() === 'Send goods') && !document.querySelector('.cdc') && !document.querySelector('main').innerText.includes('Opening…')`, 15000), 'Classic cannot load: "Send goods" instead');
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/dispatch`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('.cdc') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
   await picture('dc-fallback-1366');
   await page.cdp('Network.setBlockedURLs', { urls: [] });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });

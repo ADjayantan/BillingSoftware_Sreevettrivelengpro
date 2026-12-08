@@ -1,13 +1,13 @@
 // The Classic Party Master (specs/durga-party-plan.md, task 6) in a real Edge against the practice
 // copy: a party typed with the keyboard alone, the code the database gives and one typed by hand,
 // Durga's checks and questions, Find, Edit, Delete, Mem Mode, the bill's party list and Party Name
-// box, the same party in the new look, every box inside its frame from 1024 to 1536 px, and
-// Classic's own file missing. Pictures in pictures-classic/. Run on fresh data:
+// box, every box inside its frame from 1024 to 1536 px, and Durga's own file missing (her one line).
+// Pictures in pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-party-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'pictures-classic');
 mkdirSync(out, { recursive: true });
@@ -113,17 +113,6 @@ try {
   await page.size(1366, 768);
   await local('up');
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
-  // In every frame of every page until the Party Master is drawn: is any of the new-look Customers
-  // page on the screen? Classic must hide it before the first paint, not a moment later.
-  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-    window.__newLookFrames = 0;
-    const look = () => {
-      const box = document.querySelector('.look-new-only');
-      if (box && box.getClientRects().length > 0) window.__newLookFrames += 1;
-      if (!document.querySelector('.cparty') && performance.now() < 15000) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  })()` });
   await signIn(page, APP);
   const kongu = await partyNamed('Kongu Pump Works');
   const annai = await partyNamed('Annai Tools');
@@ -132,7 +121,6 @@ try {
 
   // ---- Start
   await page.go(`${APP}/customers`, `document.querySelector('.cparty')`);
-  check((await page.run('window.__newLookFrames')) === 0, `at 1366 px the Party Master opens in Classic, the new look never on the screen (${await page.run('window.__newLookFrames')} frames)`);
   check(await until(`document.activeElement?.id === 'p-name'`), 'the cursor starts on Name');
   check(eq(await working(), START), `Start: ${(await working()).join(', ')}`);
   check(await page.run(`[...document.querySelectorAll('.cparty .cbtns button')].find((b) => b.textContent.trim() === 'Print')?.disabled === true`), 'Print is there, grey');
@@ -416,41 +404,21 @@ try {
   check(await page.run(`document.querySelector('[data-place="customer"] [role="listbox"]')?.textContent.includes('Add ‘Sample’ as new customer')`), 'a name not found: "Add as new customer" is offered as before');
   check(await freshBill(), 'and the bill left empty');
 
-  // ---- Below 1024 px the new look draws the same party, and its Save keeps the Party Master's
-  // fields. The width alone chooses the look (specs/sign-out-plan.md).
-  await page.go(`${APP}/customers`, `document.querySelector('.cparty')`);
-  await page.size(1000, 768);
-  check(await until(`document.querySelector('section[aria-label="Customers"]') && !document.querySelector('.cparty')`), 'at 1000 px the Customers page shows');
-  const kovai = await partyNamed('Kovai Precision Works');
-  await page.run(`[...document.querySelectorAll('section[aria-label="Customers"] .row-link')].find((b) => b.textContent === 'Kovai Precision Works').click()`);
-  const field = (name) => `document.querySelector('form[aria-label="Edit customer"] [name="${name}"]')?.value`;
-  check(await until(`${field('party_code')} === 'KPW'`), 'its form shows the party code');
-  check(await page.run(`${field('mobile')} === '9000030001' && ${field('email')} === 'accounts@example.com' && ${field('contact_person')} === 'Selvi' && ${field('contact_mobile')} === '9000030002'`), 'and the mobile, e-mail and contact person');
-  await picture('party-new-look-form');
-  await page.run(`document.querySelector('form[aria-label="Edit customer"] [name="credit_days"]').value = '60'`);
-  await page.run(`[...document.querySelectorAll('form[aria-label="Edit customer"] button')].find((b) => b.textContent === 'Save customer').click()`);
-  check(await until(`!document.querySelector('form[aria-label="Edit customer"]')`), 'Save customer');
-  const after = (await api(`/api/customers/${kovai.id}`)).data;
-  check(after.credit_days === 60 && after.party_code === 'KPW' && after.mobile === '9000030001' && after.email === 'accounts@example.com' && after.contact_person === 'Selvi' && after.contact_mobile === '9000030002', `the new look changed the credit days and kept the rest: ${JSON.stringify({ credit_days: after.credit_days, party_code: after.party_code, mobile: after.mobile, email: after.email, contact_person: after.contact_person })}`);
-  await page.size(1366, 768);
-  check(await until(`document.querySelector('.cparty')`), 'at 1366 px the Party Master is back');
-
   // ---- A PC that chose the new look before 8 Dec 2026 still gets the Party Master, and the choice goes
   await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/customers`, `document.querySelector('main')`);
   check(await until(`document.querySelector('.cparty')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Party Master');
 
-  // ---- Classic's own file cannot load: the new-look page takes over
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead
+  // (specs/durga-everywhere-plan.md). Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'cpm-row');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/customers`, `document.querySelector('section[aria-label="Customers"]')`);
-  check((await page.run('window.__newLookFrames')) > 0, `at 900 px the new look shows, and the frame count sees it (${await page.run('window.__newLookFrames')} frames)`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && document.querySelector('section[aria-label="Customers"]') && !document.querySelector('.cparty') && !document.querySelector('main').innerText.includes('Opening…')`, 15000), 'Classic cannot load: the new-look Customers page instead');
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/customers`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('.cparty') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
   await picture('party-fallback-1366');
   await page.cdp('Network.setBlockedURLs', { urls: [] });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });

@@ -17,6 +17,16 @@ export function altLetter(event: KeyLike): string | null {
   return /^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? null;
 }
 
+/**
+ * The two keys of the whole app (specs/durga-everywhere-plan.md): Alt+N a new bill, Ctrl+K (⌘+K on a
+ * Mac) the Find page; null for anything else. By the key's place, as `altLetter`.
+ */
+export function appKey(event: KeyLike): '/billing' | '/find' | null {
+  if (altLetter(event) === 'n') return '/billing';
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === 'KeyK') return '/find';
+  return null;
+}
+
 /** The next place in a list of `length`, round at the ends; -1 (nothing chosen) starts at an end. */
 export function stepIndex(current: number, delta: number, length: number): number {
   if (length <= 0) return -1;

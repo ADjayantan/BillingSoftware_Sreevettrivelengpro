@@ -4,7 +4,6 @@ import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStor
 import { flushSync } from 'react-dom';
 import { altLetter } from '@/lib/classic-keys';
 import { desktopBridge } from '@/lib/desktop';
-import { classicNow } from '@/lib/device-look';
 import { LOGIN_SAY } from '@/lib/login-form';
 import { signInByName, type LoginAnswer } from './actions';
 
@@ -14,9 +13,9 @@ const unchanging = () => () => {};
 const onServer = () => null;
 
 /**
- * Durga's Login window (specs/durga-login-plan.md). The server draws it beside the new look's
- * sign-in and CSS shows it on a Classic PC only. The gears come drawn by the server, so no drawing
- * code is loaded for them.
+ * Durga's Login window (specs/durga-login-plan.md), the only sign-in on every device
+ * (specs/durga-everywhere-plan.md). The gears come drawn by the server, so no drawing code is
+ * loaded for them.
  */
 export function ClassicLogin({ next, mark, gear }: { next: string; mark: ReactNode; gear: ReactNode }) {
   const id = useId();
@@ -31,9 +30,9 @@ export function ClassicLogin({ next, mark, gear }: { next: string; mark: ReactNo
   // Only the PC app can close its own window; a browser tab cannot be closed by its page.
   const inProgram = useSyncExternalStore(unchanging, desktopBridge, onServer) !== null;
 
-  // The cursor starts in User Name, as in Durga; never while the new look shows (a phone would open its keyboard).
+  // The cursor starts in User Name, as in Durga.
   useEffect(() => {
-    if (classicNow()) userBox.current?.focus();
+    userBox.current?.focus();
   }, []);
 
   /** Words, then the cursor: Password is emptied first, as after Durga's refusal. */
@@ -89,9 +88,8 @@ export function ClassicLogin({ next, mark, gear }: { next: string; mark: ReactNo
     passwordBox.current?.focus();
   }
 
-  // Alt+L, Alt+C, Alt+X: only while this window shows, never behind the new look.
+  // Alt+L, Alt+C, Alt+X, as on Durga's buttons.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!classicNow()) return;
     const letter = altLetter(event);
     const act = letter === 'l' ? login : letter === 'c' ? clear : letter === 'x' ? exit : null;
     if (!act) return;

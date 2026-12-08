@@ -270,68 +270,9 @@ body {
   .app {
     @apply min-h-dvh;
   }
-  .head {
-    @apply hidden border-t-[3px] border-crimson bg-card side:block print:hidden;
-  }
-  .head-in {
-    @apply mx-auto flex h-[70px] max-w-[1300px] items-center gap-4 px-7;
-  }
-  .mark {
-    @apply flex min-w-0 items-center gap-3;
-  }
-  .mark-tile {
-    @apply grid size-[46px] flex-none place-items-center;
-  }
-  .mark-tile svg {
-    width: 100%;
-    height: 100%;
-  }
   .mark-name {
     @apply text-[14px] leading-[1.25] font-semibold tracking-[0.09em] text-slate uppercase;
     overflow-wrap: anywhere;
-  }
-  .make {
-    @apply flex h-10 flex-none items-center gap-2.5 rounded-[3px] bg-accent px-4 text-[13.5px] font-bold tracking-[0.06em] whitespace-nowrap text-accent-ink uppercase hover:bg-accent-2;
-  }
-  .make .kbd {
-    @apply opacity-80;
-  }
-  .round {
-    @apply grid size-10 flex-none cursor-pointer place-items-center rounded-full bg-slate text-white hover:bg-ink;
-  }
-  .top-nav {
-    @apply sticky top-0 z-30 hidden border-y border-line bg-card side:block print:hidden;
-    box-shadow: 0 3px 6px -3px rgb(39 51 63 / 0.12);
-  }
-  /* Below lg the row is narrower, so that it is whole from 832 px (specs/sign-out-plan.md). */
-  .top-nav-in {
-    @apply mx-auto flex h-[46px] max-w-[1300px] items-stretch overflow-x-auto px-4 lg:px-7;
-    scrollbar-width: none;
-  }
-  .top-group {
-    @apply flex items-stretch;
-  }
-  .top-group + .top-group::before {
-    @apply mx-1 w-px self-center bg-line-2 content-[''] xl:mx-2;
-    height: 16px;
-  }
-  .top-link {
-    @apply relative flex cursor-pointer items-center px-1.5 lg:px-2 text-[12.5px] font-medium tracking-[0.03em] whitespace-nowrap text-ink-2 uppercase hover:text-ink xl:px-2.5 xl:text-[13.5px] xl:tracking-[0.06em];
-  }
-  .top-group:first-child .top-link:first-child {
-    @apply pl-0;
-  }
-  .top-link[aria-current] {
-    @apply font-bold text-ink;
-  }
-  .top-link[aria-current]::after {
-    @apply absolute inset-x-1.5 lg:inset-x-2 bottom-0 h-[3px] bg-crimson content-[''] xl:inset-x-2.5;
-  }
-  .top-group:first-child .top-link[aria-current]:first-child::after {
-    @apply left-0;
-  }
-  .top-link .icon {
-    display: none;
   }
   .net {
     @apply flex items-center gap-2 text-[13.5px] whitespace-nowrap text-ink-2;
@@ -356,61 +297,10 @@ body {
     @apply h-full min-w-0 flex-1 bg-transparent text-[15.5px] text-ink outline-none placeholder:text-muted;
   }
   .page {
-    @apply mx-auto min-w-0 max-w-[1300px] px-4 pt-4 pb-28 side:px-7 side:pt-6 side:pb-14 print:p-0;
+    @apply mx-auto min-w-0 max-w-[1300px] px-7 pt-6 pb-14 print:p-0;
   }
-  .phone-top {
-    @apply flex items-center gap-3 border-t-[3px] border-b border-t-crimson border-b-line bg-card px-4 py-2.5 side:hidden print:hidden;
-  }
-  .phone-top .mark {
-    @apply flex-1;
-  }
-  .phone-top .mark-tile {
-    @apply size-9;
-  }
-  .phone-top .mark-name {
-    @apply text-[12.5px];
-  }
-  .phone-bar {
-    @apply fixed inset-x-0 bottom-0 z-40 grid grid-cols-[1fr_1fr_76px_1fr_1fr] items-end border-t border-line bg-white px-1.5 pb-[calc(8px+env(safe-area-inset-bottom))] side:hidden print:hidden;
-  }
-  .phone-link {
-    @apply grid h-[58px] content-center justify-items-center gap-1 text-[12px] font-medium text-muted;
-  }
-  .phone-link[aria-current] {
-    @apply font-bold text-ink;
-  }
-  .phone-plus {
-    @apply mx-auto grid size-[54px] -translate-y-3 cursor-pointer place-items-center rounded-full bg-accent text-white;
-    box-shadow: 0 4px 12px rgb(104 76 18 / 0.28);
-  }
-  .phone-plus .icon {
-    width: 26px;
-    height: 26px;
-    stroke-width: 2;
-  }
-  /* A bill being typed has its own bar at the bottom. */
-  body:has([data-billing]) .phone-bar {
-    @apply max-side:hidden;
-  }
-  .sheet-menu {
-    @apply m-auto w-[min(600px,calc(100vw-28px))] rounded-[4px] bg-card p-0 text-ink max-side:mb-0 max-side:w-full max-side:max-w-none max-side:rounded-b-none max-side:pb-24;
-    box-shadow: 0 24px 60px -20px rgb(39 51 63 / 0.45);
-  }
-  .sheet-menu::backdrop,
   dialog::backdrop {
     background: rgb(39 51 63 / 0.45);
-  }
-  /* A browser without popovers would show it below every page. */
-  @supports not selector(:popover-open) {
-    .sheet-menu {
-      display: none;
-    }
-  }
-  .menu-link {
-    @apply flex h-[46px] items-center gap-3 rounded-[3px] px-2.5 text-base hover:bg-soft;
-  }
-  .menu-link .icon {
-    color: var(--accent);
   }
   dialog.card {
     @apply m-auto w-[min(640px,calc(100vw-28px))] p-0;
@@ -423,24 +313,22 @@ body {
   .app:has(.device-bar) .bill-total {
     @apply lg:top-[114px];
   }
-  /* A page with an Alt+N of its own says so on its own button. */
-  .app:has([data-alt-n]) .make .kbd {
-    @apply hidden;
-  }
 
-  /* ---- Classic: Durga's look (specs/durga-look.md). Wide screens only, chosen per device on <html>. */
+  /* ---- Classic: Durga's look (specs/durga-look.md), on the screen of every device
+     (specs/durga-everywhere-plan.md) and never on paper. */
   .classic-bar,
-  .classic-status,
-  .look-classic-only {
+  .classic-status {
     display: none;
   }
-  @media screen and (min-width: 64rem) {
+  @media screen {
     html[data-look='classic'] body {
       background: var(--durga-workspace);
     }
-    html[data-look='classic'] .head,
-    html[data-look='classic'] .top-nav {
-      display: none;
+    /* Durga's screens were made and checked from 1024 px: a narrower window scrolls sideways, and a
+       phone lays the page out 1024 px wide (the viewport, app/layout.tsx). The status bar stays the
+       window's own width, so Sign out is always in sight. */
+    html[data-look='classic'] .app {
+      min-width: 1024px;
     }
     html[data-look='classic'] .classic-bar {
       @apply sticky top-0 z-30 flex items-stretch border-b border-[#d9d9d9] px-1.5 text-[15px] text-black;
@@ -454,15 +342,6 @@ body {
     html[data-look='classic'] .page {
       @apply mt-2 mb-[42px] min-h-[calc(100dvh-86px)] border border-[#8f8f8f];
       background: var(--durga-window);
-    }
-    /* A page the server draws in the new look and a PC shows as Durga's screen (customers/view.tsx):
-       hidden from the first paint, so it never flashes before the Classic screen. */
-    html[data-look='classic'] .look-new-only {
-      display: none;
-    }
-    /* What only Classic shows, drawn by the server beside the new look (the Login). */
-    html[data-look='classic'] .look-classic-only {
-      display: block;
     }
   }
 
@@ -596,16 +475,13 @@ body {
   .classic-status .mark-name {
     @apply line-clamp-1 text-[13.5px] font-semibold tracking-normal text-black normal-case;
   }
-  /* Sign out on Durga's status bar (specs/sign-out-plan.md): the bar's own button, without the
-     sign the new look gives it. Its form is the flex item, so the button fills it as the cells do. */
+  /* Sign out on Durga's status bar (specs/sign-out-plan.md): the bar's own button, words only.
+     Its form is the flex item, so the button fills it as the cells do. */
   .classic-status form {
     @apply flex;
   }
   .cs-out {
     @apply my-[3px] mr-2 cursor-pointer rounded-[2px] border border-[#adadad] bg-[#e1e1e1] px-3 text-[13px] text-black hover:border-[#0078d7] hover:bg-[#e5f1fb];
-  }
-  .cs-out svg {
-    @apply hidden;
   }
 
   /* ---- Classic entry screens (specs/durga-invoice-plan.md): drawn only where Classic shows. */
@@ -1041,7 +917,7 @@ body {
      the window; narrower, the head takes more lines and the page scrolls a little rather than the list
      closing (classic-pay-check.mjs measures). Both lists are size-contained: however many rows they
      hold, they scroll inside and never make the screen taller. */
-  @media screen and (min-width: 64rem) {
+  @media screen {
     html[data-look='classic'] .page:has(.cpay) {
       padding-bottom: 1.5rem;
     }
@@ -1160,7 +1036,7 @@ body {
      many items it holds it scrolls inside. From 72rem the boxes keep the widths of the picture the owner
      chose (item-way1-1536.png); narrower, labels take only their words' room, so Thread keeps room for
      "ISO metric RH" at 1024 px (classic-item-check.mjs measures). */
-  @media screen and (min-width: 64rem) {
+  @media screen {
     html[data-look='classic'] .page:has(.citem) {
       padding-bottom: 1.5rem;
     }
@@ -1268,7 +1144,7 @@ body {
      takes what the boxes leave, never less than 11rem (four rates and the bar that scrolls them); it is
      size-contained, so however many rates it holds it scrolls inside. The boxes keep the widths of the
      picture the owner chose (rate-way1-1366.png) from 1024 to 1536 px (classic-rate-check.mjs measures). */
-  @media screen and (min-width: 64rem) {
+  @media screen {
     html[data-look='classic'] .page:has(.crate) {
       padding-bottom: 1.5rem;
     }
@@ -1359,7 +1235,7 @@ body {
      screen fills the window less the menu bar, the page's margins and the status bar; the pages scroll
      inside. Narrower than the boxes need, the buttons go under them. Contrast: labels #800000 on the
      lavender 6.4 : 1, the red labels and Exit #e00000 under white 5.0 : 1. */
-  @media screen and (min-width: 64rem) {
+  @media screen {
     html[data-look='classic'] .page:has(.crpt) {
       padding-bottom: 1.5rem;
     }

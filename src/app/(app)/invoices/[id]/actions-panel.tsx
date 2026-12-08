@@ -10,6 +10,7 @@ import { Typeahead } from '@/components/typeahead';
 import { api, type ApiResult } from '@/lib/api-client';
 import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
+import { formFromInvoice } from '@/lib/bill-reopen';
 import { formatDate, formatTime, istDate } from '@/lib/india';
 import { searchStuds } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, paiseToDecimal, rupeesInWords } from '@/lib/money';
@@ -133,12 +134,12 @@ export function CancelBill({ invoiceId }: { invoiceId: string }) {
 export function EditBill({ doc }: { doc: InvoiceDocument }) {
   const box = useRef<HTMLDialogElement>(null);
   const { busy, error, send } = useSend();
-  const [form, setForm] = useState<f.BillForm>(() => f.formFromInvoice(doc));
+  const [form, setForm] = useState<f.BillForm>(() => formFromInvoice(doc));
   const [chargesOpen, setChargesOpen] = useState<boolean>(() => doc.invoice.packing_charge !== '0.00' || doc.invoice.delivery_charge !== '0.00');
   const [localError, setLocalError] = useState<string | null>(null);
 
   function open(): void {
-    const fresh = f.formFromInvoice(doc);
+    const fresh = formFromInvoice(doc);
     setForm(fresh);
     setChargesOpen(fresh.packing !== '' || fresh.freight !== '');
     setLocalError(null);

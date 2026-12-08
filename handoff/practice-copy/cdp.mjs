@@ -52,8 +52,49 @@ export async function browser(port = 9340) {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
+  // Another target of this browser (a service worker), on its own socket. Its emulation lasts only as
+  // long as the socket is open.
+  const session = async (url) => {
+    const ws = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve);
+      ws.addEventListener('error', () => reject(new Error(`cannot reach ${url}`)));
+    });
+    let n = 0;
+    const answers = new Map();
+    ws.addEventListener('message', ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.id) answers.get(message.id)?.(message);
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      n += 1;
+      answers.set(n, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+    return { send, close: () => ws.close() };
+  };
+  const workers = [];
   return {
     cdp, run, logs,
+    // No internet for the page and for its service worker, which fetches for the page from its own
+    // context: emulating the page alone would leave the worker free to reach the server.
+    async offline(on) {
+      const conditions = { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+      await cdp('Network.enable');
+      await cdp('Network.emulateNetworkConditions', conditions);
+      for (const worker of workers.splice(0)) {
+        await worker.send('Network.emulateNetworkConditions', conditions).catch(() => undefined);
+        worker.close();
+      }
+      if (!on) return;
+      const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
+      for (const target of list.filter((t) => t.type === 'service_worker' && t.webSocketDebuggerUrl)) {
+        const worker = await session(target.webSocketDebuggerUrl);
+        await worker.send('Network.enable');
+        await worker.send('Network.emulateNetworkConditions', conditions);
+        workers.push(worker);
+      }
+    },
     async go(url, until = 'true') {
       await cdp('Page.navigate', { url });
       for (let i = 0; i < 100; i += 1) {
@@ -83,16 +124,37 @@ export async function browser(port = 9340) {
       await cdp('Input.insertText', { text });
     },
     close() {
+      for (const worker of workers.splice(0)) worker.close();
       socket.close();
       edge?.kill();
     },
   };
 }
 
+// Through Durga's Login, the only sign-in (specs/durga-everywhere-plan.md). Its boxes are React's own:
+// the cursor in User Name says the window has started, so what is typed is not drawn over.
 export async function signIn(page, app = process.env.APP ?? 'http://localhost:3100', email = 'owner@studflow.test') {
-  await page.go(`${app}/login`, `document.querySelector('input[type=password]') || location.pathname !== '/login'`);
+  await page.go(`${app}/login`, `document.activeElement?.matches('.clogin input[name="user"]') || location.pathname !== '/login'`);
   if (await page.run(`location.pathname !== '/login'`)) return;
   await page.run(`(() => { const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    set(document.querySelector('input[type=email], input[name=email]'), ${JSON.stringify(email)}); set(document.querySelector('input[type=password]'), 'any-password'); document.querySelector('form').requestSubmit(); })()`);
+    set(document.querySelector('.clogin input[name="user"]'), ${JSON.stringify(email)}); set(document.querySelector('.clogin input[name="password"]'), 'any-password'); document.querySelector('.clogin form').requestSubmit(); })()`);
   for (let i = 0; i < 60 && !(await page.run(`location.pathname !== '/login'`).catch(() => false)); i += 1) await sleep(200);
+}
+
+// What a Durga screen says when its own file did not come (src/components/load-screen.tsx).
+export const SCREEN_NOT_LOADED = 'This screen did not load. Check the internet, then press F5.';
+
+// The script files this page has fetched whose text holds `mark`: a part loaded only when used, as
+// Durga's screens are (load-screen.tsx). Held back alone, they stand for "her file did not come"
+// while the page around it still runs; every script held back would stop the page from starting.
+export function filesHolding(page, mark) {
+  return page.run(`(async () => {
+    // Turbopack loads a later part by a <script> of its own; a file from the memory cache may leave
+    // no timing entry, so both are read.
+    const scripts = [...new Set([...performance.getEntriesByType('resource').map((e) => e.name), ...[...document.scripts].map((s) => s.src)])]
+      .filter((url) => url.includes('/_next/static/chunks/') && new URL(url).pathname.endsWith('.js'));
+    const holding = [];
+    for (const url of scripts) if ((await (await fetch(url)).text()).includes(${JSON.stringify(mark)})) holding.push(url);
+    return holding;
+  })()`);
 }

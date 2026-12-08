@@ -20,7 +20,7 @@ export default function MorePage() {
       </div>
       <div className="mt-4 flex flex-wrap gap-2.5">
         <DesktopDownload />
-        <SignOut className="btn" />
+        <SignOut className="btn"><Icon name="out" />Sign out</SignOut>
       </div>
     </>
   );

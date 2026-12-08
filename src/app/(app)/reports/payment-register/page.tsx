@@ -1,11 +1,6 @@
-import { PageHead } from '@/components/page-head';
 import { ReportView } from '../view';
 
-/** Durga's Payment Register (specs/durga-report-plan.md): a screen of the Classic look on a PC; anywhere else this note. */
+/** Durga's Payment Register (specs/durga-report-plan.md), drawn in the browser. */
 export default function PaymentRegisterPage() {
-  return (
-    <ReportView name="payment-register">
-      <PageHead title="Payment Register" note="The Payment Register is on the PC, in the Classic look." />
-    </ReportView>
-  );
+  return <ReportView name="payment-register" />;
 }

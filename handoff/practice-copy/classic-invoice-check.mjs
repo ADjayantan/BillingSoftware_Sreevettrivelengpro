@@ -1,6 +1,6 @@
 // The Classic invoice (specs/durga-invoice-plan.md, task 8) in a real Edge against the practice copy:
-// a bill typed with the keyboard alone, Durga's keys and checks, one bill whichever look draws it,
-// every box inside its frame from 1024 to 1536 px, Classic's own file missing, the cloud down.
+// a bill typed with the keyboard alone, Durga's keys and checks, the bill kept on this PC across a
+// reload, every box inside its frame from 1024 to 1536 px, the cloud down.
 // Pictures in pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-invoice-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -65,10 +65,6 @@ const said = () => page.run(`document.querySelector('.cinv .csay')?.textContent 
 const question = () => page.run(`document.querySelector('dialog.cdialog[open] p')?.textContent ?? ''`);
 const main = () => page.run(`document.querySelector('main')?.innerText ?? ''`);
 const suggestion = (place) => until(`document.querySelector('${place} [role="option"]')`);
-const newLookLines = () => page.run(`[...document.querySelectorAll('form[aria-label="New bill"] [data-line]')].map((line) => {
-  const box = line.querySelector('[data-box="text"]');
-  return (box?.matches('input') ? box : box?.querySelector('input'))?.value ?? '';
-}).filter(Boolean)`);
 // Every box keeps inside its frame (its cell of the entry row, its column of the tax box) and shows
 // all its words. An input is about 20 letters wide unless told otherwise: in a narrow cell of the
 // entry row it ran under its neighbour, its number hidden. A select's words are measured, as a
@@ -107,7 +103,7 @@ try {
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
   await signIn(page, APP);
   await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-  check(await page.run(`!document.querySelector('form[aria-label="New bill"]')`), 'at 1366 px a new bill opens in Classic');
+  check(await page.run(`!!document.querySelector('.cinv [data-place="customer"]')`), "at 1366 px a new bill opens in Durga's Sales Invoice");
   check(await until(`document.activeElement?.getAttribute('aria-label') === 'Customer'`), 'the cursor starts on Party Name');
 
   // Party Name: Enter takes the suggestion and goes on to the item.
@@ -207,6 +203,7 @@ try {
   check(await page.run(`!document.querySelector('.classic-bar > details[open]')`), 'and does not open the Utilities menu');
   check((await total()) === '₹37,920.00', `₹37,920.00 (1,187.50 more, GST 106.88 + 106.88): ${await total()}`);
   const classicTotal = await total();
+  const firstQty = grid[0][3]; // the first line's quantity, which Edit brings back to the entry row
 
   // Clearing an unsaved bill asks in Durga's box, never the browser's (which stops every key).
   for (const [letter, what] of [['n', 'Alt+N'], ['c', 'Alt+C (Cancel)']]) {
@@ -216,33 +213,12 @@ try {
     check((await question()) === '' && (await rows()).length === 3, `${what}, Esc: the bill stays`);
   }
 
-  // One bill, whichever look draws it: below 1024 px, then a half screen, keep every line. The width
-  // alone chooses the look (specs/sign-out-plan.md).
-  await page.size(1000, 768);
-  check(await until(`document.querySelector('form[aria-label="New bill"]')`), 'at 1000 px the new look draws the bill');
-  let lines = await newLookLines();
-  check(lines.length === 3 && (await total()) === classicTotal, `the same 3 lines and total there: ${lines.length} lines, ${await total()}`);
-  await page.run(`(() => { const box = document.querySelector('form[aria-label="New bill"] [data-line] [data-box="quantity"]'); const input = box.matches('input') ? box : box.querySelector('input'); input.focus(); input.select(); })()`);
-  await type('250');
-  await sleep(400);
-  const newLookTotal = await total();
-  await picture('invoice-new-look-same-bill');
-  await page.size(1366, 768);
-  check(await until(`document.querySelector('.cinv')`), 'at 1366 px Classic is back');
-  grid = await rows();
-  check(grid.length === 3 && grid[0][3] === '250' && (await total()) === newLookTotal, `with the change made in the new look: ${JSON.stringify(grid.map((row) => row[3]))}, ${await total()}`);
-  await page.size(683, 768); // a 1366 window snapped to half the screen
-  check(await until(`document.querySelector('form[aria-label="New bill"]')`), 'a half-screen window shows the new look');
-  lines = await newLookLines();
-  check(lines.length === 3, `still 3 lines: ${lines.length}`);
-  await page.size(1366, 768);
-  check(await until(`document.querySelector('.cinv')`) && (await rows()).length === 3 && (await total()) === newLookTotal, 'full width again: Classic, the same 3 lines');
   await sleep(800); // the draft goes to disk
   // A PC that chose the new look before 8 Dec 2026 still gets Durga's screen, and the choice goes.
   await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/billing`, `document.querySelector('main')`);
   check(await until(`document.querySelector('.cinv')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Sales Invoice Entry');
-  check(await until(`document.querySelectorAll('.citems .ctable tbody tr').length === 3`) && (await total()) === newLookTotal, 'after a reload the bill comes back from this PC');
+  check(await until(`document.querySelectorAll('.citems .ctable tbody tr').length === 3`) && (await total()) === classicTotal, 'after a reload the bill comes back from this PC');
 
   // Sign out on the status bar with this bill on the screen (review focus 2 of specs/sign-out-plan.md):
   // the question names the bills on this PC, and No (the walk answers every browser box No) keeps all.
@@ -251,28 +227,10 @@ try {
   for (let i = 0; i < 40 && !page.logs.some((line) => asked.test(line)); i += 1) await sleep(200);
   await sleep(500); // what a Yes would have done would have started by now
   check(page.logs.some((line) => asked.test(line)) && (await page.run('location.pathname')) === '/billing' && (await rows()).length === 3
-    && (await total()) === newLookTotal && (await page.run(`fetch('/api/ping').then((r) => r.status)`)) === 200,
+    && (await total()) === classicTotal && (await page.run(`fetch('/api/ping').then((r) => r.status)`)) === 200,
   `the question names the bills on this PC, and No keeps the bill and the session: ${page.logs.find((line) => asked.test(line))?.slice(21, 60) ?? 'no question'}`);
   page.logs.splice(0, page.logs.length, ...page.logs.filter((line) => !asked.test(line)));
 
-  // Classic's own file cannot load (offline before its first use here): the new look takes the bill.
-  await page.cdp('Network.enable');
-  await page.cdp('Network.setBypassServiceWorker', { bypass: true });
-  await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/billing`, `document.querySelector('form[aria-label="New bill"]')`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  // React first takes the new width, asks for Classic's file and shows "Opening…" while it fails:
-  // a look straight after the resize would still see the 900 px drawing.
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && document.querySelector('form[aria-label="New bill"]') && !document.querySelector('.cinv') && !document.querySelector('main').innerText.includes('Opening…')`, 15000), 'Classic cannot load: the new-look editor opens instead');
-  check((await newLookLines()).length === 3 && (await total()) === newLookTotal, 'on the same bill');
-  await picture('invoice-fallback-1366');
-  await page.cdp('Network.setBlockedURLs', { urls: [] });
-  await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });
-  await page.cdp('Network.setBypassServiceWorker', { bypass: false });
-  const fallbackLogs = page.logs.length;
 
   // Save: Durga's question, No first, then Yes; the number comes back.
   await page.go(`${APP}/billing`, `document.querySelector('.cinv') && document.querySelectorAll('.citems .ctable tbody tr').length === 3`);
@@ -332,7 +290,7 @@ try {
   await type(shortNo);
   await enter();
   check(await until(`document.querySelector('.cinvno')?.textContent === ${JSON.stringify(firstNo)}`), `"${shortNo}" finds ${firstNo}`);
-  check((await rows()).length === 3 && (await total()) === newLookTotal, `the bill as saved: ${(await rows()).length} lines, ${await total()}`);
+  check((await rows()).length === 3 && (await total()) === classicTotal, `the bill as saved: ${(await rows()).length} lines, ${await total()}`);
   check((await said()) === `Found ${firstNo}. Press Edit to change it`, `it says: ${await said()}`);
   check((await buttonsOpen()) === 'Edit Delete Print Cancel Exit', `Find opens Edit, Delete, Print, Cancel, Exit: ${await buttonsOpen()}`);
   check(await until(`document.activeElement?.textContent.trim() === 'Edit'`), 'the cursor waits on Edit');
@@ -361,7 +319,7 @@ try {
   await page.size(1366, 768);
   await sleep(300);
   await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
-  check((await at()) === 'quantity' && (await entryValue('quantity')) === '250', `a double-clicked row comes to the entry row: ${await entryValue('quantity')}`);
+  check((await at()) === 'quantity' && (await entryValue('quantity')) === firstQty, `a double-clicked row comes to the entry row: ${await entryValue('quantity')}`);
   await type('300');
   await enter();
   await enter();
@@ -475,8 +433,8 @@ try {
   await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
   check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Siruvani Motors'`), 'and the bill being typed is still there');
 
-  const expected = /favicon|Failed to load resource|ERR_BLOCKED|ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/;
-  const errors = page.logs.filter((line, i) => !(expected.test(line) || (i < fallbackLogs && /chunk|import/i.test(line))));
+  const expected = /favicon|Failed to load resource/;
+  const errors = page.logs.filter((line) => !expected.test(line));
   check(errors.length === 0, `no errors in the browser${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 } catch (error) {
   failed += 1;

@@ -41,24 +41,3 @@ export const MENU: readonly MenuGroup[] = [
     ],
   },
 ];
-
-/** Behind the + : everything that can be made. `?new` opens the empty form. */
-export const MAKE: readonly MenuGroup[] = [
-  {
-    head: 'Sale',
-    entries: [
-      { href: '/billing', label: 'Bill', icon: 'bill' },
-      { href: '/quotes?new', label: 'Quotation', icon: 'edit' },
-      { href: '/money', label: 'Money received', icon: 'wallet' },
-      { href: '/customers?new', label: 'Customer', icon: 'users' },
-    ],
-  },
-  {
-    head: 'Goods',
-    entries: [
-      { href: '/stud-master?new', label: 'Product', icon: 'box' },
-      { href: '/job-work?new', label: 'Job work in', icon: 'work' },
-      { href: '/expenses?new', label: 'Expense', icon: 'coin' },
-    ],
-  },
-];

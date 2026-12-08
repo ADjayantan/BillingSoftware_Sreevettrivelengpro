@@ -1,4 +1,8 @@
-// The cloud goes down while the shop is working, on the practice copy.
+// The cloud goes down while the shop is working, on the practice copy (specs/durga-everywhere-plan.md).
+// Home is the last page opened online, which refreshes this PC's copy; then the cloud stops and the
+// internet goes, for the page and for its service worker too. The billing page must still open from
+// the copy with Durga's Sales Invoice, keep a bill on this PC, and send it by itself once all is back.
+//   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/outage.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +19,7 @@ const check = (what, good, more = '') => {
   console.log(`${good ? 'ok   ' : 'WRONG'} ${what}${good ? '' : `  → ${more}`}`);
 };
 const text = (selector = 'body') => page.run(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+const net = () => text('.classic-status .net');
 const until = async (expression, ms = 8000) => {
   for (let left = ms; left > 0; left -= 150) {
     if (await page.run(`!!(${expression})`).catch(() => false)) return true;
@@ -22,60 +27,83 @@ const until = async (expression, ms = 8000) => {
   }
   return false;
 };
+// By the key's place, as a keyboard sends it: modifiers 1 = Alt.
+const alt = async (letter) => {
+  const base = { key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0), nativeVirtualKeyCode: letter.toUpperCase().charCodeAt(0), modifiers: 1 };
+  await page.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  await sleep(250);
+};
+const enter = async () => {
+  await page.key('Enter');
+  await sleep(350);
+};
 try {
   await page.scheme('light');
-  // This walk is the new look's, which a window below 1024 px shows (specs/sign-out-plan.md); the
-  // Classic look has classic-check.mjs.
-  await page.size(1000, 768);
+  await page.size(1366, 768);
   await page.cdp('Page.bringToFront');
   await local('up');
   // The practice database is new at every start; a copy of the one before must not stay in this browser.
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
   await signIn(page);
-  await page.go(`${APP}/billing`, `document.querySelector('[data-place="customer"] input')`);
-  check('the offline page is being kept', await until(`navigator.serviceWorker.controller !== null || true`));
+  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
   await sleep(6000); // the worker stores the page, the engine copies the customers
-  check('connection is said: online', /Online/.test(await text('.head .net')), await text('.head .net'));
+  check('the status bar says online', /Online/.test(await net()), await net());
+  // The last page opened before the outage is Home, not the billing page: its visit refreshes the
+  // copy, which keeps only what the billing page names.
+  await page.go(`${APP}/home`, `document.querySelector('main')`);
+  await sleep(6000);
 
   await local('down');
   await page.go(`${APP}/home`, `document.body`);
   await sleep(500);
+  // The proxy's own page (src/proxy.ts), outside the frame: its link is the only way to billing on it.
   check('Home says the cloud is silent, with the way to billing', /cloud is not answering/i.test(await text()) && (await page.run(`!!document.querySelector('a[href="/billing"]')`)), (await text()).slice(0, 200));
-  await page.go(`${APP}/`, `document.body`);
-  check('the start page goes to billing', await until(`location.pathname === '/billing' && document.querySelector('[data-place="customer"] input')`, 15000), await page.run('location.pathname'));
-  await page.run(`document.querySelector('[data-place="customer"] input').focus()`);
-  await page.type('annai');
-  await sleep(6000);
-  await page.key('Enter');
-  await sleep(400);
-  check('a customer from this device', /Annai Tools/.test(await page.run(`document.querySelector('[data-place="customer"] input').value`)), await page.run(`document.querySelector('[data-place="customer"] input').value`));
-  check('no internet is said in the menu', await until(`/No internet/.test(document.querySelector('.head .net').innerText)`), await text('.head .net'));
-  check('the company name is still there', /Vettrivel/i.test(await text('.head .mark')), await text('.head .mark'));
-  check('nothing about the last bill is asked or shown', !/Same items again/.test(await text()));
-  await page.run(`document.querySelector('[data-line] input').focus()`);
-  await page.type('p0005');
-  await sleep(1500);
-  await page.key('Enter');
-  await sleep(300);
-  await page.type('300');
-  await page.key('Enter');
-  await sleep(200);
-  writeFileSync(join(out, 'outage-1-billing.png'), await page.shot());
-  check('the total is made here', /₹2,212\.00|₹2,213\.00/.test(await text('aside[aria-label="Total"]')), await text('aside[aria-label="Total"]'));
-  await page.key('Enter', 2);
-  check('saved on this device', await until(`/Saved on this device/.test(document.querySelector('main').innerText)`), (await text('main')).slice(0, 200));
-  check('the menu counts it', await until(`/1 bill kept here/.test(document.querySelector('.head .net').innerText)`), await text('.head .net'));
-  writeFileSync(join(out, 'outage-2-saved.png'), await page.shot());
 
+  // The browser's own cache may be emptied at any time (a phone keeps little), and it still held every
+  // file this PC had opened: only this PC's copy, the service worker's, may count.
+  await page.cdp('Network.clearBrowserCache');
+  await page.offline(true);
+  // A file that is nowhere: only a worker that can still reach the server gets an answer (a 404).
+  check('the worker has no network either', await page.run(`fetch('/_next/static/offline-probe.js', { cache: 'no-store' }).then(() => false, () => true)`));
+  await page.go(`${APP}/billing`, `document.body`);
+  check("Durga's Sales Invoice opens from this PC's copy", await until(`document.querySelector('.cinv')`, 15000), (await text('main')).slice(0, 200));
+  check('no internet is said on the status bar', await until(`/No internet/.test(document.querySelector('.classic-status .net')?.innerText)`), await net());
+  check('the company name is still there', /Vettrivel/i.test(await text('.classic-status .mark-name')), await text('.classic-status .mark-name'));
+
+  // A bill on this PC: the party and the product come from the copy.
+  await until(`document.activeElement?.getAttribute('aria-label') === 'Customer'`);
+  await page.type('Annai');
+  await until(`document.querySelector('[data-place="customer"] [role="option"]')`);
+  await enter();
+  const party = () => page.run(`document.querySelector('[data-place="customer"] input')?.value ?? ''`);
+  check('a party from this PC', await until(`document.querySelector('[data-place="customer"] input')?.value === 'Annai Tools'`), await party());
+  await until(`document.activeElement?.closest('[data-entry-box="text"]')`);
+  await page.type('p0005');
+  await until(`document.querySelector('[data-entry-box="text"] [role="option"]')`);
+  await enter();
+  await page.type('300');
+  await enter();
+  await enter(); // the product's own rate: the line goes into the grid
+  const total = () => page.run(`document.querySelector('[aria-label="Bill total"]')?.textContent ?? ''`);
+  check('the total is made here', /2,21[23]\.00/.test(await total()), await total());
+  await alt('s');
+  await enter(); // Durga's "Are you Sure To Save": Yes
+  check('saved on this device', await until(`/Saved on this device/.test(document.querySelector('main')?.innerText)`, 20000), (await text('main')).slice(0, 200));
+  check('the status bar counts it', await until(`/1 bill kept here/.test(document.querySelector('.classic-status .net')?.innerText)`), await net());
+  writeFileSync(join(out, 'outage-1-saved.png'), await page.shot());
+
+  await page.offline(false);
   await local('up');
-  check('it goes by itself and gets its number', await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main').innerText) && /Bill saved/.test(document.querySelector('main').innerText)`, 60000), (await text('main')).slice(0, 300));
-  check('and the menu is quiet again', await until(`/Online · all saved/.test(document.querySelector('.head .net').innerText)`, 15000), await text('.head .net'));
-  writeFileSync(join(out, 'outage-3-back.png'), await page.shot());
+  check('it goes by itself and gets its number', await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main')?.innerText)`, 60000), (await text('main')).slice(0, 300));
+  check('the status bar is quiet again', await until(`/Online · all saved/.test(document.querySelector('.classic-status .net')?.innerText)`, 15000), await net());
+  writeFileSync(join(out, 'outage-2-back.png'), await page.shot());
   console.log(wrong === 0 ? 'ALL GOOD' : `${wrong} WRONG`);
 } catch (error) {
   writeFileSync(join(out, 'outage-failed.png'), await page.shot().catch(() => Buffer.alloc(0)));
   console.log('STOPPED', error.message, (await text().catch(() => '')).slice(0, 200));
 } finally {
+  await page.offline(false).catch(() => undefined);
   await local('up');
   page.close();
 }

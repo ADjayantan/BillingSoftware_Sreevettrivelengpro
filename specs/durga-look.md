@@ -1,6 +1,6 @@
 # The Durga look ("Classic"): plan
 
-Status: **approved 1 Dec 2026** ("Yes, all recommended"); steps 1 to 9 built and live, the last (Durga's Login) on 8 Dec 2026. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the width alone chooses the look, and the switch is gone.
+Status: **approved 1 Dec 2026** ("Yes, all recommended"); steps 1 to 9 built and live, the last (Durga's Login) on 8 Dec 2026. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the width alone chooses the look, and the switch is gone. **Later the same day: Durga everywhere** (`specs/durga-everywhere-plan.md`): her look at every width, phones too (laid out 1024 px wide); the new look's frame and screens were removed.
 
 The staff have billed for years in **Durga**, a Windows program (VB.NET + Crystal Reports + SQL Server, ER Software Solutions). The owner wants StudFlow's screens to look and work like Durga on the office PC, so the staff move without retraining. The full description of Durga (every screen, field, Tab order, button, message) is the owner's master prompt `STUDFLOW-MASTER-PROMPT.md`, the 16:41 copy inside `durga-for-studflow.zip`, with `images/<screen>-real.png` (21 real screenshots) and `images/<screen>-redraw.png` (all 40 screens).
 
@@ -8,7 +8,7 @@ The staff have billed for years in **Durga**, a Windows program (VB.NET + Crysta
 
 ## What the owner decided (1 Dec 2026, "Yes, all recommended")
 
-0. **Both looks, with a switch.** "Classic" (Durga) is the default on the office PC; phones keep the new look. The new look stays as it is. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): from 1024 px always Durga's look, with no switch; below 1024 px, phones included, the new look.
+0. **Both looks, with a switch.** "Classic" (Durga) is the default on the office PC; phones keep the new look. The new look stays as it is. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): from 1024 px always Durga's look, with no switch; below 1024 px, phones included, the new look. **Later the same day: Durga everywhere** (`specs/durga-everywhere-plan.md`), phones too.
 1. Classic is for desktop widths only (1024 px and wider). The phone layout does not change.
 2. **Durga's colours** as the Classic theme: pink button panel, green buttons that turn red on focus, peach and yellow boxes.
 3. **StudFlow's larger fonts**, with Durga's positions, order and Tab order.

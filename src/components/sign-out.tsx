@@ -1,19 +1,21 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { signOut } from '@/app/login/actions';
 import { api, isDown } from '@/lib/api-client';
 import { keepCompanyName } from '@/lib/company-name';
 import { offlineEngine } from '@/lib/offline';
 import { forgetShell } from '@/lib/service-worker';
-import { Icon } from './icon';
 
 /**
  * Takes the customer copy, the company name and the offline page off the device before leaving,
  * but only once the cloud answers (specs/sign-out-plan.md): without it the sign-out itself cannot
  * happen, and a PC that had lost its copy and its offline page could no longer bill. A refused
  * session (401) goes on: the cloud has already let this device go.
+ * The words come from the caller, drawn by the server: this file is in every page's code, and the
+ * icons would come with it (specs/durga-everywhere-plan.md).
  */
-export function SignOut({ className = '' }: { className?: string }) {
+export function SignOut({ className = '', children }: { className?: string; children: ReactNode }) {
   async function leave(): Promise<void> {
     const cloud = await api('/api/ping', 'GET', undefined, 8000);
     if (!cloud.ok && isDown(cloud)) {
@@ -30,7 +32,7 @@ export function SignOut({ className = '' }: { className?: string }) {
   }
   return (
     <form action={leave}>
-      <button className={className} type="submit"><Icon name="out" />Sign out</button>
+      <button className={className} type="submit">{children}</button>
     </form>
   );
 }

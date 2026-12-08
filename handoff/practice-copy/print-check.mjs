@@ -47,9 +47,11 @@ const go = async (url, until) => {
 try {
   await cdp('Page.enable');
   await cdp('Runtime.enable');
-  await go(`${APP}/login`, `!!document.querySelector('input[type=password]')`);
+  // Through Durga's Login, the only sign-in (specs/durga-everywhere-plan.md), as cdp.mjs's signIn: the
+  // cursor in User Name says the window has started, so what is typed is not drawn over.
+  await go(`${APP}/login`, `document.activeElement?.matches('.clogin input[name="user"]')`);
   await run(`(() => { const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    set(document.querySelector('input[type=email], input[name=email]'), 'owner@studflow.test'); set(document.querySelector('input[type=password]'), 'any-password'); document.querySelector('form').requestSubmit(); })()`);
+    set(document.querySelector('.clogin input[name="user"]'), 'owner@studflow.test'); set(document.querySelector('.clogin input[name="password"]'), 'any-password'); document.querySelector('.clogin form').requestSubmit(); })()`);
   for (let i = 0; i < 60 && !(await run(`location.pathname !== '/login'`).catch(() => false)); i += 1) await sleep(200);
 
   const api = (path, method = 'GET', body) => run(`fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(method)}, headers: { 'content-type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then((r) => r.json())`);
@@ -113,7 +115,8 @@ try {
   console.log('phone: wider than the screen by', await run(`document.documentElement.scrollWidth - innerWidth`), 'px; sheet', await run(`Math.round(document.querySelector('.sheet').getBoundingClientRect().width)`), 'px wide');
   const phone = await cdp('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(out, 'phone-print.png'), Buffer.from(phone.data, 'base64'));
-  await go(`${APP}/billing`, `!!document.querySelector('form[aria-label="New bill"]')`);
+  // Durga's Sales Invoice, on a phone too (specs/durga-everywhere-plan.md).
+  await go(`${APP}/billing`, `!!document.querySelector('.cinv')`);
   await sleep(800);
   console.log('phone billing: wider than the screen by', await run(`document.documentElement.scrollWidth - innerWidth`), 'px; screens', await run(`(document.documentElement.scrollHeight / innerHeight).toFixed(2)`));
   writeFileSync(join(out, 'phone-billing.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));

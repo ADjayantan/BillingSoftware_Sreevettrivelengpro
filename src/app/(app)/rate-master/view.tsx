@@ -1,24 +1,18 @@
 'use client';
 
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react';
-import { LoadOrElse } from '@/components/load-or-else';
-import { classicNow, onLookChange } from '@/lib/device-look';
+import { lazy } from 'react';
+import { LoadScreen } from '@/components/load-screen';
 
 const ClassicRate = lazy(() => import('./classic-rate'));
 
 /**
- * Durga's Rate Master where Classic shows, else the note the server drew. On a Classic PC
- * `look-new-only` keeps the note hidden from the first paint; if the Classic screen cannot load, the
- * note shows instead.
+ * Durga's Rate Master (specs/durga-rate-plan.md), the page's only screen, drawn in the browser. It reads
+ * an item's rates itself (GET /api/party-rates).
  */
-export function RateMasterView({ children }: { children: ReactNode }) {
-  const classic = useSyncExternalStore(onLookChange, classicNow, () => false);
-  if (!classic) return <div className="look-new-only">{children}</div>;
+export function RateMasterView() {
   return (
-    <LoadOrElse fallback={children}>
-      <Suspense fallback={<p className="text-muted" role="status">Opening…</p>}>
-        <ClassicRate />
-      </Suspense>
-    </LoadOrElse>
+    <LoadScreen>
+      <ClassicRate />
+    </LoadScreen>
   );
 }

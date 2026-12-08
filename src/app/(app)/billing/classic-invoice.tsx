@@ -1,13 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BillList } from '@/components/classic/bill-list';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { focusLater } from '@/components/classic/focus-later';
 import { PartyList } from '@/components/classic/party-list';
 import { enterAdvances } from '@/components/enter-advance';
+import { LoadOrElse } from '@/components/load-or-else';
 import { Typeahead } from '@/components/typeahead';
 import { api } from '@/lib/api-client';
 import * as f from '@/lib/bill-form';
@@ -20,10 +20,14 @@ import { decimalToPaise, formatInr, formatPaise } from '@/lib/money';
 import { productCode } from '@/lib/products';
 import { NewCustomer } from './new-customer';
 import { SavedBill } from './saved-bill';
-import { AddressBox, addLabel, Lots } from './screen';
+import { AddressBox, addLabel, Lots } from './bill-parts';
 import { TransportFields } from './transport-fields';
 import type { BillEditorState } from './use-bill-editor';
 import { useFoundBill } from './use-found-bill';
+
+// Her list of bills shows only while a bill is looked for, and Find needs the cloud anyway: it loads
+// when first shown, so the billing page carries less (/billing ≤ 170 KB, specs/durga-everywhere-plan.md).
+const BillList = lazy(() => import('@/components/classic/bill-list').then((list) => ({ default: list.BillList })));
 
 /** What did not happen, in Durga's words, then why when there is a reason. */
 const notDone = (words: string, reason: string | null): string => (reason ? `${words}. ${reason}` : words);
@@ -340,7 +344,7 @@ export default function ClassicInvoice({ s, onReopen }: {
   const problem = 'problem' in preview ? preview.problem : null;
   const alerts = isFound ? NO_ALERTS : s.marginAlerts;
   const message = say ?? (isFound ? null : s.error) ?? null;
-  const showsTransport = transportOpen || (!isFound && s.showMore);
+  const showsTransport = transportOpen || (!isFound && f.hasDispatchDetails(s.form));
 
   return (
     <form
@@ -628,10 +632,14 @@ export default function ClassicInvoice({ s, onReopen }: {
 
       <ButtonColumn mode={mode} cancelled={cancelled} onPress={press} busy={s.busy || found.busy} skip={mode === 'edit' ? ['n', 'u'] : ['n']} />
       {finding || isFound ? (
-        <BillList
-          query={listQuery} onQuery={setListQuery} picked={found.doc?.invoice.id ?? null} today={s.form.today}
-          onPick={(row) => void openFromList(row.id, row.invoice_no)}
-        />
+        <LoadOrElse fallback={<p className="csay" role="alert">{SAY.needsInternet}</p>}>
+          <Suspense>
+            <BillList
+              query={listQuery} onQuery={setListQuery} picked={found.doc?.invoice.id ?? null} today={s.form.today}
+              onPick={(row) => void openFromList(row.id, row.invoice_no)}
+            />
+          </Suspense>
+        </LoadOrElse>
       ) : (
         <PartyList
           picked={form.customer?.id ?? null}

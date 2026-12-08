@@ -1,6 +1,7 @@
 // Products and the GST % on a bill being typed (specs/company-products.md). Pure.
 import { describe, expect, it } from 'vitest';
 import * as f from '@/lib/bill-form';
+import { formFromInvoice } from '@/lib/bill-reopen';
 import { buildSyncPayload, composeBill } from '@/lib/bill-draft';
 import { newCustomer } from '@/lib/customer-form';
 import { billDraft } from '@/lib/schemas/invoices';
@@ -563,7 +564,7 @@ describe('editing an issued bill and optional packing/delivery defaults', () => 
       payments: [],
     };
 
-    const form = (f as unknown as { formFromInvoice: (d: typeof doc) => f.BillForm }).formFromInvoice(doc);
+    const form = (formFromInvoice as unknown as (d: typeof doc) => f.BillForm)(doc);
     expect(form.invoiceDate).toBe('2026-11-18');
     expect(form.packing).toBe('40');
     expect(form.freight).toBe('300');

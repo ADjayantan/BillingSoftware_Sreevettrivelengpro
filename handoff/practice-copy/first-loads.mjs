@@ -33,10 +33,22 @@ try {
     const sources = new Set([...html.matchAll(/<script\b([^>]*)>/g)].map(([, attrs]) => attrs).filter((attrs) => !/\bnoModule\b/i.test(attrs))
       .map((attrs) => /\bsrc="([^"]+)"/.exec(attrs)?.[1]).filter((src) => src?.startsWith('/_next/static/')));
     let bytes = 0;
-    for (const src of sources) bytes += gzipSync(readFileSync(join(ROOT, '.next', decodeURIComponent(src.replace(/^\/_next\//, '').split('?')[0])))).length;
+    const texts = [];
+    for (const src of sources) {
+      const file = readFileSync(join(ROOT, '.next', decodeURIComponent(src.replace(/^\/_next\//, '').split('?')[0])));
+      texts.push(file.toString('utf8'));
+      bytes += gzipSync(file).length;
+    }
     if (bytes > BUDGET) over += 1;
     const name = route.startsWith('/invoices/') ? '/invoices/[id]' : route;
     console.log(`${name}: ${sources.size} scripts, ${bytes} bytes = ${(bytes / 1024).toFixed(2)} KB of 170${bytes > BUDGET ? ' OVER' : ''}`);
+    // The offline copy keeps only the files the billing page names (public/sw.js): Durga's Sales
+    // Invoice must be one of them, or a PC offline has no screen to bill on (specs/durga-everywhere-plan.md).
+    if (route === '/billing') {
+      const named = texts.some((text) => text.includes('"cinv"'));
+      if (!named) over += 1;
+      console.log(`${named ? 'ok   ' : 'WRONG'} the billing page names Durga's Sales Invoice`);
+    }
   }
   console.log(over ? `${over} OVER` : 'ALL GOOD');
 } catch (error) {

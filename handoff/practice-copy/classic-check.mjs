@@ -1,6 +1,7 @@
-// The Classic look, Durga's (specs/durga-look.md, step 1; specs/sign-out-plan.md), in a real Edge
-// against the practice copy: a PC always in Durga's look, the menu bar and its keys, the status bar
-// with Sign out in sight, the new look below 1024 px, phones and print untouched. Pictures in
+// The Classic look, Durga's (specs/durga-look.md, step 1; specs/sign-out-plan.md;
+// specs/durga-everywhere-plan.md), in a real Edge against the practice copy: Durga's look on every
+// device, the menu bar and its keys, the app's two keys (Alt+N, Ctrl+K), the status bar with Sign out
+// in sight, a window narrower than her 1024 px, a phone, print untouched. Pictures in
 // pictures-classic/. Run on fresh data: node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -61,10 +62,9 @@ await signIn(page, APP);
 await page.run(`localStorage.setItem('studflow-look', 'new')`);
 await page.go(`${APP}/home`, `!!document.querySelector('main')`);
 
-check(await page.run(`document.documentElement.dataset.look === 'classic'`) && await shown('.classic-bar') && !(await shown('.top-nav')), "a PC that chose the new look before shows Durga's look");
+check(await page.run(`document.documentElement.dataset.look === 'classic'`) && await shown('.classic-bar'), "a PC that chose the new look before shows Durga's look");
 check(await page.run(`localStorage.getItem('studflow-look') === null`), 'and that choice is gone');
 check(await shown('.classic-bar'), 'Durga menu bar shows at 1536 px');
-check(!(await shown('.head')) && !(await shown('.top-nav')), 'the new look bars stay hidden');
 check(await shown('.classic-status'), 'status bar shows');
 const status = await page.run(`document.querySelector('.classic-status').innerText`);
 check(/Year 20\d\d-\d\d/.test(status) && /Online|Sending|No internet|Signed out|need/.test(status), `status bar: ${status.replace(/\s+/g, ' ').trim()}`);
@@ -109,13 +109,35 @@ await alt('b');
 for (let i = 0; i < 30 && !(await path()).startsWith('/company'); i += 1) await sleep(200);
 check((await path()) === '/company#drive', 'Alt+B (Backup) opens Company, Google Drive');
 
+// ---- The app's two keys (specs/durga-everywhere-plan.md): Ctrl+K the Find page; Alt+N a page's own
+// New first, else a new bill.
 await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
-await press('k', 'KeyK', 75, 2); // Ctrl+K: the find box on top is hidden in Classic
+await press('k', 'KeyK', 75, 2); // Ctrl+K
 for (let i = 0; i < 30 && (await path()) !== '/find'; i += 1) await sleep(200);
 check((await path()) === '/find', 'Ctrl+K opens the Find page');
-await press('n', 'KeyN', 78, 1); // Alt+N: the Find page has no new record, so a new bill
+await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
+await alt('n');
 for (let i = 0; i < 30 && (await path()) !== '/billing'; i += 1) await sleep(200);
-check((await path()) === '/billing', 'Alt+N still opens a new bill');
+check((await path()) === '/billing', 'on Home, Alt+N opens a new bill');
+// Quotations: with no quotation yet its form is open by itself, so it is hidden first.
+const quoteForm = `!!document.querySelector('form[aria-label="New quotation"]')`;
+await page.go(`${APP}/quotes`, `!!document.querySelector('section[aria-label="Quotations list"]')`);
+await page.run(`[...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Hide form')?.click()`);
+await sleep(300);
+const quoteHidden = !(await page.run(quoteForm));
+await alt('n');
+await sleep(800);
+check(quoteHidden && (await page.run(quoteForm)) && (await path()) === '/quotes',
+  `on Quotations, Alt+N opens its own empty form and stays there${quoteHidden ? '' : ' (the form could not be hidden first)'}`);
+// Party Master: the cursor taken away from Name first; Durga's New puts it back, on the same page.
+await page.go(`${APP}/customers`, `!!document.querySelector('.cparty')`);
+await click('.cpm-list input');
+await sleep(300);
+const awayFromName = await page.run(`document.activeElement?.id !== 'p-name'`);
+await alt('n');
+await sleep(800);
+check(awayFromName && (await path()) === '/customers' && (await page.run(`document.querySelector('#p-name')?.value === '' && document.activeElement?.id === 'p-name'`)),
+  "on the Party Master, Alt+N opens Durga's New and stays on /customers");
 
 await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
 await page.run(`document.querySelector('.classic-bar > details[data-key="u"] > summary').click()`);
@@ -131,32 +153,28 @@ await page.go(`${APP}/billing`, `!!document.querySelector('[data-billing]')`);
 check(await shown('.classic-bar') && await shown('.classic-status'), 'the billing page has the Classic frame at 1366 px');
 await picture('billing-1366');
 
+// ---- A window narrower than Durga's 1024 px (a 1280 laptop at 150 %, a window snapped to half a
+// screen): her screen keeps its width and the window scrolls sideways; the status bar keeps to the
+// window, so Sign out is never past its edge.
 await page.size(1024, 768);
-await page.go(`${APP}/home`);
-check(await shown('.classic-bar'), 'Classic still shows at 1024 px');
-await page.size(1023, 768);
-await sleep(300);
-check(!(await shown('.classic-bar')) && await shown('.top-nav'), 'below 1024 px the new look shows');
-await alt('t');
-check((await openMenu()) === '', 'in the new look Alt+T opens nothing');
-// A 1280 laptop at 150 %, a window snapped to half a screen: the new look's row, More included,
-// fits from 832 px, where the row first shows.
-for (const width of [832, 900, 1000, 1023]) {
-  await page.size(width, 768);
-  await sleep(300);
-  const row = await page.run(`(() => {
-    const row = document.querySelector('.top-nav-in');
-    const box = row.getBoundingClientRect();
-    const more = [...row.querySelectorAll('a')].find((a) => a.textContent.trim() === 'More')?.getBoundingClientRect();
-    return { scroll: row.scrollWidth, client: row.clientWidth, more: !!more && more.width > 0 && more.left >= box.left && more.right <= box.right };
-  })()`);
-  check(row.scroll <= row.client && row.more, `the new look's row has every entry in sight at ${width} px: ${row.scroll} of ${row.client} px${row.more ? '' : ', More out of sight'}`);
-  if (width === 900) await picture('new-look-900');
-}
+await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
+check(await shown('.classic-bar'), 'Classic shows at 1024 px');
+const firstMenuAt = () => page.run(`document.querySelector('.classic-bar > *').getBoundingClientRect().left`);
+const at1024 = await firstMenuAt();
+await page.size(900, 768);
+await sleep(400);
+const narrow = await page.run(`(() => ({ scroll: document.documentElement.scrollWidth, bar: document.querySelector('.classic-bar').getBoundingClientRect().left }))()`);
+const at900 = await firstMenuAt();
+// The bar's own padding stands before its first menu (6 px), at every width.
+check(narrow.scroll === 1024 && narrow.bar === 0 && at900 === at1024,
+  `at 900 px the page is 1024 px wide (${narrow.scroll}), the menu bar starts at the left edge (${narrow.bar}) and its first menu where it is at 1024 px (${at900} px)`);
+check(await inSight(OUT), 'at 900 px Sign out is inside the window, and nothing lies over it');
+await picture('home-900');
 
 await page.size(390, 844, true, 2);
-await page.go(`${APP}/home`);
-check(!(await shown('.classic-bar')) && !(await shown('.classic-status')) && await shown('.phone-bar'), 'a phone keeps the new look');
+await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
+check(await shown('.classic-bar') && await shown('.classic-status') && (await page.run('document.documentElement.clientWidth')) === 1024,
+  "a phone gets Durga's look, laid out 1024 px wide");
 await picture('home-phone-390');
 
 await page.size(1536, 864);

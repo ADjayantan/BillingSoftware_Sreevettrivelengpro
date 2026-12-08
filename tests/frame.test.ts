@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { CLASSIC_MENU, menuLinks } from '@/components/frame/classic-menu';
-import { MAKE, MENU } from '@/components/frame/menu';
+import { MENU } from '@/components/frame/menu';
 import { deviceState } from '@/lib/queue-note';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/invoices/abc', useRouter: () => ({ push: () => undefined }) }));
@@ -14,7 +14,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (sta
 const pageOf = (href: string): string => `src/app/(app)${href.split('?')[0] ?? ''}/page.tsx`;
 
 describe('the menu', () => {
-  const entries = [...MENU, ...MAKE].flatMap((group) => group.entries);
+  const entries = MENU.flatMap((group) => group.entries);
 
   it('leads only to pages that exist', () => {
     for (const { href } of entries) expect(existsSync(pageOf(href)), href).toBe(true);
@@ -32,14 +32,17 @@ describe('the menu', () => {
 });
 
 describe('the frame', () => {
-  it('is the same for everybody: no data in it, and it knows which page is open', async () => {
+  it("is Durga's for everybody: her bar and status bar, no data, no page marked open", async () => {
+    // specs/durga-everywhere-plan.md (owner, 8 Dec 2026: "remove the new look"): one frame at every width.
     const { default: AppLayout } = await import('@/app/(app)/layout');
     const html = renderToStaticMarkup(createElement(AppLayout, null, createElement('p', null, 'the page')));
     expect(html).toContain('<p>the page</p>');
-    expect(html).toContain('StudFlow'); // until this device knows the company's name
-    for (const { label } of MENU.flatMap((group) => group.entries)) expect(html).toContain(label);
-    expect([...html.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)].map(([tag]) => /href="([^"]*)"/.exec(tag)?.[1])).toEqual(['/invoices', '/invoices']);
-    expect(html).toMatch(/popovertarget="make-menu"/i);
+    for (const part of ['class="classic-bar"', 'class="classic-status"', '<main class="page">']) expect(html).toContain(part);
+    const text = html.replace(/<[^>]*>/g, '');
+    expect(text).toContain('StudFlow'); // until this device knows the company's name
+    for (const { label } of CLASSIC_MENU) expect(text).toContain(label);
+    expect(html).not.toMatch(/aria-current|popovertarget/i);
+    for (const gone of ['class="head"', 'class="top-nav"', 'class="phone-top"', 'class="phone-bar"', 'id="make-menu"']) expect(html).not.toContain(gone);
     expect(html).not.toMatch(/₹|GSTIN\s*:|@/);
   });
 
@@ -53,16 +56,24 @@ describe('the frame', () => {
   });
 
   it("ends Durga's status bar with Sign out, and offers no other look", async () => {
-    // specs/sign-out-plan.md: a PC always shows Durga's look, and Sign out stays in sight there.
+    // specs/sign-out-plan.md, then specs/durga-everywhere-plan.md: every device shows Durga's look,
+    // and Sign out stays in sight on her status bar.
     const { default: AppLayout } = await import('@/app/(app)/layout');
     const html = renderToStaticMarkup(createElement(AppLayout, null));
     const status = /<footer class="classic-status">(.*?)<\/footer>/s.exec(html)?.[1] ?? '';
     expect(status).toContain('<button class="cs-out" type="submit">');
     expect(status.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toMatch(/ Sign out$/);
-    const top = /<nav class="top-nav"[^>]*>(.*?)<\/nav>/s.exec(html)?.[1] ?? '';
-    expect(top).toContain('More');
-    expect(top).not.toContain('Sign out');
     expect(html).not.toMatch(/New look|Classic look/);
+  });
+
+  it('Sign out brings no icons into the pages', async () => {
+    // Only More shows Sign out's sign, drawn there by the server: the whole icon set stays out of the
+    // script of every page, the billing page's too (specs/durga-everywhere-plan.md, its budget).
+    expect(readFileSync('src/components/sign-out.tsx', 'utf8')).not.toMatch(/from '(\.\/|@\/components\/)icon'/);
+    const { default: AppLayout } = await import('@/app/(app)/layout');
+    const html = renderToStaticMarkup(createElement(AppLayout, null));
+    const button = /<button class="cs-out" type="submit">(.*?)<\/button>/s.exec(html)?.[1];
+    expect(button).toBe('Sign out');
   });
 });
 

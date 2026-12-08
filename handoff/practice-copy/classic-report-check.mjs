@@ -6,13 +6,13 @@
 // cancelled bill and with nothing to show; Durga's sentences, the cursor on the box at fault; Print as it
 // prints (print media: only the sheets, A4, none of the frame; the PDF has as many pages as sheets) and
 // after the boxes changed; Payment Pending for all and for ticked parties, and its PDF button; every box
-// whole and none over another from 1024 to 1536 px; a phone and the new look shown the note; Exit.
+// whole and none over another from 1024 to 1536 px; a phone; Durga's own file missing (her one line); Exit.
 // Pictures in pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-report-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'pictures-classic');
 mkdirSync(out, { recursive: true });
@@ -68,9 +68,9 @@ const dayBack = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 
 const F = '.crpt';
 /** Durga's eight report screens (report-words.ts): how her menus reach each, and what it shows. */
 const SCREENS = [
-  { name: 'item-master', label: 'Item Master Report', alts: 1, keys: ['i'], look: 'plain', heading: '', buttons: ['Screen', 'Print'], note: 'The Item Master report is on the PC, in the Classic look.' },
+  { name: 'item-master', label: 'Item Master Report', alts: 1, keys: ['i'], look: 'plain', heading: '', buttons: ['Screen', 'Print'] },
   { name: 'party-master', label: 'Party Master Report', alts: 1, keys: ['p'], look: 'plain', heading: 'PARTY MASTER REPORT', buttons: ['Screen', 'Print'] },
-  { name: 'sales-register', label: 'Sales Register', alts: 2, keys: ['s', 'r'], look: 'band', heading: 'SALES REGISTER REPORT (BILL STATEMENT)', buttons: ['Screen', 'Print'], note: 'The Sales Register is on the PC, in the Classic look.' },
+  { name: 'sales-register', label: 'Sales Register', alts: 2, keys: ['s', 'r'], look: 'band', heading: 'SALES REGISTER REPORT (BILL STATEMENT)', buttons: ['Screen', 'Print'] },
   { name: 'sales-report', label: 'Sales Report', alts: 2, keys: ['s', 's'], look: 'band', heading: 'SALES REPORT', buttons: ['Screen', 'Print'] },
   { name: 'payment-register', label: 'Payment Register', alts: 2, keys: ['p', 'r'], look: 'band', heading: '', buttons: ['Screen', 'Print', 'Exit'] },
   { name: 'payment-pending', label: 'Payment Pending', alts: 2, keys: ['p', 'p'], look: 'band', heading: '', buttons: ['Screen', 'Print', 'PDF', 'Exit'] },
@@ -361,29 +361,41 @@ try {
   }
   await page.size(1366, 768);
 
-  // ---- A phone and the new look below 1024 px: the note. The width alone chooses the look
-  // (specs/sign-out-plan.md).
-  for (const screen of SCREENS.filter((one) => one.note)) {
-    await page.size(390, 844, true);
-    await page.go(`${APP}/reports/${screen.name}`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(screen.note)})`);
-    check(!(await page.run(`!!document.querySelector('${F}')`)), `a phone: ${screen.label} shows the note`);
-    await page.size(1000, 768);
-    await page.go(`${APP}/reports/${screen.name}`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(screen.note)})`);
-    check(!(await page.run(`!!document.querySelector('${F}')`)), `at 1000 px: ${screen.label} shows the note`);
-    await page.size(1366, 768);
-  }
+  // ---- A phone gets Durga's report screens, laid out 1024 px wide (specs/durga-everywhere-plan.md)
+  await page.size(390, 844, true);
+  await page.go(`${APP}/reports/sales-register`, `document.querySelector('${F}')`);
+  check(await page.run(`document.documentElement.clientWidth === 1024`), "at 390 px the Sales Register is Durga's screen, 1024 px wide");
+  await picture('report-phone-390');
+  await page.size(1366, 768);
+
   // A PC that chose the new look before 8 Dec 2026 still gets the Sales Register, and the choice goes.
   await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/reports/sales-register`, `document.querySelector('main')`);
   check(await until(`document.querySelector('${F}')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Sales Register');
+
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
+  // Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'crpt-redbox');
+  await page.cdp('Network.enable');
+  await page.cdp('Network.setBypassServiceWorker', { bypass: true });
+  await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/reports/sales-register`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('${F}') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
+  await picture('report-fallback-1366');
+  await page.cdp('Network.setBlockedURLs', { urls: [] });
+  await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });
+  await page.cdp('Network.setBypassServiceWorker', { bypass: false });
+  const fallbackLogs = page.logs.length;
 
   // ---- Exit
   await open('payment-register');
   await alt('x');
   check(await until(`location.pathname === '/home'`), 'Exit (Alt+X) goes Home');
 
-  const expected = /favicon|Failed to load resource/;
-  const errors = page.logs.filter((line) => !expected.test(line));
+  const expected = /favicon|Failed to load resource|ERR_BLOCKED|ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/;
+  const errors = page.logs.filter((line, i) => !(expected.test(line) || (i < fallbackLogs && /chunk|import/i.test(line))));
   check(errors.length === 0, `no errors in the browser${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 } catch (error) {
   failed += 1;

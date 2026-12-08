@@ -2,14 +2,14 @@
 // a stud typed with the keyboard alone, an item without a size, Durga's checks and questions (the same
 // description, a taken code), Find by Product ID, own code, name and from the list, Edit and Update
 // (nothing changed, a change, a measured weight, a size half typed), Status DE-ACTIVE on the bill and in
-// this PC's copy, Delete with and without bills, every box inside its frame from 1024 to 1536 px, and a
-// phone and a PC that cannot load Classic's file keeping the Products page. Pictures in pictures-classic/.
+// this PC's copy, Delete with and without bills, every box inside its frame from 1024 to 1536 px, a
+// phone, and Durga's own file missing (her one line). Pictures in pictures-classic/.
 // Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-item-check.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'pictures-classic');
 mkdirSync(out, { recursive: true });
@@ -159,17 +159,6 @@ try {
   await page.size(1366, 768);
   await local('up');
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
-  // In every frame of every page until the Item Master is drawn: is any of the new-look Products page
-  // on the screen? Classic must hide it before the first paint, not a moment later.
-  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-    window.__newLookFrames = 0;
-    const look = () => {
-      const box = document.querySelector('.look-new-only');
-      if (box && box.getClientRects().length > 0) window.__newLookFrames += 1;
-      if (!document.querySelector('.citem') && performance.now() < 15000) requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  })()` });
   // Every PUT the page sends, counted: Update with nothing changed must send none.
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     window.__puts = 0;
@@ -187,7 +176,6 @@ try {
 
   // ---- Start
   await page.go(`${APP}/stud-master`, `document.querySelector('.citem')`);
-  check((await page.run('window.__newLookFrames')) === 0, `at 1366 px /stud-master opens Durga's Item Master, the new look never on the screen (${await page.run('window.__newLookFrames')} frames)`);
   check(await until(`document.activeElement?.dataset.box === 'code'`), 'the cursor starts on Item Code');
   check(eq(await working(), START), `Start: ${(await working()).join(', ')}`);
   check(await page.run(`[...document.querySelectorAll('.citem .cbtns button')].find((b) => b.textContent.trim() === 'Print')?.disabled === true`), 'Print is there, grey');
@@ -523,37 +511,28 @@ try {
   await page.size(1366, 768);
   await sleep(300);
 
-  // ---- Below 1024 px the new look draws the same products; at 1366 px the Item Master is back.
-  // The width alone chooses the look (specs/sign-out-plan.md).
-  await page.size(1000, 768);
-  check(await until(`document.querySelector('section[aria-label="Products"]') && !document.querySelector('.citem')`), 'at 1000 px the Products page shows');
-  check(await until(`[...document.querySelectorAll('section[aria-label="Products"] .row-link')].some((b) => b.textContent === 'MS Stud M12 X 75')`), 'with the item typed in Classic');
-  await page.size(1366, 768);
-  check(await until(`document.querySelector('.citem')`), 'at 1366 px the Item Master is back');
-
   // ---- A PC that chose the new look before 8 Dec 2026 still gets the Item Master, and the choice goes
   await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/stud-master`, `document.querySelector('main')`);
   check(await until(`document.querySelector('.citem')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Item Master');
 
-  // ---- A phone keeps the Products page
+  // ---- A phone gets the Item Master, laid out 1024 px wide (specs/durga-everywhere-plan.md)
   await page.size(390, 844, true);
-  await page.go(`${APP}/stud-master`, `document.querySelector('section[aria-label="Products"]')`);
-  check(!(await page.run(`!!document.querySelector('.citem')`)), 'at 390 px /stud-master is the Products page');
+  await page.go(`${APP}/stud-master`, `document.querySelector('.citem')`);
+  check(await page.run(`document.documentElement.clientWidth === 1024`), "at 390 px /stud-master is Durga's Item Master, 1024 px wide");
   await picture('item-phone-390');
   await page.size(1366, 768);
 
-  // ---- Classic's own file cannot load: the Products page takes over
+  // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
+  // Only her file is held back, so the page around it still runs.
+  const held = await filesHolding(page, 'citem-check');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.size(900, 768);
-  await page.go(`${APP}/stud-master`, `document.querySelector('section[aria-label="Products"]')`);
-  check((await page.run('window.__newLookFrames')) > 0, `at 900 px the new look shows, and the frame count sees it (${await page.run('window.__newLookFrames')} frames)`);
-  await page.cdp('Network.setBlockedURLs', { urls: ['*/_next/static/chunks/*'] });
-  await page.size(1366, 768);
-  await sleep(1500);
-  check(await until(`innerWidth === 1366 && document.querySelector('section[aria-label="Products"]') && !document.querySelector('.citem') && !document.querySelector('main').innerText.includes('Opening…')`, 15000), 'Classic cannot load: the Products page instead');
+  await page.cdp('Network.setBlockedURLs', { urls: held });
+  await page.go(`${APP}/stud-master`, `document.querySelector('main')`);
+  check(held.length > 0 && await until(`!document.querySelector('.citem') && document.querySelector('main').innerText.includes(${JSON.stringify(SCREEN_NOT_LOADED)})`, 15000),
+    `Durga's file cannot load: "${SCREEN_NOT_LOADED}" (${held.length} file held back)`);
   await picture('item-fallback-1366');
   await page.cdp('Network.setBlockedURLs', { urls: [] });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });

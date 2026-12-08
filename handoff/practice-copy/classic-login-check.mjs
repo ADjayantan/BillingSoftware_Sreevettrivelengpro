@@ -1,6 +1,6 @@
 // Durga's Login (specs/durga-login-plan.md, step 9), in a real Edge against the practice copy: the
-// window on a Classic PC, its keys and words, a user name and an e-mail signing in, and the new look
-// on a phone and a narrow window. Pictures in pictures-classic/. With the argument "program" it drives
+// window on every device, its keys and words, a user name and an e-mail signing in, and a phone laid
+// out 1024 px wide. Pictures in pictures-classic/. With the argument "program" it drives
 // the PC app's development run instead, and checks only Exit, which closes the program.
 // Run on fresh data: node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-login-check.mjs
 //               and: node handoff/practice-copy/fresh.mjs . --program 9451 handoff/practice-copy/classic-login-check.mjs program
@@ -99,7 +99,6 @@ await page.go(`${APP}/login`, `!!document.querySelector('.clogin')`);
 check(await page.run(`document.documentElement.dataset.look === 'classic'`)
   && await page.run(`fetch('/login').then((r) => r.text()).then((html) => html.includes('<html lang="en-IN" data-look="classic">'))`), "<html> is Durga's look from the server");
 check(await shown('.clogin'), "Durga's Login window shows at 1366 px");
-check(!(await shown('.look-new-only')), "the new look's sign-in stays hidden");
 // The words of the strip, as a reader hears them: the gear is a picture (aria-hidden) whose own
 // letters are not part of the title.
 const title = await page.run(`(() => {
@@ -217,26 +216,17 @@ check(await shown('.clogin'), "Durga's window at 1536 px, the office PC");
 await typeKeys('owner');
 await picture('login-classic-1536');
 
-await page.size(1023, 768);
-await page.go(`${APP}/login`, `!!document.querySelector('input[type=password]')`);
-check(!(await shown('.clogin')) && await shown('.look-new-only form'), "at 1023 px: the new look's sign-in, not Durga's window");
-// The hidden window holds a name and a password; its keys must not send them.
-await page.run(`(() => { const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-  set(document.querySelector(${J(USER)}), 'office'); set(document.querySelector(${J(PASS)}), 'any-password'); document.body.focus(); })()`);
-await alt('l');
-await sleep(1500);
-check(await page.run('location.pathname') === '/login', 'there Alt+L sends nothing');
-
+// A phone gets Durga's Login, laid out 1024 px wide (specs/durga-everywhere-plan.md: viewport width=1024).
 await page.size(390, 844, true);
-await page.go(`${APP}/login`, `!!document.querySelector('input[type=password]')`);
-check(!(await shown('.clogin')) && await shown('.look-new-only form'), "a phone gets the new look's sign-in");
-await picture('login-new-390');
+await page.go(`${APP}/login`, `!!document.querySelector('.clogin')`);
+check(await shown('.clogin') && (await page.run('document.documentElement.clientWidth')) === 1024, "a phone gets Durga's Login, laid out 1024 px wide");
+await picture('login-phone-390');
 
 // A PC that chose the new look before 8 Dec 2026: Durga's window all the same, and the choice goes.
 await page.size(1366, 768);
 await page.run(`localStorage.setItem('studflow-look', 'new')`);
 await page.go(`${APP}/login`, `!!document.querySelector('.clogin')`);
-check(await shown('.clogin') && !(await shown('.look-new-only form')) && (await page.run(`localStorage.getItem('studflow-look')`)) === null,
+check(await shown('.clogin') && (await page.run(`localStorage.getItem('studflow-look')`)) === null,
   "a PC with the old choice stored gets Durga's window, and the choice is cleared");
 
 const errors = page.logs.filter((line) => !/favicon|Failed to load resource/.test(line));

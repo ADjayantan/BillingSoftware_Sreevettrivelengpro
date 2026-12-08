@@ -1,17 +1,20 @@
-// The Durga look, "Classic" (specs/durga-look.md, step 1): the menu bar, the look by width alone
-// (specs/sign-out-plan.md), the keys, and the year in the status bar.
-import { existsSync } from 'node:fs';
+// The Durga look, "Classic" (specs/durga-look.md, step 1): the menu bar, one look on every device
+// (specs/durga-everywhere-plan.md), the keys, and the year in the status bar.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ClassicBar } from '@/components/frame/classic-bar';
 import { CLASSIC_MENU, menuLinks, mnemonic, type ClassicItem, type ClassicSub } from '@/components/frame/classic-menu';
 import { MENU } from '@/components/frame/menu';
-import { altLetter, stepIndex } from '@/lib/classic-keys';
+import { altLetter, appKey, stepIndex } from '@/lib/classic-keys';
 import { financialYear } from '@/lib/india';
 import * as deviceLook from '@/lib/device-look';
 
 const pageOf = (href: string): string => `src/app/(app)${href.split(/[?#]/)[0] ?? ''}/page.tsx`;
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => join(dir, file)).filter((file) => /\.(tsx?|css|m?js)$/.test(file) && statSync(file).isFile());
 const hrefs = CLASSIC_MENU.flatMap((menu) => (menu.items ? menuLinks(menu).map((item) => item.href) : [menu.href ?? '']));
 type Shape = [string, string, string | Shape[]];
 const shape = (entries: readonly (ClassicItem | ClassicSub)[] = []): Shape[] =>
@@ -99,23 +102,45 @@ describe('the Classic menu bar', () => {
 });
 
 describe('the look of this device', () => {
-  // specs/sign-out-plan.md (owner, 8 Dec 2026: "Durga only on PC"): nothing to choose, nothing kept.
-  it("is the width alone: Durga's look from 1024 px", () => {
-    expect(deviceLook.CLASSIC_FROM_PX).toBe(1024);
-    expect(deviceLook.classicShowing(1024)).toBe(true);
-    expect(deviceLook.classicShowing(1536)).toBe(true);
-    expect(deviceLook.classicShowing(1023)).toBe(false);
-    expect(deviceLook.classicShowing(390)).toBe(false);
+  // specs/durga-everywhere-plan.md (owner, 8 Dec 2026: "remove the new look"): one look, nothing to
+  // choose, nothing kept.
+  it("is Durga's at every width: nothing is left to choose it", () => {
+    expect(Object.keys(deviceLook).sort()).toEqual(['LOOK_KEY', 'LOOK_SCRIPT']);
+    const asks = /classicNow|onLookChange|classicShowing|CLASSIC_FROM_PX|look-new-only|look-classic-only/;
+    const files = sourceFiles('src');
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(asks);
   });
 
-  it('offers no way to choose a look', () => {
-    expect(Object.keys(deviceLook).sort()).toEqual(['CLASSIC_FROM_PX', 'LOOK_KEY', 'LOOK_SCRIPT', 'classicNow', 'classicShowing', 'onLookChange']);
+  it("signs in through Durga's Login only", () => {
+    expect(existsSync('src/app/login/form.tsx')).toBe(false);
+    expect(readFileSync('src/app/login/page.tsx', 'utf8')).not.toMatch(/LoginForm|'\.\/form'/);
+    expect(readFileSync('src/app/login/actions.ts', 'utf8')).not.toContain('export async function signIn(');
   });
 
   it("is Durga's on <html> from the server", async () => {
     const { default: RootLayout } = await import('@/app/layout');
     const html = renderToStaticMarkup(createElement(RootLayout, null, createElement('p', null, 'the page')));
     expect(html).toContain('<html lang="en-IN" data-look="classic">');
+  });
+
+  it('lays every device out 1024 px wide, whole', async () => {
+    // specs/durga-everywhere-plan.md (owner: "Way A"). The key stays, undefined: Next's own
+    // initial-scale=1 would let a phone show only the left of the page.
+    const { viewport } = await import('@/app/layout');
+    expect(viewport).toStrictEqual({ width: 1024, initialScale: undefined, themeColor: '#ffffff' });
+  });
+
+  it("draws Durga's frame on every screen and never on paper", () => {
+    const css = readFileSync('src/app/globals.css', 'utf8');
+    expect(css).not.toContain('min-width: 64rem');
+    const mediaAbove = (selector: string): string | undefined => {
+      const at = css.indexOf(selector);
+      expect(at, selector).toBeGreaterThan(-1);
+      return [...css.slice(0, at).matchAll(/@media[^{]*\{/g)].at(-1)?.[0];
+    };
+    expect(mediaAbove("html[data-look='classic'] .classic-bar")).toBe('@media screen {');
+    expect(mediaAbove("html[data-look='classic'] .app")).toBe('@media screen {');
   });
 
   it('clears the choice a device made before, even when storage is blocked', () => {
@@ -149,6 +174,17 @@ describe('the keys of the menu bar', () => {
     expect(altLetter(key('KeyT', { ctrlKey: true }))).toBeNull();
     expect(altLetter(key('KeyT', { metaKey: true }))).toBeNull();
     expect(altLetter(key('KeyT', { shiftKey: true }))).toBeNull();
+  });
+
+  it('takes Alt+N to a new bill and Ctrl+K to the Find page, and nothing else', () => {
+    expect(appKey(key('KeyN'))).toBe('/billing');
+    expect(appKey(key('KeyK', { altKey: false, ctrlKey: true }))).toBe('/find');
+    expect(appKey(key('KeyK', { altKey: false, metaKey: true }))).toBe('/find');
+    expect(appKey(key('KeyK', { ctrlKey: true }))).toBeNull(); // AltGr is Ctrl+Alt: it types
+    expect(appKey(key('KeyN', { shiftKey: true }))).toBeNull();
+    expect(appKey(key('KeyN', { altKey: false, ctrlKey: true }))).toBeNull(); // the browser's new window
+    expect(appKey(key('KeyN', { altKey: false }))).toBeNull();
+    expect(appKey(key('KeyK', { altKey: false }))).toBeNull();
   });
 
   it('moves through a list and comes round at the ends', () => {

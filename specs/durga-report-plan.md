@@ -217,7 +217,7 @@ Colours as Durga's: band `#C0C0FF`, title blue capitals in the title face of `.c
 
 ## Progress
 
-Built and checked on the practice copy on 7 Dec 2026. Not committed, pushed or deployed: each needs the owner's yes. No migration.
+Built and checked on the practice copy on 7 Dec 2026; with the owner's yes, committed (`e08438c`), pushed and deployed (`dpl_9CR2KFWzmy5TpkXUEtBo9ov1e7zj`) the same day. No migration.
 
 - **Task 1**: the menus as drawn above (`classic-menu.ts`, `classic-bar.tsx`, `classic-keys.tsx`, `.cm-sub`). The eight `/reports/<name>` pages were made here, as notes, so every new link led to a page from the start (`tests/classic.test.ts` follows every link).
 - **Task 2**: `report-words.ts` and `report-form.ts` as planned. Payment Pending's ticked parties travel as party codes, not uuids: short addresses, and the codes are what the grid shows. Beside "too many" (`REPORT_SAY.many`) there is StudFlow's own `REPORT_SAY.needsInternet`, "Reports need the internet", for a PC that cannot reach the cloud: a report is made on the server.

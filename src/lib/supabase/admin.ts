@@ -4,7 +4,8 @@ import { publicEnv } from '@/lib/schemas/public-env';
 
 /**
  * Server-only Supabase admin client using SUPABASE_SECRET_KEY (service_role).
- * Used strictly by background Google Drive archival and CRON_SECRET-authenticated jobs.
+ * Used strictly by background Google Drive archival, CRON_SECRET-authenticated jobs, and the
+ * sign-in's user-name lookup (login-names.ts: one function, login_email, and nothing else).
  * Never import this module in client components or user-facing CRUD routes.
  */
 export function createAdminClient(): SupabaseClient {

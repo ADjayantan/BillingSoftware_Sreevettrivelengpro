@@ -93,7 +93,9 @@ describe('the software speaks easy English', () => {
     // Durga's reports (specs/durga-report-plan.md): the screen, the pages, and what the builders write
     // on them (headings, totals, notes).
     .concat(['src/lib/report-words.ts', 'src/lib/report-form.ts', 'src/lib/report-sheets.ts'])
-    .concat(['src/lib/report-rows.ts', 'src/lib/report-sales.ts', 'src/lib/report-money.ts', 'src/lib/report-masters.ts', 'src/lib/reports.ts']);
+    .concat(['src/lib/report-rows.ts', 'src/lib/report-sales.ts', 'src/lib/report-money.ts', 'src/lib/report-masters.ts', 'src/lib/reports.ts'])
+    // Durga's Login (specs/durga-login-plan.md) and the sign-in's answers.
+    .concat(['src/lib/login-form.ts', 'src/app/login/actions.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

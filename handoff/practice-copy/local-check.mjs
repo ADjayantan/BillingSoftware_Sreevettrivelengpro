@@ -1,5 +1,6 @@
 // A local rehearsal: the real app against an in-memory Postgres with every migration (005 too).
-// Nothing here can reach the live project. Any password signs the test owner in.
+// Nothing here can reach the live project. Any password signs the test owner or staff in, except
+// 'wrong-password', which is refused as Supabase refuses one (for Durga's Login, step 9).
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -90,7 +91,15 @@ createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
     const body = text ? JSON.parse(text) : undefined;
-    if (url.pathname === '/auth/v1/token') return send(200, session(/staff/.test(body?.email ?? body?.refresh_token ?? '') ? 'staff' : 'owner'));
+    if (url.pathname === '/auth/v1/token') {
+      // As Supabase: a wrong password, or an address it has no account for (an unknown user name is
+      // asked as no-such-name@studflow.invalid), gets the same refusal.
+      const known = [USERS.owner.email, USERS.staff.email].includes(body?.email);
+      if (url.searchParams.get('grant_type') === 'password' && (!known || body?.password === 'wrong-password')) {
+        return send(400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+      }
+      return send(200, session(/staff/.test(body?.email ?? body?.refresh_token ?? '') ? 'staff' : 'owner'));
+    }
     if (url.pathname === '/auth/v1/user') return send(200, userOf(actorOf(req.headers).sub === USERS.staff.id ? 'staff' : 'owner'));
     if (url.pathname === '/auth/v1/logout') return send(204, null);
     if (url.pathname.startsWith('/rest/v1/')) {

@@ -142,6 +142,7 @@ describe('migration', () => {
       'public.book_hold',
       'public.book_set_file',
       'public.drive_link_secret',
+      'public.login_email',
     ]);
     expect(rows.filter((r) => r.role === 'authenticated').map((r) => r.fn)).toEqual([
       ...helpers,

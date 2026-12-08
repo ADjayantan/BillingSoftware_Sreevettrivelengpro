@@ -63,6 +63,9 @@ $$;
 
 grant usage on schema auth to anon, authenticated, service_role, supabase_postgres;
 grant references on auth.users to supabase_postgres;
+-- Supabase's postgres reads auth.users (checked on the live project, 7 Dec 2026): 015's
+-- login_email, owned by it, finds the e-mail of a user name there.
+grant select on auth.users to supabase_postgres;
 
 -- Functions keep Supabase's older default grant in every project we know of; the migration
 -- must therefore strip EXECUTE from anon itself.

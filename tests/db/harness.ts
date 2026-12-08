@@ -107,16 +107,19 @@ export async function createTestDb(options: TestDbOptions = {}): Promise<PGlite>
     await openSeries(db, rows[0]!.fy);
   }
   if (seedUsers) {
+    // Durga's user names came with 015; a database stopped before it has none.
+    const named = upTo >= '015';
+    const name = (userName: string): string => (named ? `, '${userName}'` : '');
     await db.exec(`
       insert into auth.users (id, email) values
         ('${USERS.owner.id}', '${USERS.owner.email}'),
         ('${USERS.staff.id}', '${USERS.staff.email}'),
         ('${USERS.stranger.id}', '${USERS.stranger.email}'),
         ('${USERS.former.id}', '${USERS.former.email}');
-      insert into private.app_users (user_id, display_name, role, is_active) values
-        ('${USERS.owner.id}', 'Owner', 'owner', true),
-        ('${USERS.staff.id}', 'Office Staff', 'staff', true),
-        ('${USERS.former.id}', 'Former Staff', 'staff', false);
+      insert into private.app_users (user_id, display_name, role, is_active${named ? ', user_name' : ''}) values
+        ('${USERS.owner.id}', 'Owner', 'owner', true${name('OWNER')}),
+        ('${USERS.staff.id}', 'Office Staff', 'staff', true${name('OFFICE')}),
+        ('${USERS.former.id}', 'Former Staff', 'staff', false${name('FORMER')});
     `);
   }
   return db;

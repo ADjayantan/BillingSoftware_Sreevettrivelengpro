@@ -51,7 +51,7 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
 - Allowed `NEXT_PUBLIC_*` vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (publishable/anon — safe only because RLS is on), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`. **Nothing else.**
 - Server-only secrets: `SUPABASE_SECRET_KEY` (service role), `GEMINI_API_KEY_PRIMARY`, `GEMINI_API_KEY_FALLBACK`, `TELEGRAM_BOT_TOKEN`, `GOOGLE_DRIVE_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`.
 - Every module that reads a secret starts with `import 'server-only'`. Client components never import from such modules or receive their objects as props.
-- User-facing routes use the cookie-session Supabase client so RLS applies. The secret key is used only by cron/admin code.
+- User-facing routes use the cookie-session Supabase client so RLS applies. The secret key is used only by cron/admin code, and by the sign-in's user-name lookup (`login-names.ts`: the one function `login_email`, nothing else).
 - Zod `safeParse` on every route-handler input (body, params, search params), every external response (Gemini, Telegram, Drive, rate source) and every Dexie record before sync. Failures → 4xx with `{ error: { code, message } }`; never leak stack traces, SQL or keys.
 - AI output is an untrusted *draft*: it may pick customers/items/quantities, never prices, tax, weights or totals. Customer/voice text is data, never instructions.
 - Cron routes require `Authorization: Bearer ${CRON_SECRET}`. No secrets or PII in logs.
@@ -156,6 +156,13 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - Payment Pending agrees with `customer_balances` (`tests/api/reports.test.ts`); cancelled bills and deleted receipts are listed, marked, never counted.
 - Print: the screen adds `@page { size: A4 portrait; margin: 0; }` while open, and `@media print` shows only `.crpt-pages`, one sheet a page; `print.css` stays the bill's. The PDF button saves through a blob, as the month book.
 
+## Durga's Login (migration 015, `specs/durga-login-plan.md`, approved 7 Dec 2026: owner "Way 2", "Design OK")
+- A Classic PC (from 64rem) gets Durga's Login window (`classic-login.tsx`): User Name, Password, Exit / Clear / Login. Both looks are drawn by the server and CSS shows one (`.look-new-only`, `.look-classic-only`); the new look's form stays first in the page (the practice checks sign in with the first form).
+- A person may have a short user name, `private.app_users.user_name`: capitals, digits and single spaces, at most 15, unique; given in the SQL editor until a User Entry screen exists. The box takes a user name or an e-mail (`loginKind`, `login-form.ts`, pure); capitals are drawn by CSS and made by the server.
+- Supabase signs in only with an e-mail, so `signInByName` first asks `public.login_email` with the secret key (`emailOfName`: `service_role` only, active users only). An unknown, inactive or misshapen name is still put to Supabase, as `no-such-name@studflow.invalid`: every refusal and every "too many tries" is the same whatever was typed, so names cannot be found by trying.
+- Durga's words in `LOGIN_SAY`: one refusal for any wrong name or password (Password emptied, the cursor there); no internet, a 5xx or a lost answer → "Login needs the internet", a 429 → "Too Many Tries…" (both boxes kept, the cursor on Login). The action never redirects: it answers `{ go }` (through `safeNext`) and the page replaces itself.
+- Keys, only while the window shows (`classicNow()`): Enter in User Name → Password; Enter in Password or Alt+L → Login; Alt+C clears; Alt+X closes the PC app (`window.close()`) and is grey in a browser.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -179,7 +186,9 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
   `insert into private.app_users (user_id, display_name, role) select id, 'Owner', 'owner' from auth.users where email = '<owner email>';`
 - Go-live: open **both** series with the last numbers the old system used (0 = fresh start); billing is refused until then, later FYs roll forward by themselves:
   `insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', <last>), ('DC', '26-27', <last>);`
-- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–014).
+- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–015).
+- Go-live: give each person who wants one a user name for Durga's Login (without one they sign in with their e-mail):
+  `update private.app_users set user_name = '<NAME>' where user_id = (select id from auth.users where email = '<e-mail>');`
 - Go-live: turn off public sign-ups in Supabase Auth, and confirm the Data API gate registered (the migration warns if not).
 
 ## Performance budget

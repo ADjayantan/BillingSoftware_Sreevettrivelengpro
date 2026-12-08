@@ -68,7 +68,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 
 ### P3 to P5
 
-- **Login**: Durga's box and words on Supabase sign-in; Enter signs in. **Company Selection**: not built (one company). **Company**: Durga's layout on `company`.
+- **Login**: built in step 9 (`specs/durga-login-plan.md`, migration 015; the owner chose Way 2, short user names): Durga's window and words on Supabase sign-in; Enter signs in. **Company Selection**: not built (one company). **Company**: Durga's layout on `company`.
 - **Customer Order**: `quotes` becomes orders with lines and pending quantity, pulled into DC and bill ("ORDER" mode). Needs order lines with delivered quantities (open point 3).
 - **Production Entry**: only if the owner asks (into `job-work`).
 - **Reports** (Invoice Print with copies Original, Duplicate, Triplicate, Transporter, Extra; Sales Register; Sales Report; Sales Invoice Pending; Payment Register, Pending, Invoice-wise; Order Register and Pending; DC Print and Register; Stock Ledger; Item, Party and Pin Code lists): one shared report screen (title strip, Report For, From and To, Screen and Print), each on data StudFlow has. Purchase reports read Expenses. Stock Ledger needs stock (open point 7). Step 8 built eight of them (Sales Register, Sales Report, Payment Register, Payment Pending, Payment Reg - Invoice Wise, DC Register, Party Master, Item Master; `specs/durga-report-plan.md`), each screen as Durga draws it; Invoice Print and DC Print as one range job wait for the PC app to allow it, Sales Invoice Pending and the order reports for orders tied to bills.
@@ -96,7 +96,7 @@ One screen at a time, on the practice copy (`handoff/practice-copy/`, made-up da
 3. **Party Master**: today's fields in Durga's layout first; the missing fields after the owner's yes to migration 012.
 4. **Delivery Challan** and **Payment Entry**: after open points 1 and 2.
 5. **Item Master** (built in step 6 without groups: the owner chose Way 1), then **Rate Master** (built in step 7 with migration 014: the owner chose Way 1, then every box as in Durga).
-6. Reports, Login, users, Backup, PIN, as the owner wants. Reports first (step 8, 7 Dec 2026, `specs/durga-report-plan.md`).
+6. Reports, Login, users, Backup, PIN, as the owner wants. Reports first (step 8, 7 Dec 2026, `specs/durga-report-plan.md`), then Login (step 9, 8 Dec 2026, `specs/durga-login-plan.md`).
 
 Each screen passes the prompt's acceptance list (its section 8): labels and order, Durga's words, buttons and keys, input habits, numbers and dates, StudFlow still working (offline, Drive, print, AI fill), phone unchanged, the owner's OK on a desktop picture.
 

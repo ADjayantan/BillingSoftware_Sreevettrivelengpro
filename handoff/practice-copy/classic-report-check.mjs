@@ -361,17 +361,21 @@ try {
   }
   await page.size(1366, 768);
 
-  // ---- A phone and the new look: the note
+  // ---- A phone and the new look below 1024 px: the note. The width alone chooses the look
+  // (specs/sign-out-plan.md).
   for (const screen of SCREENS.filter((one) => one.note)) {
     await page.size(390, 844, true);
     await page.go(`${APP}/reports/${screen.name}`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(screen.note)})`);
     check(!(await page.run(`!!document.querySelector('${F}')`)), `a phone: ${screen.label} shows the note`);
-    await page.size(1366, 768);
-    await page.run(`localStorage.setItem('studflow-look', 'new')`);
+    await page.size(1000, 768);
     await page.go(`${APP}/reports/${screen.name}`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(screen.note)})`);
-    check(!(await page.run(`!!document.querySelector('${F}')`)), `the new look: ${screen.label} shows the note`);
-    await page.run(`localStorage.setItem('studflow-look', 'classic')`);
+    check(!(await page.run(`!!document.querySelector('${F}')`)), `at 1000 px: ${screen.label} shows the note`);
+    await page.size(1366, 768);
   }
+  // A PC that chose the new look before 8 Dec 2026 still gets the Sales Register, and the choice goes.
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await page.go(`${APP}/reports/sales-register`, `document.querySelector('main')`);
+  check(await until(`document.querySelector('${F}')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Sales Register');
 
   // ---- Exit
   await open('payment-register');

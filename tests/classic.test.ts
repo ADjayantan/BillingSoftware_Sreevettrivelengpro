@@ -1,5 +1,5 @@
-// The Durga look, "Classic" (specs/durga-look.md, step 1): the menu bar, the per-device
-// choice made before the first paint, the keys, and the year in the status bar.
+// The Durga look, "Classic" (specs/durga-look.md, step 1): the menu bar, the look by width alone
+// (specs/sign-out-plan.md), the keys, and the year in the status bar.
 import { existsSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -9,7 +9,7 @@ import { CLASSIC_MENU, menuLinks, mnemonic, type ClassicItem, type ClassicSub } 
 import { MENU } from '@/components/frame/menu';
 import { altLetter, stepIndex } from '@/lib/classic-keys';
 import { financialYear } from '@/lib/india';
-import { CLASSIC_FROM_PX, classicShowing, LOOK_KEY, LOOK_SCRIPT, lookFrom } from '@/lib/device-look';
+import * as deviceLook from '@/lib/device-look';
 
 const pageOf = (href: string): string => `src/app/(app)${href.split(/[?#]/)[0] ?? ''}/page.tsx`;
 const hrefs = CLASSIC_MENU.flatMap((menu) => (menu.items ? menuLinks(menu).map((item) => item.href) : [menu.href ?? '']));
@@ -99,31 +99,40 @@ describe('the Classic menu bar', () => {
 });
 
 describe('the look of this device', () => {
-  it('is Classic unless this device chose the new look', () => {
-    expect(lookFrom(null)).toBe('classic');
-    expect(lookFrom('classic')).toBe('classic');
-    expect(lookFrom('new')).toBe('new');
-    expect(lookFrom('something else')).toBe('classic');
+  // specs/sign-out-plan.md (owner, 8 Dec 2026: "Durga only on PC"): nothing to choose, nothing kept.
+  it("is the width alone: Durga's look from 1024 px", () => {
+    expect(deviceLook.CLASSIC_FROM_PX).toBe(1024);
+    expect(deviceLook.classicShowing(1024)).toBe(true);
+    expect(deviceLook.classicShowing(1536)).toBe(true);
+    expect(deviceLook.classicShowing(1023)).toBe(false);
+    expect(deviceLook.classicShowing(390)).toBe(false);
   });
 
-  it('shows Classic only on a wide screen', () => {
-    expect(CLASSIC_FROM_PX).toBe(1024);
-    expect(classicShowing('classic', 1024)).toBe(true);
-    expect(classicShowing('classic', 1023)).toBe(false);
-    expect(classicShowing('new', 1536)).toBe(false);
+  it('offers no way to choose a look', () => {
+    expect(Object.keys(deviceLook).sort()).toEqual(['CLASSIC_FROM_PX', 'LOOK_KEY', 'LOOK_SCRIPT', 'classicNow', 'classicShowing', 'onLookChange']);
   });
 
-  it('is set before the first paint by a script that agrees with lookFrom, even when storage is blocked', () => {
-    expect(LOOK_SCRIPT).toContain(JSON.stringify(LOOK_KEY));
-    const run = (storage: { getItem: (key: string) => string | null }): string | undefined => {
+  it("is Durga's on <html> from the server", async () => {
+    const { default: RootLayout } = await import('@/app/layout');
+    const html = renderToStaticMarkup(createElement(RootLayout, null, createElement('p', null, 'the page')));
+    expect(html).toContain('<html lang="en-IN" data-look="classic">');
+  });
+
+  it('clears the choice a device made before, even when storage is blocked', () => {
+    const run = (removeItem: () => void): { dataset: Record<string, string>; calls: string[] } => {
+      const calls: string[] = [];
       const document = { documentElement: { dataset: {} as Record<string, string> } };
-      new Function('document', 'localStorage', LOOK_SCRIPT)(document, storage);
-      return document.documentElement.dataset.look;
+      const storage = {
+        getItem: (key: string) => { calls.push(`getItem ${key}`); return 'new'; },
+        setItem: (key: string) => { calls.push(`setItem ${key}`); },
+        clear: () => { calls.push('clear'); },
+        removeItem: (key: string) => { calls.push(`removeItem ${key}`); removeItem(); },
+      };
+      new Function('document', 'localStorage', deviceLook.LOOK_SCRIPT)(document, storage);
+      return { dataset: document.documentElement.dataset, calls };
     };
-    for (const stored of [null, 'classic', 'new', 'x']) {
-      expect(run({ getItem: (key) => (key === LOOK_KEY ? stored : null) }), String(stored)).toBe(lookFrom(stored));
-    }
-    expect(run({ getItem: () => { throw new Error('blocked'); } })).toBe('classic');
+    expect(run(() => undefined)).toEqual({ dataset: {}, calls: ['removeItem studflow-look'] });
+    expect(() => run(() => { throw new Error('blocked'); })).not.toThrow();
   });
 });
 

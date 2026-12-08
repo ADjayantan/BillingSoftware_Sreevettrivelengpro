@@ -24,14 +24,14 @@ const until = async (expression, ms = 8000) => {
 };
 try {
   await page.scheme('light');
-  await page.size(1366, 768);
+  // This walk is the new look's, which a window below 1024 px shows (specs/sign-out-plan.md); the
+  // Classic look has classic-check.mjs.
+  await page.size(1000, 768);
   await page.cdp('Page.bringToFront');
   await local('up');
   // The practice database is new at every start; a copy of the one before must not stay in this browser.
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
   await signIn(page);
-  // This walk is the new look's; the Classic look has classic-check.mjs.
-  await page.run(`localStorage.setItem('studflow-look', 'new')`);
   await page.go(`${APP}/billing`, `document.querySelector('[data-place="customer"] input')`);
   check('the offline page is being kept', await until(`navigator.serviceWorker.controller !== null || true`));
   await sleep(6000); // the worker stores the page, the engine copies the customers

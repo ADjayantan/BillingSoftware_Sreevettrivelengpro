@@ -1,6 +1,6 @@
 // The PC app (desktop/) against the practice copy: the site inside, links outside, permissions,
-// straight printing (to PDF here), the Excel download, the mic's words, a second start, and a
-// start with no site to reach. Needs local-check.mjs running, fill.mjs done and `npm run build`
+// straight printing (to PDF here), the Excel download, the mic's words, Sign out on Durga's status
+// bar and in again, a second start, and a start with no site to reach. Needs local-check.mjs running, fill.mjs done and `npm run build`
 // in desktop/. Development runs only: the installed exe never opens anything but the live site.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -136,6 +136,18 @@ try {
   await until(`[...document.querySelectorAll('[role=status]')].some((e) => e.textContent.includes('Voice works'))`);
   const micSaid = await page.run(`[...document.querySelectorAll('[role=status]')].map((e) => e.textContent).filter(Boolean).join(' | ')`);
   check('the mic says voice is for Chrome or the phone', micSaid.includes('Voice works in Chrome or on the phone. Type it here.'), micSaid);
+
+  // Sign out on Durga's status bar inside the program (review focus 4 of specs/sign-out-plan.md):
+  // Durga's Login in the same window, and in again from there.
+  await page.size(1366, 768);
+  await page.go(`${APP}/home`, live(`document.querySelector('.classic-status .cs-out')`));
+  const windowsBefore = await pagesNow();
+  await gesture(`document.querySelector('.classic-status .cs-out').click(); true`);
+  const login = await until(`location.pathname === '/login' && getComputedStyle(document.querySelector('.clogin')).display !== 'none'`, 15_000);
+  check("Sign out on the status bar shows Durga's Login in the same window", login && (await pagesNow()) === windowsBefore && (await page.run('location.origin')) === APP);
+  writeFileSync(join(pictures, 'signed-out-1366.png'), await page.shot());
+  await signIn(page, APP);
+  check('and signing in again goes on in it', (await page.run(`location.pathname !== '/login'`)) && (await pagesNow()) === windowsBefore);
 
   const second = start('main', { port: PORT + 1 });
   const code = await Promise.race([second.exited, sleep(15_000).then(() => 'still running')]);

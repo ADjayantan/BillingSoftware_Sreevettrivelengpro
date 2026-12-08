@@ -15,10 +15,10 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    // data-look is set by LOOK_SCRIPT before React starts, so <html> may differ from the server's.
-    <html lang="en-IN" suppressHydrationWarning>
+    // Durga's look on a PC, the new look below 1024 px: the CSS decides by width (specs/sign-out-plan.md).
+    <html lang="en-IN" data-look="classic">
       <head>
-        {/* The look of this device before the first paint (specs/durga-look.md). */}
+        {/* Takes away a look this device chose before 8 Dec 2026. */}
         <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">{children}</body>

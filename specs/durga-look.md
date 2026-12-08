@@ -1,6 +1,6 @@
 # The Durga look ("Classic"): plan
 
-Status: **proposed, 1 Dec 2026, waiting for the owner's OK.** Nothing is built yet.
+Status: **approved 1 Dec 2026** ("Yes, all recommended"); steps 1 to 9 built and live, the last (Durga's Login) on 8 Dec 2026. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the width alone chooses the look, and the switch is gone.
 
 The staff have billed for years in **Durga**, a Windows program (VB.NET + Crystal Reports + SQL Server, ER Software Solutions). The owner wants StudFlow's screens to look and work like Durga on the office PC, so the staff move without retraining. The full description of Durga (every screen, field, Tab order, button, message) is the owner's master prompt `STUDFLOW-MASTER-PROMPT.md`, the 16:41 copy inside `durga-for-studflow.zip`, with `images/<screen>-real.png` (21 real screenshots) and `images/<screen>-redraw.png` (all 40 screens).
 
@@ -8,7 +8,7 @@ The staff have billed for years in **Durga**, a Windows program (VB.NET + Crysta
 
 ## What the owner decided (1 Dec 2026, "Yes, all recommended")
 
-0. **Both looks, with a switch.** "Classic" (Durga) is the default on the office PC; phones keep the new look. The new look stays as it is.
+0. **Both looks, with a switch.** "Classic" (Durga) is the default on the office PC; phones keep the new look. The new look stays as it is. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): from 1024 px always Durga's look, with no switch; below 1024 px, phones included, the new look.
 1. Classic is for desktop widths only (1024 px and wider). The phone layout does not change.
 2. **Durga's colours** as the Classic theme: pink button panel, green buttons that turn red on focus, peach and yellow boxes.
 3. **StudFlow's larger fonts**, with Durga's positions, order and Tab order.
@@ -30,7 +30,7 @@ Differences kept on purpose (GST):
 
 ## What changes: the Classic layer
 
-All of it is new UI code over today's data. It lives beside the new look and is chosen per device, like the company name (`company-name.ts`). The PC app opens in Classic.
+All of it is new UI code over today's data. It lives beside the new look and is chosen per device, like the company name (`company-name.ts`). The PC app opens in Classic. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the width chooses, and nothing is kept on the device.
 
 - **Theme.** CSS variables in `globals.css`, in `@layer components`: `--durga-window #F0F0F0`, `--durga-head #FFE0C0`, `--durga-items #FFFFC0`, `--durga-green-box #C0FFC0`, `--durga-btn #008000`, `--durga-btn-focus #FF0000`, `--durga-btn-panel #FFC0C0`, `--durga-net #FFC0FF`, `--durga-cgst #80FFFF`, `--durga-igst #8080FF`, `--durga-state #80FF80`. Text keeps a contrast of at least 4.5.
 - **Menu bar** on top (Alt + letter opens a menu, arrows move, Enter opens) and a **status bar** at the bottom: company, financial year, user, online or offline (reuse `frame/net`). Only pages that exist are listed (rule of `frame/menu.ts`).
@@ -91,7 +91,7 @@ Menu labels → pages: Item Master → `stud-master`; Party Master → `customer
 
 One screen at a time, on the practice copy (`handoff/practice-copy/`, made-up data), never on live data. For each step: tests first, all checks (`npm test`, `npm run db:verify`, lint, typecheck, build, first-load JS of `/billing` within 170 KB), pictures at 1366 and 1536 px (the office PC) beside the Durga picture of the same screen, the phone layout unchanged at 390 px, then the owner's OK. Commit, push, deploy and any live migration each with the owner's yes.
 
-1. **Classic shell**: Durga's colours, the menu bar with its Alt keys, the status bar, the Classic switch. No new data. (Built 1 Dec 2026, see below.)
+1. **Classic shell**: Durga's colours, the menu bar with its Alt keys, the status bar, the Classic switch. No new data. (Built 1 Dec 2026, see below. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the switch is gone.)
 2. **Sales Invoice** in Classic on today's engine (DIRECT mode, today's totals, Find, Edit, Delete as cancel, Print), with the parts every entry screen shares, built where they are first used: the button column, entry modes, question box, Enter and Alt keys of the screen.
 3. **Party Master**: today's fields in Durga's layout first; the missing fields after the owner's yes to migration 012.
 4. **Delivery Challan** and **Payment Entry**: after open points 1 and 2.
@@ -102,9 +102,9 @@ Each screen passes the prompt's acceptance list (its section 8): labels and orde
 
 ## Step 1 as built (1 Dec 2026)
 
-- `src/lib/device-look.ts`: the look of this device (`studflow-look` in localStorage; Classic unless the device chose the new look) and `LOOK_SCRIPT`, run in `<head>` before the first paint, so `<html data-look>` is right before anything shows. `src/lib/look.ts` is something else: names and sums on the screens.
+- `src/lib/device-look.ts`: the look of this device (`studflow-look` in localStorage; Classic unless the device chose the new look) and `LOOK_SCRIPT`, run in `<head>` before the first paint, so `<html data-look>` is right before anything shows. `src/lib/look.ts` is something else: names and sums on the screens. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): the width alone; the server writes `<html data-look="classic">` and `LOOK_SCRIPT` only takes away the old `studflow-look`.
 - `src/components/frame/classic-menu.ts`: Durga's menus, labels and Alt letters, only pages that exist; `classic-bar.tsx` draws it as plain HTML (`<details name="classic-menu">`); `classic-keys.tsx` adds the keys (Alt + letter, arrows, Esc, a letter in an open menu). A page button with `data-alt="<letter>"` wins over the menu, as Durga's buttons do. Alt+D, Alt+E and Alt+F stay the browser's.
-- `classic-status.tsx`: company, financial year (by the device's clock), connection, and "New look". The new look has "Classic look" in its top menu from 1024 px.
+- `classic-status.tsx`: company, financial year (by the device's clock), connection, and "New look". The new look has "Classic look" in its top menu from 1024 px. **8 Dec 2026: Durga only on the PC** (`specs/sign-out-plan.md`): "New look" and "Classic look" are gone; the bar ends with Sign out.
 - `globals.css`: Durga's colours as `--durga-*`; the Classic rules apply only under `html[data-look='classic']` from 64rem, never in print.
 - The frame stays without data; `/billing` stays static.
 

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { altLetter, stepIndex } from '@/lib/classic-keys';
-import { classicShowing, lookFrom } from '@/lib/device-look';
+import { classicNow } from '@/lib/device-look';
 
 /**
  * Durga's keys on the Classic menu bar (specs/durga-look.md): Alt + a letter opens its menu or
@@ -29,10 +29,8 @@ export function ClassicKeys() {
       closeAll(menu);
       openList(menu);
     };
-    const showing = (): boolean => classicShowing(lookFrom(document.documentElement.dataset.look ?? null), window.innerWidth);
-
     const onKey = (event: KeyboardEvent): void => {
-      if (!showing()) return;
+      if (!classicNow()) return;
       const letter = altLetter(event);
       if (letter !== null) {
         if (document.querySelector(`main [data-alt="${letter}"]`)) return; // the page's own button

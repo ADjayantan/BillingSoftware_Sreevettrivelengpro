@@ -416,10 +416,11 @@ try {
   check(await page.run(`document.querySelector('[data-place="customer"] [role="listbox"]')?.textContent.includes('Add ‘Sample’ as new customer')`), 'a name not found: "Add as new customer" is offered as before');
   check(await freshBill(), 'and the bill left empty');
 
-  // ---- The new look draws the same party, and its Save keeps the Party Master's fields
+  // ---- Below 1024 px the new look draws the same party, and its Save keeps the Party Master's
+  // fields. The width alone chooses the look (specs/sign-out-plan.md).
   await page.go(`${APP}/customers`, `document.querySelector('.cparty')`);
-  await page.run(`document.querySelector('.cs-switch').click()`);
-  check(await until(`document.querySelector('section[aria-label="Customers"]') && !document.querySelector('.cparty')`), '"New look" shows the Customers page');
+  await page.size(1000, 768);
+  check(await until(`document.querySelector('section[aria-label="Customers"]') && !document.querySelector('.cparty')`), 'at 1000 px the Customers page shows');
   const kovai = await partyNamed('Kovai Precision Works');
   await page.run(`[...document.querySelectorAll('section[aria-label="Customers"] .row-link')].find((b) => b.textContent === 'Kovai Precision Works').click()`);
   const field = (name) => `document.querySelector('form[aria-label="Edit customer"] [name="${name}"]')?.value`;
@@ -431,8 +432,13 @@ try {
   check(await until(`!document.querySelector('form[aria-label="Edit customer"]')`), 'Save customer');
   const after = (await api(`/api/customers/${kovai.id}`)).data;
   check(after.credit_days === 60 && after.party_code === 'KPW' && after.mobile === '9000030001' && after.email === 'accounts@example.com' && after.contact_person === 'Selvi' && after.contact_mobile === '9000030002', `the new look changed the credit days and kept the rest: ${JSON.stringify({ credit_days: after.credit_days, party_code: after.party_code, mobile: after.mobile, email: after.email, contact_person: after.contact_person })}`);
-  await page.run(`[...document.querySelectorAll('.top-nav button')].find((b) => b.textContent.trim() === 'Classic look').click()`);
-  check(await until(`document.querySelector('.cparty')`), '"Classic look" brings the Party Master back');
+  await page.size(1366, 768);
+  check(await until(`document.querySelector('.cparty')`), 'at 1366 px the Party Master is back');
+
+  // ---- A PC that chose the new look before 8 Dec 2026 still gets the Party Master, and the choice goes
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await page.go(`${APP}/customers`, `document.querySelector('main')`);
+  check(await until(`document.querySelector('.cparty')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Party Master');
 
   // ---- Classic's own file cannot load: the new-look page takes over
   await page.cdp('Network.enable');

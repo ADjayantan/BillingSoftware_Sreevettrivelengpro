@@ -523,12 +523,18 @@ try {
   await page.size(1366, 768);
   await sleep(300);
 
-  // ---- The new look draws the same products; "Classic look" brings the Item Master back
-  await page.run(`document.querySelector('.cs-switch').click()`);
-  check(await until(`document.querySelector('section[aria-label="Products"]') && !document.querySelector('.citem')`), '"New look" shows the Products page');
+  // ---- Below 1024 px the new look draws the same products; at 1366 px the Item Master is back.
+  // The width alone chooses the look (specs/sign-out-plan.md).
+  await page.size(1000, 768);
+  check(await until(`document.querySelector('section[aria-label="Products"]') && !document.querySelector('.citem')`), 'at 1000 px the Products page shows');
   check(await until(`[...document.querySelectorAll('section[aria-label="Products"] .row-link')].some((b) => b.textContent === 'MS Stud M12 X 75')`), 'with the item typed in Classic');
-  await page.run(`[...document.querySelectorAll('.top-nav button')].find((b) => b.textContent.trim() === 'Classic look').click()`);
-  check(await until(`document.querySelector('.citem')`), '"Classic look" brings the Item Master back');
+  await page.size(1366, 768);
+  check(await until(`document.querySelector('.citem')`), 'at 1366 px the Item Master is back');
+
+  // ---- A PC that chose the new look before 8 Dec 2026 still gets the Item Master, and the choice goes
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await page.go(`${APP}/stud-master`, `document.querySelector('main')`);
+  check(await until(`document.querySelector('.citem')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Item Master');
 
   // ---- A phone keeps the Products page
   await page.size(390, 844, true);

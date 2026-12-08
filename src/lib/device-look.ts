@@ -1,48 +1,27 @@
 /**
- * The look of this device (specs/durga-look.md): Classic, Durga's look, or the new look. Kept on
- * the device like the company name, and set on <html> before the first paint, so a page never
- * flashes the other look. Classic shows only on a wide screen: phones keep the new look.
+ * The look of this device (specs/durga-look.md): the width alone decides (specs/sign-out-plan.md,
+ * the owner on 8 Dec 2026: "Durga only on PC"). From 1024 px a PC shows Durga's look; a narrower
+ * screen, a phone, keeps the new look. The server draws both and CSS shows one, so there is
+ * nothing to choose and nothing kept on the device.
  */
-export type Look = 'classic' | 'new';
 
+/** Where a device kept its choice of look before 8 Dec 2026; LOOK_SCRIPT takes it away. */
 export const LOOK_KEY = 'studflow-look';
 
-/** The width (px) from which Classic shows; the CSS says the same as 64rem. */
+/** The width (px) from which Durga's look shows; the CSS says the same as 64rem. */
 export const CLASSIC_FROM_PX = 1024;
 
-/** Classic unless this device chose the new look. */
-export const lookFrom = (stored: string | null): Look => (stored === 'new' ? 'new' : 'classic');
+export const classicShowing = (width: number): boolean => width >= CLASSIC_FROM_PX;
 
-export const classicShowing = (look: Look, width: number): boolean => look === 'classic' && width >= CLASSIC_FROM_PX;
+/** For <head>. Blocked storage (a private window) has no old choice to take away. */
+export const LOOK_SCRIPT = `try{localStorage.removeItem(${JSON.stringify(LOOK_KEY)})}catch(e){}`;
 
-/** For <head>. Blocked storage (a private window) still gets Classic. */
-export const LOOK_SCRIPT =
-  `try{document.documentElement.dataset.look=localStorage.getItem(${JSON.stringify(LOOK_KEY)})==='new'?'new':'classic'}` +
-  `catch(e){document.documentElement.dataset.look='classic'}`;
+/** Whether Durga's look shows on this screen now. */
+export const classicNow = (): boolean => classicShowing(window.innerWidth);
 
-/** Said on window when this device changes its look, for screens that draw differently in each. */
-export const LOOK_EVENT = 'studflow-look';
-
-export function keepLook(look: Look): void {
-  try {
-    window.localStorage.setItem(LOOK_KEY, look);
-  } catch {
-    // blocked: the look holds for this visit only
-  }
-  document.documentElement.dataset.look = look;
-  window.dispatchEvent(new Event(LOOK_EVENT));
-}
-
-/** Whether Classic shows on this screen now: the look on <html> and the width. */
-export const classicNow = (): boolean => classicShowing(lookFrom(document.documentElement.dataset.look ?? null), window.innerWidth);
-
-/** Calls back when the look or the width may have changed which look shows. */
+/** Calls back when the width may have changed which look shows. */
 export function onLookChange(change: () => void): () => void {
   const wide = window.matchMedia(`(min-width: ${CLASSIC_FROM_PX}px)`);
   wide.addEventListener('change', change);
-  window.addEventListener(LOOK_EVENT, change);
-  return () => {
-    wide.removeEventListener('change', change);
-    window.removeEventListener(LOOK_EVENT, change);
-  };
+  return () => wide.removeEventListener('change', change);
 }

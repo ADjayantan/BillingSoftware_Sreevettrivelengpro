@@ -303,8 +303,9 @@ body {
     @apply sticky top-0 z-30 hidden border-y border-line bg-card side:block print:hidden;
     box-shadow: 0 3px 6px -3px rgb(39 51 63 / 0.12);
   }
+  /* Below lg the row is narrower, so that it is whole from 832 px (specs/sign-out-plan.md). */
   .top-nav-in {
-    @apply mx-auto flex h-[46px] max-w-[1300px] items-stretch overflow-x-auto px-7;
+    @apply mx-auto flex h-[46px] max-w-[1300px] items-stretch overflow-x-auto px-4 lg:px-7;
     scrollbar-width: none;
   }
   .top-group {
@@ -315,7 +316,7 @@ body {
     height: 16px;
   }
   .top-link {
-    @apply relative flex cursor-pointer items-center px-2 text-[12.5px] font-medium tracking-[0.03em] whitespace-nowrap text-ink-2 uppercase hover:text-ink xl:px-2.5 xl:text-[13.5px] xl:tracking-[0.06em];
+    @apply relative flex cursor-pointer items-center px-1.5 lg:px-2 text-[12.5px] font-medium tracking-[0.03em] whitespace-nowrap text-ink-2 uppercase hover:text-ink xl:px-2.5 xl:text-[13.5px] xl:tracking-[0.06em];
   }
   .top-group:first-child .top-link:first-child {
     @apply pl-0;
@@ -324,7 +325,7 @@ body {
     @apply font-bold text-ink;
   }
   .top-link[aria-current]::after {
-    @apply absolute inset-x-2 bottom-0 h-[3px] bg-crimson content-[''] xl:inset-x-2.5;
+    @apply absolute inset-x-1.5 lg:inset-x-2 bottom-0 h-[3px] bg-crimson content-[''] xl:inset-x-2.5;
   }
   .top-group:first-child .top-link[aria-current]:first-child::after {
     @apply left-0;
@@ -595,8 +596,16 @@ body {
   .classic-status .mark-name {
     @apply line-clamp-1 text-[13.5px] font-semibold tracking-normal text-black normal-case;
   }
-  .cs-switch {
+  /* Sign out on Durga's status bar (specs/sign-out-plan.md): the bar's own button, without the
+     sign the new look gives it. Its form is the flex item, so the button fills it as the cells do. */
+  .classic-status form {
+    @apply flex;
+  }
+  .cs-out {
     @apply my-[3px] mr-2 cursor-pointer rounded-[2px] border border-[#adadad] bg-[#e1e1e1] px-3 text-[13px] text-black hover:border-[#0078d7] hover:bg-[#e5f1fb];
+  }
+  .cs-out svg {
+    @apply hidden;
   }
 
   /* ---- Classic entry screens (specs/durga-invoice-plan.md): drawn only where Classic shows. */

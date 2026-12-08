@@ -95,7 +95,9 @@ await page.size(1366, 768);
 // A device seen for the first time: no look, no session from an earlier run.
 await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
 await page.go(`${APP}/login`, `!!document.querySelector('.clogin')`);
-check(await page.run(`document.documentElement.dataset.look === 'classic'`), 'a new device starts in Classic');
+// The width alone chooses the look (specs/sign-out-plan.md): the server's own page says Classic.
+check(await page.run(`document.documentElement.dataset.look === 'classic'`)
+  && await page.run(`fetch('/login').then((r) => r.text()).then((html) => html.includes('<html lang="en-IN" data-look="classic">'))`), "<html> is Durga's look from the server");
 check(await shown('.clogin'), "Durga's Login window shows at 1366 px");
 check(!(await shown('.look-new-only')), "the new look's sign-in stays hidden");
 // The words of the strip, as a reader hears them: the gear is a picture (aria-hidden) whose own
@@ -230,11 +232,12 @@ await page.go(`${APP}/login`, `!!document.querySelector('input[type=password]')`
 check(!(await shown('.clogin')) && await shown('.look-new-only form'), "a phone gets the new look's sign-in");
 await picture('login-new-390');
 
+// A PC that chose the new look before 8 Dec 2026: Durga's window all the same, and the choice goes.
 await page.size(1366, 768);
 await page.run(`localStorage.setItem('studflow-look', 'new')`);
-await page.go(`${APP}/login`, `!!document.querySelector('input[type=password]')`);
-check(!(await shown('.clogin')) && await shown('.look-new-only form'), 'a device in the new look keeps its sign-in at 1366 px');
-await page.run(`localStorage.removeItem('studflow-look')`);
+await page.go(`${APP}/login`, `!!document.querySelector('.clogin')`);
+check(await shown('.clogin') && !(await shown('.look-new-only form')) && (await page.run(`localStorage.getItem('studflow-look')`)) === null,
+  "a PC with the old choice stored gets Durga's window, and the choice is cleared");
 
 const errors = page.logs.filter((line) => !/favicon|Failed to load resource/.test(line));
 check(errors.length === 0, `no errors in the browser${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);

@@ -400,17 +400,17 @@ try {
   await alt('c');
   if (await asked(CLEAR_BILL)) await yes();
 
-  // The new look: "Same items again", a product picked, and offline.
-  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  // The new look, below 1024 px (specs/sign-out-plan.md): "Same items again", a product picked, and offline.
+  await page.size(1000, 768);
   await page.go(`${APP}/billing`, `document.querySelector('[data-place="customer"] input') && !document.querySelector('.cinv')`);
   await page.run(`document.querySelector('[data-place="customer"] input').focus()`);
   await type(murugan.party_code);
   await enter();
-  check(await until(`[...document.querySelectorAll('main button')].some((b) => b.textContent === 'Same items again')`, 10000), `the new look, ${murugan.party_code}: "Same items again"`);
+  check(await until(`[...document.querySelectorAll('main button')].some((b) => b.textContent === 'Same items again')`, 10000), `the new look at 1000 px, ${murugan.party_code}: "Same items again"`);
   await page.run(`[...document.querySelectorAll('main button')].find((b) => b.textContent === 'Same items again').click()`);
   const firstRate = () => page.run(`document.querySelector('[data-line] [data-box="rate"] input')?.value ?? null`);
   check(await until(`document.querySelector('[data-line] [data-box="rate"] input')?.value === '41.44'`), `the last bill's stud at the party's 41.44 (${await firstRate()})`);
-  await picture('rate-same-again-1366');
+  await picture('rate-same-again-1000');
   check(await until(`[...document.querySelectorAll('[data-line] [data-box="text"] input')].some((i) => i.value === '')`), 'a blank line to type the next item in');
   const blankLine = `[...document.querySelectorAll('[data-line] [data-box="text"] input')].find((i) => i.value === '')`;
   await page.run(`${blankLine}.focus()`);
@@ -428,7 +428,7 @@ try {
   check(await until(`(() => { const lines = [...document.querySelectorAll('[data-line]')].filter((l) => l.querySelector('[data-box="text"] input')?.value !== ''); return lines.length === 3 && lines[2].querySelector('[data-box="rate"] input')?.value === '42.5'; })()`, 15000),
     `the cloud silent: the item's own 42.50 from this PC's copy (${await lastRate()})`);
   await local('up');
-  await page.run(`localStorage.setItem('studflow-look', 'classic')`);
+  await page.size(1366, 768);
 
   // ---- An item in the Rate Master stays in the Item Master
   const washer = (await api('/api/stud-items', 'POST', {
@@ -483,11 +483,15 @@ try {
   await page.size(1366, 768);
   await sleep(300);
 
-  // ---- The new look and a phone: the note
-  await page.run(`document.querySelector('.cs-switch').click()`);
-  check(await until(`!document.querySelector('.crate') && document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`), `"New look": ${SAY.note}`);
-  await page.run(`[...document.querySelectorAll('.top-nav button')].find((b) => b.textContent.trim() === 'Classic look').click()`);
-  check(await until(`document.querySelector('.crate')`), '"Classic look" brings the Rate Master back');
+  // ---- Below 1024 px and on a phone: the note. The width alone chooses the look (specs/sign-out-plan.md).
+  await page.size(1000, 768);
+  check(await until(`!document.querySelector('.crate') && document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`), `at 1000 px: ${SAY.note}`);
+  await page.size(1366, 768);
+  check(await until(`document.querySelector('.crate')`), 'at 1366 px the Rate Master is back');
+  // A PC that chose the new look before 8 Dec 2026 still gets the Rate Master, and the choice goes.
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await page.go(`${APP}/rate-master`, `document.querySelector('main')`);
+  check(await until(`document.querySelector('.crate')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Rate Master');
   await page.size(390, 844, true);
   await page.go(`${APP}/rate-master`, `document.querySelector('main')?.innerText.includes(${JSON.stringify(SAY.note)})`);
   check(!(await page.run(`!!document.querySelector('.crate')`)), `at 390 px: ${SAY.note}`);

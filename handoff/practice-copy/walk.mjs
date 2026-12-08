@@ -43,12 +43,12 @@ const typeThenEnter = async (words, wait = 500) => {
 try {
   await page.scheme('light');
   await page.cdp('Network.clearBrowserCookies');
-  await page.size(1366, 768);
+  // This walk is the new look's (its "+" and top menu), which a window below 1024 px shows
+  // (specs/sign-out-plan.md); the Classic look has classic-check.mjs.
+  await page.size(1000, 768);
   await page.cdp('Page.bringToFront');
   await signIn(page);
   check('sign-in starts at Home', (await page.run('location.pathname')) === '/home');
-  // This walk is the new look's (its "+" and top menu); the Classic look has classic-check.mjs.
-  await page.run(`localStorage.setItem('studflow-look', 'new'); document.documentElement.dataset.look = 'new'`);
 
   // ---- New bill, keyboard only
   await page.go(`${APP}/billing`, live(`document.querySelector('[data-place="customer"] input')`));

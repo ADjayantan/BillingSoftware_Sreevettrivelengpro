@@ -51,6 +51,19 @@ describe('the frame', () => {
       expect(words !== '' || tag.includes('aria-label='), `${tag} ${inside.slice(0, 40)}`).toBe(true);
     }
   });
+
+  it("ends Durga's status bar with Sign out, and offers no other look", async () => {
+    // specs/sign-out-plan.md: a PC always shows Durga's look, and Sign out stays in sight there.
+    const { default: AppLayout } = await import('@/app/(app)/layout');
+    const html = renderToStaticMarkup(createElement(AppLayout, null));
+    const status = /<footer class="classic-status">(.*?)<\/footer>/s.exec(html)?.[1] ?? '';
+    expect(status).toContain('<button class="cs-out" type="submit">');
+    expect(status.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toMatch(/ Sign out$/);
+    const top = /<nav class="top-nav"[^>]*>(.*?)<\/nav>/s.exec(html)?.[1] ?? '';
+    expect(top).toContain('More');
+    expect(top).not.toContain('Sign out');
+    expect(html).not.toMatch(/New look|Classic look/);
+  });
 });
 
 describe('what the menu says about this device', () => {

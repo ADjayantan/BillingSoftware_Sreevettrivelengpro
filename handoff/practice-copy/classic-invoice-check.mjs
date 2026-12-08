@@ -216,9 +216,10 @@ try {
     check((await question()) === '' && (await rows()).length === 3, `${what}, Esc: the bill stays`);
   }
 
-  // One bill, whichever look draws it: the switch, then a narrow window, keep every line.
-  await page.run(`document.querySelector('.cs-switch').click()`);
-  check(await until(`document.querySelector('form[aria-label="New bill"]')`), '"New look" draws the bill in the new look');
+  // One bill, whichever look draws it: below 1024 px, then a half screen, keep every line. The width
+  // alone chooses the look (specs/sign-out-plan.md).
+  await page.size(1000, 768);
+  check(await until(`document.querySelector('form[aria-label="New bill"]')`), 'at 1000 px the new look draws the bill');
   let lines = await newLookLines();
   check(lines.length === 3 && (await total()) === classicTotal, `the same 3 lines and total there: ${lines.length} lines, ${await total()}`);
   await page.run(`(() => { const box = document.querySelector('form[aria-label="New bill"] [data-line] [data-box="quantity"]'); const input = box.matches('input') ? box : box.querySelector('input'); input.focus(); input.select(); })()`);
@@ -226,8 +227,8 @@ try {
   await sleep(400);
   const newLookTotal = await total();
   await picture('invoice-new-look-same-bill');
-  await page.run(`[...document.querySelectorAll('.top-nav button')].find((b) => b.textContent.trim() === 'Classic look').click()`);
-  check(await until(`document.querySelector('.cinv')`), '"Classic look" brings Classic back');
+  await page.size(1366, 768);
+  check(await until(`document.querySelector('.cinv')`), 'at 1366 px Classic is back');
   grid = await rows();
   check(grid.length === 3 && grid[0][3] === '250' && (await total()) === newLookTotal, `with the change made in the new look: ${JSON.stringify(grid.map((row) => row[3]))}, ${await total()}`);
   await page.size(683, 768); // a 1366 window snapped to half the screen
@@ -237,8 +238,22 @@ try {
   await page.size(1366, 768);
   check(await until(`document.querySelector('.cinv')`) && (await rows()).length === 3 && (await total()) === newLookTotal, 'full width again: Classic, the same 3 lines');
   await sleep(800); // the draft goes to disk
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
+  // A PC that chose the new look before 8 Dec 2026 still gets Durga's screen, and the choice goes.
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await page.go(`${APP}/billing`, `document.querySelector('main')`);
+  check(await until(`document.querySelector('.cinv')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Sales Invoice Entry');
   check(await until(`document.querySelectorAll('.citems .ctable tbody tr').length === 3`) && (await total()) === newLookTotal, 'after a reload the bill comes back from this PC');
+
+  // Sign out on the status bar with this bill on the screen (review focus 2 of specs/sign-out-plan.md):
+  // the question names the bills on this PC, and No (the walk answers every browser box No) keeps all.
+  const asked = /^browser confirm box: \d+ bills? (is|are) still on this device\. They stay here and go out when you sign in again\. Sign out\?$/;
+  await mouse('.classic-status .cs-out', 1);
+  for (let i = 0; i < 40 && !page.logs.some((line) => asked.test(line)); i += 1) await sleep(200);
+  await sleep(500); // what a Yes would have done would have started by now
+  check(page.logs.some((line) => asked.test(line)) && (await page.run('location.pathname')) === '/billing' && (await rows()).length === 3
+    && (await total()) === newLookTotal && (await page.run(`fetch('/api/ping').then((r) => r.status)`)) === 200,
+  `the question names the bills on this PC, and No keeps the bill and the session: ${page.logs.find((line) => asked.test(line))?.slice(21, 60) ?? 'no question'}`);
+  page.logs.splice(0, page.logs.length, ...page.logs.filter((line) => !asked.test(line)));
 
   // Classic's own file cannot load (offline before its first use here): the new look takes the bill.
   await page.cdp('Network.enable');

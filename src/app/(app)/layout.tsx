@@ -6,14 +6,12 @@ import { ClassicBar } from '@/components/frame/classic-bar';
 import { ClassicKeys } from '@/components/frame/classic-keys';
 import { ClassicStatus } from '@/components/frame/classic-status';
 import { FindBox } from '@/components/frame/find-box';
-import { LookSwitch } from '@/components/frame/look-switch';
 import { MakeLink, MakeMenu } from '@/components/frame/make-menu';
 import { MAKE, MENU } from '@/components/frame/menu';
 import { NavLink } from '@/components/frame/nav-link';
 import { Net } from '@/components/frame/net';
 import { Icon } from '@/components/icon';
 import { OfflineBar } from '@/components/offline-bar';
-import { SignOut } from '@/components/sign-out';
 import { GEAR } from '@/lib/bill-art';
 
 const mark = (
@@ -25,8 +23,8 @@ const mark = (
 
 /**
  * The frame around every page, the static billing page too: it has no data in it. What it
- * shows of this device comes from this device. Both looks are in it; <html data-look> and the
- * screen width choose which one shows (specs/durga-look.md).
+ * shows of this device comes from this device. Both looks are in it; the width chooses which one
+ * shows: Durga's from 1024 px, with Sign out on its status bar (specs/sign-out-plan.md).
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -46,15 +44,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <nav className="top-nav" aria-label="Main">
         <div className="top-nav-in">
           {MENU.map(({ head, entries }, i) => (
-            // Below lg the office pages and Sign out wait behind More.
+            // Below lg the office pages wait behind More, with Sign out; from lg a PC shows Durga's look.
             <div key={head ?? 'top'} className={`top-group ${i === MENU.length - 1 ? 'max-lg:hidden' : ''}`}>
               {entries.map(({ href, label }) => <NavLink key={href} href={href} className="top-link">{label}</NavLink>)}
             </div>
           ))}
           <NavLink href="/more" className="top-link lg:hidden">More</NavLink>
-          <span className="flex-1" />
-          <LookSwitch to="classic" className="top-link max-lg:hidden" />
-          <span className="flex max-lg:hidden"><SignOut className="top-link h-full pr-0" /></span>
         </div>
       </nav>
 

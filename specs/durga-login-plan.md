@@ -249,7 +249,7 @@ Durga's behaviour is not known for these. Each is told to the owner with this de
 
 ## Progress
 
-Built and checked on the practice copy on 7 and 8 Dec 2026. Not committed, pushed or deployed, migration 015 not run on the live database and no names given: each needs the owner's yes.
+Built and checked on the practice copy on 7 and 8 Dec 2026. Committed as `bfbb469` and pushed, deployed live on 8 Dec 2026 (`dpl_GGpFJSr654N6MBCacv36BrAczyKg`), migration 015 run on the live database, and the company account given the user name OWNER: each with the owner's yes.
 
 - **Task 1**: `015_login_names.sql` as planned, 16 tests in `tests/db/login-names.test.ts`. The test database's Supabase stand-in now lets `supabase_postgres` read `auth.users`, as the live project does (checked there, read only); the older databases the tests build (before 015) get no names. `login_email` joins the deliberate list of `service_role` functions in `tests/db/schema.test.ts`.
 - **Task 2**: `login-form.ts` as planned. A name is made capitals by `capitals()`, a to z only, so the browser and SQL never disagree about a letter like ß. `actions.ts` joins the files `tests/frame.test.ts` reads, as it gives words to the screen.

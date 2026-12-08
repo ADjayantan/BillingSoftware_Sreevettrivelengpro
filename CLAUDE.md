@@ -163,6 +163,12 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 - Durga's words in `LOGIN_SAY`: one refusal for any wrong name or password (Password emptied, the cursor there); no internet, a 5xx or a lost answer → "Login needs the internet", a 429 → "Too Many Tries…" (both boxes kept, the cursor on Login). The action never redirects: it answers `{ go }` (through `safeNext`) and the page replaces itself.
 - Keys, only while the window shows (`classicNow()`): Enter in User Name → Password; Enter in Password or Alt+L → Login; Alt+C clears; Alt+X closes the PC app (`window.close()`) and is grey in a browser.
 
+## Durga only on the PC (`specs/sign-out-plan.md`, approved 8 Dec 2026)
+- The width alone chooses the look: from 1024 px (`CLASSIC_FROM_PX`, the CSS's `64rem`) always Durga's, below it (phones too) the new look. The server writes `<html data-look="classic">`; the `html[data-look='classic']` rules apply only from `64rem`. No switch anywhere: `LOOK_SCRIPT` only takes away the `studflow-look` a PC kept before.
+- Sign out is on Durga's status bar (company | year | connection | Sign out, in sight from 1024 px) and on More. It asks the cloud first (`/api/ping`): with no internet or the cloud down it changes nothing on the device and says so; a 401 goes on. Then, as before, the question about bills still on the device, and the copy, the offline page and the company name taken off.
+- Nothing signs a PC out by habit: Exit (Alt+X) still goes Home.
+- The new look's top row is whole from 832 px: below `lg` its spacing is narrower.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -193,7 +199,7 @@ In the code (002 adds `company_profile`, `job_work_returns`, `payments`):
 
 ## Performance budget
 - Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
-- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left.
+- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left. Durga only on the PC (8 Dec 2026, the switch gone): `/billing` 169.38 KB, 635 bytes left.
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

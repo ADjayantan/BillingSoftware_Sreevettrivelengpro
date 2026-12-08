@@ -1,9 +1,12 @@
+import { SignOut } from '@/components/sign-out';
 import { Brand } from './brand';
 import { ClassicYear } from './classic-year';
-import { LookSwitch } from './look-switch';
 import { Net } from './net';
 
-/** Durga's status bar (specs/durga-look.md): the company, the year, the connection, and the way back to the new look. */
+/**
+ * Durga's status bar (specs/durga-look.md): the company, the year, the connection, and Sign out,
+ * which a PC always has in sight here (specs/sign-out-plan.md).
+ */
 export function ClassicStatus() {
   return (
     <footer className="classic-status">
@@ -15,7 +18,7 @@ export function ClassicStatus() {
       </span>
       <Net className="cs-cell" />
       <span className="flex-1" />
-      <LookSwitch to="new" className="cs-switch" />
+      <SignOut className="cs-out" />
     </footer>
   );
 }

@@ -26,7 +26,7 @@ try {
   await signIn(page, APP);
   const [bill] = await sql(`select id from public.invoices where cancelled_at is null order by invoice_date desc, invoice_seq desc limit 1`);
   if (!bill) throw new Error('no bill to open: run fill.mjs first');
-  const routes = ['/billing', '/money', `/invoices/${bill.id}`, '/customers', '/dispatch', '/stud-master', '/rate-master', '/reports/sales-register', '/reports/payment-pending', '/home', '/login'];
+  const routes = ['/billing', '/money', `/invoices/${bill.id}`, '/customers', '/dispatch', '/stud-master', '/rate-master', '/password', '/reports/sales-register', '/reports/payment-pending', '/home', '/login'];
   for (const route of routes) {
     // /login is measured signed out: a signed-in visit is sent on to /home.
     const html = await page.run(`fetch(${JSON.stringify(route)}, { credentials: ${JSON.stringify(route === '/login' ? 'omit' : 'same-origin')} }).then((r) => r.text())`);

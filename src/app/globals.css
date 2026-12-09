@@ -1407,4 +1407,49 @@ body {
       break-before: page;
     }
   }
+
+  /* ---- Durga's Password Change (specs/durga-password-plan.md): her window in the sizes of the picture the
+     owner approved (9 Dec 2026, "Design OK"), 800 px wide: New and Confirm Password on the left, User
+     Details (peach) on the right, her pink panel across with the buttons in a row, then the blue band, her
+     red line and the note. Whole from 1024 to 1536 px (classic-password-check.mjs measures). */
+  .cpass {
+    @apply mx-auto mt-14 grid w-[800px] max-w-full gap-[26px] text-black;
+  }
+  .cpass-top {
+    @apply grid items-start gap-14;
+    grid-template-columns: 350px minmax(0, 1fr);
+  }
+  .cpass-fields {
+    @apply grid items-center gap-y-6 pt-[34px];
+    grid-template-columns: 158px 192px;
+  }
+  .cpass-fields .clabel {
+    @apply text-[16px];
+  }
+  .cpass-fields .cfield {
+    @apply h-[34px] w-full text-[16px];
+  }
+  .cpass-who {
+    @apply mt-[22px] grid gap-x-3 gap-y-3.5 px-[22px] pt-6 pb-5 text-[16px];
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cpass-who .ccap {
+    @apply text-[15px];
+  }
+  .cpass-who b {
+    @apply font-normal text-[#0000ff];
+    overflow-wrap: anywhere;
+  }
+  .cpass .cbtns {
+    @apply flex-row justify-around self-stretch py-5;
+  }
+  .cpass-foot {
+    @apply grid min-h-16 content-start gap-2;
+  }
+  .cpass-foot .cdelhint {
+    @apply justify-self-start;
+  }
+  .cpass-foot .cnote {
+    @apply m-0 text-[15px];
+  }
 }

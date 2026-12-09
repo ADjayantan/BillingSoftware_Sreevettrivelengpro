@@ -38,6 +38,7 @@ export const MENU: readonly MenuGroup[] = [
       { href: '/gstr1', label: 'GSTR-1', icon: 'sheet' },
       { href: '/books', label: 'Excel books', icon: 'drive' },
       { href: '/company', label: 'Company', icon: 'building' },
+      { href: '/password', label: 'Change password', icon: 'lock' },
     ],
   },
 ];

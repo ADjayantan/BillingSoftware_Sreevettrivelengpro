@@ -1,6 +1,6 @@
 # Durga everywhere, the new look gone: design and build plan
 
-Status: **design approved by the owner on 8 Dec 2026 ("Design OK"); build plan approved the same day ("Ok, continue"); built and checked on the practice copy on 8 Dec 2026** (Progress, at the end). Not committed, pushed or deployed: each needs the owner's yes.
+Status: **design approved by the owner on 8 Dec 2026 ("Design OK"); build plan approved the same day ("Ok, continue"); built and checked on the practice copy on 8 Dec 2026, committed as `f0a4b78` the same day, pushed and deployed live on 9 Dec 2026** (`dpl_HvyPAeJp…`; Progress, at the end).
 
 The owner decided on 8 Dec 2026, after "Durga only on PC" was built (commit `2823559`):
 

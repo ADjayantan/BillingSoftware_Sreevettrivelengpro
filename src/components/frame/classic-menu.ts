@@ -96,6 +96,8 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     items: [
       { label: 'Find', key: 'F', href: '/find' },
       { label: 'More', key: 'M', href: '/more' },
+      // Durga's "User Password Change" (specs/durga-password-plan.md); her User Entry waits.
+      { label: 'Password Change', key: 'P', href: '/password' },
     ],
   },
   { label: 'Exit', key: 'X', href: '/home' },

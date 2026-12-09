@@ -1,6 +1,6 @@
 # Durga only on the PC, and Sign out on its status bar: design and build plan
 
-Status: **design approved 8 Dec 2026** (the owner: "Design OK"); **built and committed as `2823559`** the same day, not pushed or deployed. Its look rule (Durga from 1024 px, the new look below) was replaced the same day by `specs/durga-everywhere-plan.md`; Sign out on the status bar stays.
+Status: **design approved 8 Dec 2026** (the owner: "Design OK"); **built and committed as `2823559`** the same day; pushed and deployed live with `f0a4b78` on 9 Dec 2026. Its look rule (Durga from 1024 px, the new look below) was replaced the same day by `specs/durga-everywhere-plan.md`; Sign out on the status bar stays.
 
 The owner decided on 8 Dec 2026, after the pictures `new-look-fix.png` and `classic-ways.png` (made on the practice copy, changed in the browser only):
 
@@ -228,7 +228,7 @@ Later, not in this plan: pieces of the new look drawn only from 1024 px (the off
 
 ## Progress
 
-Built and checked on the practice copy on 8 Dec 2026, inline and solo (the owner's rule). Committed as `2823559` on the owner's yes; not pushed or deployed (each needs its own yes).
+Built and checked on the practice copy on 8 Dec 2026, inline and solo (the owner's rule). Committed as `2823559` on the owner's yes; pushed and deployed live with `f0a4b78` on 9 Dec 2026, each on its own yes.
 
 - **Task 1**: Sign out at the end of Durga's status bar (`.cs-out`, the bar's own button, without the icon); the switch and `look-switch.tsx` gone. Sign out asks `/api/ping` first (8 s): offline or with the cloud down it changes nothing and says so. `classic-check.mjs` was rewritten first: 17 of 44 on the old build, 44 of 44 now.
 - **Task 2**: `device-look.ts` is the width alone (six exports); `<html data-look="classic">` comes from the server and `suppressHydrationWarning` is gone; `LOOK_SCRIPT` only takes away `studflow-look`.

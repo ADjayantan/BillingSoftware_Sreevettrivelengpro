@@ -47,6 +47,10 @@ describe('the Classic menu bar', () => {
     ]);
   });
 
+  it("offers Durga's Password Change under Utilities, after More (specs/durga-password-plan.md)", () => {
+    expect(shape(CLASSIC_MENU[4]?.items)).toEqual([['Find', 'F', '/find'], ['More', 'M', '/more'], ['Password Change', 'P', '/password']]);
+  });
+
   it('leads only to pages that exist', () => {
     for (const href of hrefs) expect(existsSync(pageOf(href)), href).toBe(true);
   });

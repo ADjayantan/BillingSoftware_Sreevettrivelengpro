@@ -35,6 +35,8 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
   src/lib/bill-state.ts     the state of a bill in words; goods-steps.ts, queue-note.ts, pay-ways.ts likewise (pure)
   src/lib/payment-screen.ts Durga's Payment Entry: what it finds, shows and sends (pure); money-in.ts: the same
                             payments in easy English, on a bill's page
+  src/lib/password-form.ts  Durga's Password Change: its words and the password's length rule (pure);
+                            signed-in.ts: who is signed in (016)
   src/lib/supabase/         server.ts (cookie session → RLS), client.ts (browser), admin.ts (secret key, cron/admin only)
   src/lib/offline-db.ts     Dexie tables + atomic moves; offline-sync.ts (queue), master-cache.ts (copy),
                             offline-client.ts (browser wiring). Load ONLY through offline.ts (lazy)
@@ -174,6 +176,13 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - Sign out is on Durga's status bar (company | year | connection | Sign out, in sight at every width) and on More. It asks the cloud first (`/api/ping`): with no internet or the cloud down it changes nothing on the device and says so; a 401 goes on. Then, as before, the question about bills still on the device, and the copy, the offline page and the company name taken off.
 - Nothing signs a PC out by habit: Exit (Alt+X) still goes Home.
 
+## Durga's Password Change (migration 016, `specs/durga-password-plan.md`, approved 9 Dec 2026)
+- Utilities › Password Change (`/password`, also on More): the person signed in types the new password twice and presses Update. The old one is not asked (the owner's Way 1: being signed in is the proof). Supabase's "Secure password change" and "Require current password" stay off: with either on, Update says so (`NOT_ALLOWED_HERE`) and nothing changes.
+- 8 or more letters, digits or signs, counted as a person counts them (code points), and at most 72 bytes of UTF-8 (Supabase's bcrypt limit): `passwordProblem` (`password-form.ts`), on the screen and again in the route. Nothing is trimmed: a space counts. Durga's words in `PASS_SAY`.
+- The password goes from the screen to `POST /api/password` to Supabase (`updateUser`, the cookie session) and nowhere else: never logged, never in a reply, never stored by us (`tests/api/password.test.ts`), no secret key. Supabase's refusals reach the page only as our codes and words (`refusal`).
+- Who is signed in: `public.signed_in_as()` (016), the caller's own user name, group and e-mail while active, no row for anyone else (`authenticated` only). A former or unlisted person still signed in is refused (403 `NOT_STAFF`) before Supabase is asked.
+- A change ends every other session of that person (Supabase): those devices get 401 and sign in again once their sign-in token runs out (up to an hour: routes check it with the project's public keys, `jwks.ts`), at once when they ask Supabase Auth itself (Update here); this one stays. Not sure it changed (no internet)? Update again: "That is already the password" means it did.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
@@ -197,7 +206,7 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
   `insert into private.app_users (user_id, display_name, role) select id, 'Owner', 'owner' from auth.users where email = '<owner email>';`
 - Go-live: open **both** series with the last numbers the old system used (0 = fresh start); billing is refused until then, later FYs roll forward by themselves:
   `insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', <last>), ('DC', '26-27', <last>);`
-- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–015).
+- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–016).
 - Go-live: give each person who wants one a user name for Durga's Login (without one they sign in with their e-mail):
   `update private.app_users set user_name = '<NAME>' where user_id = (select id from auth.users where email = '<e-mail>');`
 - Go-live: turn off public sign-ups in Supabase Auth, and confirm the Data API gate registered (the migration warns if not).

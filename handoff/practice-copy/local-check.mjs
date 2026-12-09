@@ -1,6 +1,8 @@
 // A local rehearsal: the real app against an in-memory Postgres with every migration (005 too).
 // Nothing here can reach the live project. Any password signs the test owner or staff in, except
-// 'wrong-password', which is refused as Supabase refuses one (for Durga's Login, step 9).
+// 'wrong-password', which is refused as Supabase refuses one (for Durga's Login, step 9). A new
+// password (Durga's Password Change) is refused as Supabase refuses one: 'password123' as found in
+// leaks, and the one this person set last in this run as the same.
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -63,6 +65,8 @@ const actorOf = (headers) => {
 
 /** 'down' answers like a dead cloud, for the offline check. */
 let cloud = 'up';
+/** The password each person set last in this run (Durga's Password Change), in memory only, never printed. */
+const lastPassword = new Map();
 createServer(async (req, res) => {
   const send = (status, body, headers = {}) => {
     res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -100,7 +104,20 @@ createServer(async (req, res) => {
       }
       return send(200, session(/staff/.test(body?.email ?? body?.refresh_token ?? '') ? 'staff' : 'owner'));
     }
-    if (url.pathname === '/auth/v1/user') return send(200, userOf(actorOf(req.headers).sub === USERS.staff.id ? 'staff' : 'owner'));
+    if (url.pathname === '/auth/v1/user') {
+      const who = actorOf(req.headers).sub === USERS.staff.id ? 'staff' : 'owner';
+      // updateUser({ password }), answered as Supabase answers it (error_code without an API version).
+      if (req.method === 'PUT' && typeof body?.password === 'string') {
+        if (body.password === 'password123') {
+          return send(422, { code: 'weak_password', error_code: 'weak_password', msg: 'Password is known to be weak and easy to guess, please choose a different one.', weak_password: { reasons: ['pwned'] } });
+        }
+        if (lastPassword.get(who) === body.password) {
+          return send(422, { code: 'same_password', error_code: 'same_password', msg: 'New password should be different from the old password.' });
+        }
+        lastPassword.set(who, body.password);
+      }
+      return send(200, userOf(who));
+    }
     if (url.pathname === '/auth/v1/logout') return send(204, null);
     if (url.pathname.startsWith('/rest/v1/')) {
       const reply = await handle(db, actorOf(req.headers), req.method, url.href, body, req.headers.accept ?? '');

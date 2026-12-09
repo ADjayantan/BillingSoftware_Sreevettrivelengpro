@@ -166,6 +166,7 @@ describe('migration', () => {
       'public.receipts_found',
       'public.record_payment',
       'public.record_receipt',
+      'public.signed_in_as',
       'public.sync_invoice',
       'public.void_payment',
       'public.void_receipt',

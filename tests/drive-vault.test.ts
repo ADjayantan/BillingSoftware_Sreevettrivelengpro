@@ -25,7 +25,7 @@ import { getInvoice } from '@/lib/data';
 import { billSheets } from '@/lib/bill-sheets';
 import { buildDocuments } from '@/lib/print-documents';
 import { sheetsToPdf } from '@/lib/sheet-pdf';
-import { ACTORS, createTestDb, intraStatePayload, seedMasterData, syncInvoice, type MasterData } from './db/harness';
+import { ACTORS, createTestDb, intraStatePayload, queryAs, seedMasterData, syncInvoice, type MasterData } from './db/harness';
 import { pgliteFetch } from './support/postgrest';
 import { consentUrl, readEnv, upsertEnv } from '../scripts/drive-connect';
 
@@ -285,7 +285,7 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
     expect(pdfText).toContain(supplyIssued.invoice_no);
     expect(pdfText).toContain('Murugan Engineering Works');
 
-    // 1. Archive supply invoice + linked DC
+    // 1. Archive the supply invoice: alone, its challan (if it has one) is a paper of its own (017)
     const archived = await archiveInvoiceById(supabaseService, supplyIssued.invoice_id, {
       creds: TEST_CREDS,
       fetchImpl: fakeDrive.fetch,
@@ -293,13 +293,10 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
     expect(archived.synced).toBe(true);
     expect(archived.driveSyncPending).toBe(false);
     expect(archived.invoicePdf?.alreadyExisted).toBe(false);
-    expect(archived.dcPdf?.alreadyExisted).toBe(false);
+    expect(archived.dcPdf).toBeNull();
 
     expect(fakeDrive.pathOf(archived.invoicePdf!.fileId)).toBe(
       `Company_Billing_Vault/FY_2026-27/2026-11/Tax_Invoices/INV_26-27_0001_Murugan_Engineering_Works.pdf`,
-    );
-    expect(fakeDrive.pathOf(archived.dcPdf!.fileId)).toBe(
-      `Company_Billing_Vault/FY_2026-27/2026-11/Delivery_Challans/DC_26-27_0001_Murugan_Engineering_Works.pdf`,
     );
 
     const [dbRow] = (
@@ -307,7 +304,7 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
         pdf_drive_url: string;
         drive_sync_pending: boolean;
         drive_file_id: string;
-        dc_drive_url: string;
+        dc_drive_url: string | null;
       }>(
         'select pdf_drive_url, drive_sync_pending, drive_file_id, dc_drive_url from public.invoices where id = $1',
         [supplyIssued.invoice_id],
@@ -317,7 +314,7 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
       pdf_drive_url: archived.invoicePdf?.webViewLink,
       drive_sync_pending: false,
       drive_file_id: archived.invoicePdf?.fileId,
-      dc_drive_url: archived.dcPdf?.webViewLink,
+      dc_drive_url: null,
     });
 
     // 2. Re-archiving the same invoice never overwrites or re-uploads the finalized PDFs
@@ -327,7 +324,6 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
       fetchImpl: fakeDrive.fetch,
     });
     expect(secondRun.invoicePdf?.alreadyExisted).toBe(true);
-    expect(secondRun.dcPdf?.alreadyExisted).toBe(true);
     expect(secondRun.invoicePdf?.fileId).toBe(archived.invoicePdf?.fileId);
     expect(fakeDrive.uploadCalls).toBe(uploadsBefore);
 
@@ -369,11 +365,15 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
     expect(updatedPdfText).toContain('(3,540)');
     expect(updatedPdfText).toContain('(200 PCS)');
 
-    // 3. Job-work bill routes to Job_Work_Bills/
+    // 3. Job-work bill routes to Job_Work_Bills/, and the challan its material goes back on to Delivery_Challans/
+    const lot = (await db.query<{ id: string }>(
+      `insert into public.job_work_ledger (customer_id, party_dc_no, party_dc_date, material_grade, description, inward_weight_kg) values ($1, 'M/77', '2026-11-20', 'EN8', 'Rods', 100) returning id`,
+      [md.tnCustomerId],
+    )).rows[0]!;
     const jobWorkIssued = await syncInvoice(
       db,
       ACTORS.staff,
-      intraStatePayload(md, { bill_type: 'job_work' }),
+      intraStatePayload(md, { bill_type: 'job_work', job_work_returns: [{ lot_id: lot.id, returned_weight_kg: '40', scrap_weight_kg: '0' }] }),
     );
     const jobWorkArchived = await archiveInvoiceById(supabaseService, jobWorkIssued.invoice_id, {
       creds: TEST_CREDS,
@@ -382,6 +382,12 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
     expect(fakeDrive.pathOf(jobWorkArchived.invoicePdf!.fileId)).toContain(
       'Company_Billing_Vault/FY_2026-27/2026-11/Job_Work_Bills/',
     );
+    expect(jobWorkArchived.dcPdf?.alreadyExisted).toBe(false);
+    expect(fakeDrive.pathOf(jobWorkArchived.dcPdf!.fileId)).toBe(
+      'Company_Billing_Vault/FY_2026-27/2026-11/Delivery_Challans/DC_26-27_0001_Murugan_Engineering_Works.pdf',
+    );
+    const again = await archiveInvoiceById(supabaseService, jobWorkIssued.invoice_id, { creds: TEST_CREDS, fetchImpl: fakeDrive.fetch });
+    expect(again.dcPdf).toMatchObject({ alreadyExisted: true, fileId: jobWorkArchived.dcPdf!.fileId });
   });
 
   it('keeps drive_sync_pending = true on transient Drive failure without blocking billing, then clears on retry', async () => {
@@ -455,7 +461,7 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
     });
 
     expect(fakeDrive.pathOf(uploadedProof.fileId)).toMatch(
-      /^Company_Billing_Vault\/FY_2026-27\/2026-11\/Delivery_Proofs\/DC_26-27_\d+_Murugan_Engineering_Works_PROOF\.jpg$/,
+      /^Company_Billing_Vault\/FY_2026-27\/2026-11\/Delivery_Proofs\/INV_26-27_\d+_Murugan_Engineering_Works_PROOF\.jpg$/, // a bill without a challan
     );
 
     const [storedDelivery] = (
@@ -468,6 +474,14 @@ describe('Task B — Isolated Google Drive Vault & Weekly Disaster Backup', () =
       proof_drive_url: uploadedProof.webViewLink,
       proof_drive_file_id: uploadedProof.fileId,
     });
+
+    // 3. A challan made before its bill: its own number and party (017)
+    const [own] = await queryAs<{ delivery_id: string }>(db, ACTORS.staff, 'select delivery_id from public.save_challan($1::jsonb)', [JSON.stringify({
+      client_challan_id: '00000000-0000-4000-8000-0000000000c1', dc_date: '2026-11-23', customer_id: md.kaCustomerId,
+      lines: [{ stud_item_id: md.studItemId, description: 'M12 x 150 Stud', hsn_sac: '731815', billing_unit: 'pcs', quantity: '10', unit_rate: '1.50', line_total: '15.00', ref_no: 'PO-1', ref_date: '2026-11-20' }],
+    })]);
+    const ofChallan = await uploadDeliveryProofToDrive({ db: supabaseService, deliveryId: own!.delivery_id, mimeType: 'image/png', bytes: compressedPhoto, creds: TEST_CREDS, fetchImpl: fakeDrive.fetch });
+    expect(fakeDrive.pathOf(ofChallan.fileId)).toMatch(/\/Delivery_Proofs\/DC_26-27_\d+_Bharat_Fasteners_Pvt_Ltd_PROOF\.png$/);
   });
 
   it('protects /api/cron/weekly-backup with CRON_SECRET and uploads a valid JSON+CSV ZIP backup with Telegram confirmation', async () => {
@@ -697,6 +711,15 @@ describe('Weekly backup: nothing left out, and never "OK" when something is', ()
     const csv = (files.get('csv/stud_items.csv') ?? '').split('\r\n');
     expect(csv[0]).toMatch(/^\uFEFF?id,product_no,name,sku_code,/);
     expect(csv.find((line) => line.startsWith(rows[0]?.id ?? '?'))).toContain(`,${rows[0]?.no},"Backed-up ""nut"", M12",`);
+  });
+
+  it('holds every column of every table in the CSV copy too', async () => {
+    const { files } = await backUp(client());
+    for (const table of await everyTable()) {
+      const { rows } = await db.query<{ name: string }>(`select column_name as name from information_schema.columns where table_schema = 'public' and table_name = $1`, [table]);
+      const heads = (files.get(`csv/${table}.csv`) ?? '').split('\r\n')[0]?.replace(/^﻿/, '').split(',') ?? [];
+      expect([table, rows.map((row) => row.name).filter((name) => !heads.includes(name))]).toEqual([table, []]);
+    }
   });
 
   it("holds Durga's party code and contacts (012) and the Rate Master (014) in the CSV copy too", async () => {

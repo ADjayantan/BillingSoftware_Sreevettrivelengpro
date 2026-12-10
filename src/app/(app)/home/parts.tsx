@@ -117,9 +117,9 @@ export function ToSend({ goods, waiting, fresh }: { goods: readonly GoodsRow[]; 
           {goods.map((row) => (
             <li key={row.id} className="flex items-center gap-3 border-b border-line py-3">
               <span className="spot max-[22.5rem]:hidden"><Icon name="truck" /></span>
-              <Link href={`/invoices/${row.invoice_id}`} prefetch={false} className="min-w-0 flex-1">
+              <Link href={row.invoice_id === null ? '/dispatch' : `/invoices/${row.invoice_id}`} prefetch={false} className="min-w-0 flex-1">
                 <b className="line-clamp-2 leading-snug font-semibold wrap-anywhere">{row.customer}</b>
-                <small className="block text-[13px] text-muted">{row.dc_no} · {row.items} item{row.items === 1 ? '' : 's'}</small>
+                <small className="block text-[13px] text-muted">{row.dc_no ?? row.invoice_no} · {row.items} item{row.items === 1 ? '' : 's'}</small>
               </Link>
               <Pill kind={STEP[row.status].kind} icon={STEP[row.status].icon}>{STEP[row.status].text}</Pill>
             </li>

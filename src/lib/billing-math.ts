@@ -22,6 +22,8 @@ export interface InvoiceLine {
   /** Selling rate for supply, agreed processing rate for job work. */
   unit_rate_paise: number;
   tax_rate_percent: string;
+  /** A charge billed as a line of its own: the discount is not on it. */
+  charge?: boolean;
   /** Costing metadata only. Never billed, so never read here. */
   raw_metal_cost_paise?: number;
 }
@@ -34,11 +36,13 @@ export interface InvoiceInput {
   delivery_charge_paise: number;
   delivery_taxable: boolean;
   freight_paid_by: FreightPayer;
+  /** Durga's Discount %, on the goods. */
+  discount_percent?: string;
 }
 
 export interface InvoiceAmounts {
   subtotal_paise: number;
-  /** Subtotal plus seller-billed packing and delivery. */
+  /** Subtotal less the discount, plus seller-billed packing and delivery. */
   taxable_value_paise: number;
   cgst_paise: number;
   sgst_paise: number;
@@ -58,8 +62,9 @@ export interface GstSplit {
 /** The same invoice with its GST attributed to each line, for storage, printing and GSTR-1. */
 export interface InvoiceDetail {
   amounts: InvoiceAmounts;
-  /** Parallel to input.lines. Lines plus charges add up to the invoice GST exactly. */
-  lines: (GstSplit & { line_total_paise: number })[];
+  discount_paise: number;
+  /** Parallel to input.lines. Lines plus charges add up to the invoice GST exactly, the lines' discounts to the discount. */
+  lines: (GstSplit & { line_total_paise: number; discount_paise: number })[];
   charges: GstSplit;
   /** One entry per numeric GST rate, in order of first appearance. */
   rates: (GstSplit & { tax_rate_percent: string; taxable_paise: number })[];
@@ -148,13 +153,18 @@ export function wholePiecesForWeight(spec: WeightSpec, kg: string): number {
   return toSafeNumber((weight.n * mass.d) / (weight.d * mass.n), 'piece count');
 }
 
-function lineExtension(line: InvoiceLine, label: string): bigint {
+type Extension = Pick<InvoiceLine, 'billing_unit' | 'quantity' | 'unit_rate_paise'>;
+
+function lineExtension(line: Extension, label: string): bigint {
   if (line.billing_unit !== 'pcs' && line.billing_unit !== 'kg') fail(`${label}: unknown billing unit`);
   const quantity = parsePositive(line.quantity, `${label} quantity`);
   if (line.billing_unit === 'pcs' && quantity.n % quantity.d !== 0n) fail(`${label}: pieces must be whole`);
   const rate = parsePaise(line.unit_rate_paise, `${label} rate`);
   return roundHalfUp(quantity.n * rate, quantity.d);
 }
+
+/** What one line comes to, before any discount or tax. */
+export const linePaise = (line: Extension): number => toSafeNumber(lineExtension(line, 'line'), 'line total');
 
 /** Splits `total` by weight, largest remainder first, so the parts always add up to it. */
 function allocate(total: bigint, weights: bigint[]): bigint[] {
@@ -186,24 +196,29 @@ export function calculateInvoiceDetail(input: InvoiceInput): InvoiceDetail {
 
   // Tax is rounded per numeric GST rate, so '18' and '18.00' must share a bucket.
   const buckets = new Map<string, { rate: Fraction; label: string; base: bigint; members: number[] }>();
-  const extensions: bigint[] = [];
-  let subtotal = 0n;
+  const extensions = input.lines.map((line, index) => lineExtension(line, `line ${index + 1}`));
+  const subtotal = extensions.reduce((sum, extension) => sum + extension, 0n);
+  // Once, on the goods together; then shared out over them.
+  const goods = extensions.map((extension, i) => (input.lines[i]?.charge ? 0n : extension));
+  const off = parseDecimal(input.discount_percent ?? '0', 'discount');
+  if (off.n >= 100n * off.d) fail('discount must be less than 100%');
+  const discount = roundHalfUp(goods.reduce((sum, value) => sum + value, 0n) * off.n, off.d * 100n);
+  const discounts = allocate(discount, goods);
+  const taxed = extensions.map((extension, i) => extension - (discounts[i] ?? 0n));
   input.lines.forEach((line, index) => {
     const label = `line ${index + 1}`;
-    const extension = lineExtension(line, label);
+    const base = taxed[index] ?? 0n;
     const rate = parseDecimal(line.tax_rate_percent, `${label} GST rate`);
     if (rate.n > 100n * rate.d) fail(`${label}: GST rate cannot exceed 100%`);
     const divisor = gcd(rate.n, rate.d);
     const key = `${rate.n / divisor}/${rate.d / divisor}`;
     const bucket = buckets.get(key);
     if (bucket) {
-      bucket.base += extension;
+      bucket.base += base;
       bucket.members.push(index);
     } else {
-      buckets.set(key, { rate, label: line.tax_rate_percent, base: extension, members: [index] });
+      buckets.set(key, { rate, label: line.tax_rate_percent, base, members: [index] });
     }
-    extensions.push(extension);
-    subtotal += extension;
   });
 
   const packing = parsePaise(input.packing_charge_paise, 'packing charge');
@@ -238,7 +253,7 @@ export function calculateInvoiceDetail(input: InvoiceInput): InvoiceDetail {
     if (intraState) halfTax += head;
     else igst += head;
     // billedCharges is only ever non-zero when there is a single bucket.
-    const parts = allocate(head, [...members.map((i) => extensions[i] ?? 0n), billedCharges]);
+    const parts = allocate(head, [...members.map((i) => taxed[i] ?? 0n), billedCharges]);
     members.forEach((i, at) => {
       lineTax[i] = parts[at] ?? 0n;
     });
@@ -246,7 +261,7 @@ export function calculateInvoiceDetail(input: InvoiceInput): InvoiceDetail {
     rates.push({ tax_rate_percent: label, taxable_paise: toSafeNumber(base, 'taxable value'), ...split(head) });
   }
 
-  const taxable = subtotal + billedCharges;
+  const taxable = subtotal - discount + billedCharges;
   const exactTotal = taxable + 2n * halfTax + igst;
   const grandTotal = roundHalfUp(exactTotal, 100n) * 100n;
 
@@ -262,8 +277,10 @@ export function calculateInvoiceDetail(input: InvoiceInput): InvoiceDetail {
   };
   return {
     amounts,
+    discount_paise: toSafeNumber(discount, 'discount'),
     lines: extensions.map((extension, i) => ({
       line_total_paise: toSafeNumber(extension, 'line total'),
+      discount_paise: toSafeNumber(discounts[i] ?? 0n, 'discount'),
       ...split(lineTax[i] ?? 0n),
     })),
     charges: split(chargeTax),
@@ -556,17 +573,47 @@ export function rateNet(terms: RateTerms): RateNet {
   };
 }
 
+/** num / 10^places as a plain decimal, without trailing zeros. */
+function plainDecimal(num: bigint, places: number): string {
+  const digits = num.toString().padStart(places + 1, '0');
+  const cut = digits.length - places;
+  return places === 0 ? digits : `${digits.slice(0, cut)}.${digits.slice(cut)}`.replace(/\.?0+$/, '');
+}
+const placesOf = ({ d }: Fraction): number => d.toString().length - 1;
+
 /** The tax % of an item for a party: half CGST and half SGST in Tamil Nadu, else IGST (an SEZ unit is '97'). */
 export function splitGst(gst_percent: string, state_code: string): { cgst: string; sgst: string; igst: string } {
-  const { n, d } = parseDecimal(gst_percent, 'GST %');
-  // n / d, or half of it, as a plain decimal without trailing zeros: d is a power of ten.
-  const plain = (num: bigint, places: number): string => {
-    const digits = num.toString().padStart(places + 1, '0');
-    const cut = digits.length - places;
-    return places === 0 ? digits : `${digits.slice(0, cut)}.${digits.slice(cut)}`.replace(/\.?0+$/, '');
-  };
-  const places = d.toString().length - 1;
-  if (state_code !== HOME_STATE) return { cgst: '0', sgst: '0', igst: plain(n, places) };
-  const half = plain(5n * n, places + 1);
+  const percent = parseDecimal(gst_percent, 'GST %');
+  if (state_code !== HOME_STATE) return { cgst: '0', sgst: '0', igst: plainDecimal(percent.n, placesOf(percent)) };
+  const half = plainDecimal(5n * percent.n, placesOf(percent) + 1);
   return { cgst: half, sgst: half, igst: '0' };
 }
+
+/** What a box typed by a person comes to; null while it is nothing that can be worked out. */
+function orNothing<T>(work: () => T): T | null {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof BillingMathError) return null;
+    throw error;
+  }
+}
+
+/** The GST % whose half, CGST or SGST, is typed in Durga's tax box. */
+export const gstOfHalf = (percent: string): string | null =>
+  orNothing(() => {
+    const half = parseDecimal(percent, 'tax %');
+    return plainDecimal(2n * half.n, placesOf(half));
+  });
+
+/** Durga's Rate Generation: rupees for each mm of a stud's length, less a discount, as a rate in paise. */
+export const rateOfLength = (typed: { rate: string; length_mm: string; discount_percent: string }): number | null =>
+  orNothing(() => {
+    const rate = parsePositive(typed.rate, 'rate');
+    const length = parsePositive(typed.length_mm, 'length');
+    const discount = parseDecimal(typed.discount_percent, 'discount');
+    const left = 100n * discount.d - discount.n;
+    // (100 − discount) / 100 of a rupee is 100 − discount paise.
+    const paise = left <= 0n ? 0n : roundHalfUp(rate.n * length.n * left, rate.d * length.d * discount.d);
+    return paise === 0n ? null : toSafeNumber(paise, 'rate');
+  });

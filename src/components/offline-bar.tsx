@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatTime } from '@/lib/india';
+import { loadInvoice } from '@/lib/invoice-door';
 import { decimalToPaise, formatInr } from '@/lib/money';
 import { offlineEngine, type OfflineEngine } from '@/lib/offline';
 import type { DraftRecord, NewCustomerRecord, QueueRecord, QueueSummary } from '@/lib/offline-db';
@@ -62,7 +63,7 @@ export function OfflineBar() {
         };
         stops = [loaded.start(), loaded.watchQueue(tell), loaded.watchDrafts(setDrafts)];
       }
-      void startServiceWorker();
+      void startServiceWorker(loadInvoice);
     });
     return () => {
       left = true;

@@ -82,20 +82,34 @@ try {
     await issue('jobwork', { bill_type: 'job_work', lines: [line({ description: 'Threading M12 both ends', hsn_sac: '998873', billing_unit: 'kg', quantity: '480.5', rate: '12' })], returns: [{ lot_id: lot.id, returned_weight_kg: '480.5', scrap_weight_kg: '15', pieces: 5400, declared_value: '5000.50', goods_description: '12 mm rods threaded', close: true }] }),
     await issue('tamil', { customer_id: tamil.id, lines: [line({ description: 'குண்டூசி & studs “M12” × 80 mm · ½' })] }),
   ];
+  // Durga's Delivery Challan, made before its bill (017): a short one, and one of sixty lines.
+  const stud = (await api('/api/stud-items?q=SS%20304%20Stud')).data.rows[0];
+  const challan = async (name, count) => {
+    const lines = Array.from({ length: count }, (_, i) => ({ id: null, stud_item_id: stud.id, description: stud.name, hsn_sac: stud.hsn_sac, billing_unit: 'pcs', quantity: String(i + 1), rate: '42.50', ref_no: `PO/${1187 + i}`, ref_date: today }));
+    const reply = await api('/api/deliveries', 'POST', { client_challan_id: crypto.randomUUID(), dc_date: today, customer_id: tn.id, lines });
+    if (reply.error) throw new Error(`${name}: ${JSON.stringify(reply.error)}`);
+    return { name, id: reply.data.delivery_id };
+  };
+  const challans = [await challan('challan', 3), await challan('challan-sixty', 60)];
+  // Only a job-work bill that gives material back has a challan of its own.
+  const jobs = [
+    ...bills.map(({ name, id }) => ({ name, id, query: 'docs=invoice' })),
+    ...bills.filter(({ name }) => name === 'jobwork').map(({ name, id }) => ({ name, id, query: 'docs=dc' })),
+    ...bills.filter(({ name }) => ['ordinary', 'sixty', 'jobwork'].includes(name)).map(({ name, id }) => ({ name, id, query: 'docs=both&copies=all' })),
+    ...challans.map(({ name, id }) => ({ name, id, query: 'challan=1&copies=all' })),
+  ];
   const results = [];
-  for (const bill of bills) {
+  for (const { name, id, query } of jobs) {
     for (const paper of ['a4', 'a5']) {
-      for (const query of ['docs=invoice', 'docs=dc', ...(bill.name === 'ordinary' || bill.name === 'sixty' ? ['docs=both&copies=all'] : [])]) {
-        await go(`${APP}/invoices/${bill.id}/print?paper=${paper}&${query}`, `document.querySelectorAll('.sheet').length > 0`);
-        const sheets = await run(`document.querySelectorAll('.sheet').length`);
-        const { data } = await cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: false, displayHeaderFooter: true });
-        const file = `${bill.name}-${paper}-${query.replace(/\W+/g, '_')}.pdf`;
-        writeFileSync(join(out, file), Buffer.from(data, 'base64'));
-        const pdf = Buffer.from(data, 'base64').toString('latin1');
-        const pages = (pdf.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
-        const boxes = [...new Set([...pdf.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)].map((m) => m[1].trim()))];
-        results.push({ file, sheets, pages, boxes });
-      }
+      await go(`${APP}/invoices/${id}/print?paper=${paper}&${query}`, `document.querySelectorAll('.sheet').length > 0`);
+      const sheets = await run(`document.querySelectorAll('.sheet').length`);
+      const { data } = await cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: false, displayHeaderFooter: true });
+      const file = `${name}-${paper}-${query.replace(/\W+/g, '_')}.pdf`;
+      writeFileSync(join(out, file), Buffer.from(data, 'base64'));
+      const pdf = Buffer.from(data, 'base64').toString('latin1');
+      const pages = (pdf.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
+      const boxes = [...new Set([...pdf.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)].map((m) => m[1].trim()))];
+      results.push({ file, sheets, pages, boxes });
     }
   }
   let bad = 0;

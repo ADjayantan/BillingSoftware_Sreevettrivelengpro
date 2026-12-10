@@ -128,6 +128,15 @@ async function receive(customer: string, amount: string, mode: string, reference
   return rows[0]!.receipt_id;
 }
 
+/** A challan of some pieces at 1.50, before any bill. */
+async function challan(customer: string, date: string, quantity: string): Promise<string> {
+  const payload = {
+    client_challan_id: randomUUID(), dc_date: date, customer_id: customer,
+    lines: [{ stud_item_id: md.studItemId, description: 'M12 x 150 Stud', hsn_sac: '731815', billing_unit: 'pcs', quantity, unit_rate: '1.50', line_total: (Number(quantity) * 1.5).toFixed(2), ref_no: 'PO-7', ref_date: date }],
+  };
+  return (await queryAs<{ delivery_id: string }>(db, ACTORS.staff, 'select delivery_id from public.save_challan($1::jsonb)', [JSON.stringify(payload)]))[0]!.delivery_id;
+}
+
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-23T06:00:00Z') });
   db = await createTestDb();
@@ -157,6 +166,9 @@ beforeAll(async () => {
   await receive(sakthi, '1500.00', 'bank_transfer', 'UTR 9', [{ due: bills.b6, adjusted: '1180.00' }], '320.00');
   await receive(md.tnCustomerId, '250.00', 'cash', null, [{ due: 'opening', adjusted: '250.00' }], '0.00');
   bills.b7 = await bill(sakthi, '2026-11-22', 1);
+  // Challans made before any bill (017): Annai's, and one of Sakthi's that was cancelled.
+  await challan(annai, '2026-11-19', '500');
+  await queryAs(db, ACTORS.staff, 'select public.cancel_challan($1, $2)', [await challan(sakthi, '2026-11-20', '70'), 'wrong party']);
 });
 afterAll(async () => {
   vi.useRealTimers();
@@ -166,7 +178,8 @@ afterAll(async () => {
 describe('the drop-downs', () => {
   it('give the bills of the year in number order, the parties by code and by name, the products', async () => {
     expect((await choices('bills')).map((choice) => choice.code)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `INV/26-27/000${n}`));
-    expect((await choices('challans')).map((choice) => choice.code)).toHaveLength(7);
+    // The job-work bill's, and those made alone; a bill of goods has none of its own.
+    expect((await choices('challans')).map((choice) => choice.code)).toEqual([1, 2, 3].map((n) => `DC/26-27/000${n}`));
     expect((await choices('parties-code')).map((choice) => choice.code)).toEqual(['A001', 'B001', 'K001', 'M001', 'S001']);
     expect((await choices('parties-name')).map((choice) => choice.name)).toEqual([
       'Annai Steels', 'Bharat Fasteners Pvt Ltd', 'Kavin Forge', 'Murugan Engineering Works', 'Sakthi Auto',
@@ -182,7 +195,7 @@ describe('the sales reports agree with the database', () => {
   it('Sales Register by INVOICE DATE: every figure, the cancelled bill listed and not counted', async () => {
     const doc = await report('sales-register', inMonth('INVOICE DATE'));
     expect(grand(doc).slice(5).map(paise)).toEqual([
-      await dbPaise(`select sum(subtotal + packing_charge + delivery_charge)::text as sum ${live}`),
+      await dbPaise(`select sum(subtotal - discount_amount + packing_charge + delivery_charge)::text as sum ${live}`),
       await dbPaise(`select sum(cgst)::text as sum ${live}`),
       await dbPaise(`select sum(sgst)::text as sum ${live}`),
       await dbPaise(`select sum(igst)::text as sum ${live}`),
@@ -219,10 +232,16 @@ describe('the sales reports agree with the database', () => {
     expect(grand(byItem).slice(5, 7)).toEqual(['6,000', '799.014']);
 
     const challans = await report('dc-register', inMonth('DC DATE'));
-    const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from public.deliveries where dc_date between '2026-11-01' and '${TODAY}'`);
-    expect(challans.rows.slice(0, -1)).toHaveLength(rows[0]!.n);
-    expect(challans.rows.filter((row) => row.mark === 'CANCELLED')).toHaveLength(1);
-    expect(grand(challans).slice(8)).toEqual(['6,000', '799.014']);
+    expect(challans.rows.slice(0, -1).map((row) => [...row.cells.slice(1, 6), ...row.cells.slice(8), row.mark ?? ''])).toEqual([
+      ['DC/26-27/0001', '18/11/2026', 'K001', 'Kavin Forge', 'INV/26-27/0004', '1,000', '133.169', ''],
+      ['DC/26-27/0002', '19/11/2026', 'A001', 'Annai Steels', '', '500', '', ''],
+      ['DC/26-27/0003', '20/11/2026', 'S001', 'Sakthi Auto', '', '', '', 'CANCELLED'],
+    ]);
+    expect(grand(challans).slice(8)).toEqual(['1,500', '133.169']);
+    const names = await choices('parties-name');
+    const byName = await report('dc-register', { kind: 'range', for: 'PARTY NAME', from: names[0]!.id, to: names[2]!.id });
+    expect(groups(byName)).toEqual(['Annai Steels (A001)', 'Kavin Forge (K001)']);
+    expect(grand(byName).slice(8)).toEqual(['1,500', '133.169']);
   });
 });
 
@@ -329,6 +348,16 @@ describe('the master reports', () => {
     const items = await choices('items-code');
     const products = await report('item-master', { kind: 'range', for: 'ITEM CODE', from: items[0]!.id, to: items.at(-1)!.id });
     expect(products.rows.map((row) => row.cells[1])).toEqual(['M12X150-EN8']);
+  });
+});
+
+describe('a challan that was billed', () => {
+  it('has the number of its bill in the DC Register', async () => {
+    const { rows } = await db.query<{ id: string }>('select t.id from public.delivery_items as t join public.deliveries as d on d.id = t.delivery_id where d.customer_id = $1', [annai]);
+    const line = goodsLine(md, { qty_pieces: 500, total_weight_kg: null, unit_rate: '1.5000', line_total: '750.00', cgst_amount: '67.50', sgst_amount: '67.50', igst_amount: '0.00', order_mode: 'DC', source_id: rows[0]!.id, ref_no: 'PO-7', ref_date: '2026-11-19' });
+    await bill(annai, '2026-11-23', 0.75, { items: [line] });
+    const doc = await report('dc-register', inMonth('DC DATE'));
+    expect(doc.rows.find((row) => row.cells[1] === 'DC/26-27/0002')?.cells.slice(5)).toEqual(['INV/26-27/0008', '', 'Own vehicle', '500', '']);
   });
 });
 

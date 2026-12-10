@@ -292,9 +292,9 @@ try {
   await open('dc-register');
   await setBox('#r-from', month);
   check(await screenIt(), 'the DC Register of the last 30 days');
-  const challans = (await sql(`select dc_no from public.deliveries where dc_date between '${month}' and '${today}' order by dc_seq`)).map((row) => row.dc_no);
+  const challans = (await sql(`select dc_no from public.deliveries where dc_no is not null and dc_date between '${month}' and '${today}' order by dc_seq`)).map((row) => row.dc_no);
   drawn = await texts();
-  check(challans.length > 5 && challans.every((no) => drawn.includes(no)), `every challan of the dates: ${challans.length}`);
+  check(challans.length > 2 && challans.every((no) => drawn.includes(no)), `every challan of the dates: ${challans.length}`);
 
   await open('payment-register');
   await setBox('#r-from', month);

@@ -34,7 +34,7 @@ describe('P.O. number and date', () => {
 
   it('a date needs a number, and both must make sense', async () => {
     expect(await pgError(issue({ po_date: '2026-11-18' }))).toMatchObject({ code: '23514' });
-    expect(await pgError(issue({ po_no: 'x'.repeat(41) }))).toMatchObject({ code: '23514' });
+    expect(await pgError(issue({ po_no: 'x'.repeat(201) }))).toMatchObject({ code: '23514' });
     expect(await pgError(issue({ po_no: 'A', po_date: '18.11.2026' }))).toMatchObject({ code: '22023' });
     expect(await pgError(issue({ po_no: 'A', po_date: '1926-11-18' }))).toMatchObject({ code: '23514' });
     expect(await pgError(issue({ po_no: 'A', po_date: 'infinity' }))).toMatchObject({ code: '22023' });

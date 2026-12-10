@@ -12,6 +12,9 @@ export function focusNext(target: HTMLElement): void {
   if (next instanceof HTMLInputElement && next.type !== 'date' && next.type !== 'checkbox') next.select();
 }
 
+/** Enter by itself, for a box that does something else with it than go to the next one. */
+export const isEnter = (event: KeyboardEvent): boolean => event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
 /**
  * Enter moves on, as on a desk calculator; from the last field it lands on Save.
  * Widgets that use Enter themselves (an open suggestion list) call preventDefault first.

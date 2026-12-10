@@ -18,9 +18,9 @@ export interface MonthData {
   /** Bills of other months that this month's challans belong to. */
   elsewhere: BookInvoice[];
   items: BookItem[];
-  /** The challans of this month's bills. */
+  /** How the goods of this month's bills went. */
   deliveries: BookDelivery[];
-  /** The challans dated in this month. */
+  /** What went in this month: with a bill, or on a challan of its own (017). */
   sentNow: BookDelivery[];
   returns: BookReturn[];
   /** Payments by the day the money came. */
@@ -78,12 +78,14 @@ const MODE = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', cheque:
 export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
   const invoices = [...data.invoices].sort((a, b2) => a.invoice_seq - b2.invoice_seq);
   const heads = new Map([...data.invoices, ...data.elsewhere].map((invoice) => [invoice.id, invoice]));
-  const head = (row: { invoice_id: string }): BookInvoice => {
-    const found = heads.get(row.invoice_id);
+  const headOf = (id: string): BookInvoice => {
+    const found = heads.get(id);
     if (!found) throw new Error('a row without its bill'); // the worker tries again
     return found;
   };
-  const itemsOf = Map.groupBy(data.items, (item) => item.invoice_id);
+  const head = (row: BookItem): BookInvoice => headOf(row.invoice_id);
+  // They are read by id: the lines of a bill go back into its own order.
+  const itemsOf = Map.groupBy([...data.items].sort((a, b2) => a.line_no - b2.line_no), (item) => item.invoice_id);
   const challanOf = new Map(data.deliveries.map((delivery) => [delivery.invoice_id, delivery]));
   const name = monthName(data.month);
   const made = [name, data.company, `made by StudFlow on ${formatTime(Date.parse(asOf))}`].filter(Boolean).join(' · ');
@@ -94,7 +96,11 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
     sumPaise((itemsOf.get(invoice.id) ?? []).filter((item) => chargeOf(item) === kind).map((item) => decimalToPaise(item.line_total)));
   const packing = (invoice: BookInvoice): string => paiseToDecimal(sumPaise([decimalToPaise(invoice.packing_charge), charges(invoice, 'Packing')]));
   const freight = (invoice: BookInvoice): string => paiseToDecimal(sumPaise([decimalToPaise(invoice.delivery_charge), charges(invoice, 'Freight')]));
-  const beforeGst = (invoice: BookInvoice): string => paiseToDecimal(sumPaise([invoice.subtotal, invoice.packing_charge, invoice.delivery_charge].map(decimalToPaise)));
+  const beforeGst = (invoice: BookInvoice): string =>
+    paiseToDecimal(sumPaise([invoice.subtotal, `-${invoice.discount_amount}`, invoice.packing_charge, invoice.delivery_charge].map(decimalToPaise)));
+  /** Its own challan (job work), or those its goods went out on before it. */
+  const challansOf = (invoice: BookInvoice): string | null =>
+    [...new Set([challanOf.get(invoice.id), ...(itemsOf.get(invoice.id) ?? [])].flatMap((row) => row?.dc_no ?? []))].join(', ') || null;
   const dcOnly = (delivery: BookDelivery | undefined): string | null =>
     delivery?.freight_paid_by === 'buyer_to_pay' && decimalToPaise(delivery.freight_amount) > 0 ? delivery.freight_amount : null;
   const balance = (invoice: BookInvoice): number =>
@@ -115,11 +121,12 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
     ['Phone', 'text', 14, (i) => i.customer_snapshot.phone],
     ['State', 'text', 18, (i) => `${stateLabel(i.place_of_supply)}${i.is_sez ? ' · SEZ' : ''}`],
     ['Address', 'text', 30, (i) => orNull(i.customer_snapshot.address)],
-    ['DC no', 'text', 16, (i) => challanOf.get(i.id)?.dc_no ?? null],
+    ['DC no', 'text', 16, challansOf],
     ['P.O. no', 'text', 16, (i) => i.po_no],
     ['P.O. date', 'date', 13, (i) => i.po_date],
     ['Lines', 'whole', 7, (i) => (itemsOf.get(i.id) ?? []).length],
     ['Items ₹', 'money', 14, (i) => paiseToDecimal(charges(i, null))],
+    ['Discount ₹', 'money', 12, (i) => i.discount_amount],
     ['Packing ₹', 'money', 12, packing],
     ['Freight on bill ₹', 'money', 17, freight],
     ['Before GST ₹', 'money', 14, beforeGst],
@@ -137,12 +144,12 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
     ['Note', 'text', 24, (i) => orNull(i.notes)],
   ], invoices, {
     isVoid: (i) => i.cancelled_at !== null, except: CANCELLED, totalLabel: 'Total without cancelled',
-    sums: Object.fromEntries(['Items ₹', 'Packing ₹', 'Freight on bill ₹', 'Before GST ₹', 'CGST ₹', 'SGST ₹', 'IGST ₹', 'Round-off ₹', 'Final amount ₹', 'Received ₹', 'Balance ₹', 'Freight on DC only ₹'].map((title) => [title, 'money' as const])),
-    empty: 'No bills this month.', notes: [made, warning, 'Freight on DC only: paid by the customer to the driver. It is on the challan, not on the bill.'],
+    sums: Object.fromEntries(['Items ₹', 'Discount ₹', 'Packing ₹', 'Freight on bill ₹', 'Before GST ₹', 'CGST ₹', 'SGST ₹', 'IGST ₹', 'Round-off ₹', 'Final amount ₹', 'Received ₹', 'Balance ₹', 'Freight on DC only ₹'].map((title) => [title, 'money' as const])),
+    empty: 'No bills this month.', notes: [made, warning, 'Freight on DC only: paid by the customer to the driver. It is not in the amount of the bill.'],
   });
 
   // ---- Items -------------------------------------------------------------------
-  const lines = invoices.flatMap((invoice) => [...(itemsOf.get(invoice.id) ?? [])].sort((a, b2) => a.line_no - b2.line_no));
+  const lines = invoices.flatMap((invoice) => itemsOf.get(invoice.id) ?? []);
   const items = sheet<BookItem>('Items', [
     ['Invoice no', 'text', 17, (l) => head(l).invoice_no],
     ['Date', 'date', 13, (l) => head(l).invoice_date],
@@ -158,6 +165,7 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
     ['Rate ₹', 'rate', 12, (l) => l.unit_rate],
     ['Per', 'text', 6, (l) => l.billing_unit],
     ['Amount ₹', 'money', 14, (l) => l.line_total],
+    ['Discount ₹', 'money', 12, (l) => l.discount_amount],
     ['GST %', 'number', 8, (l) => l.tax_rate_percent],
     ['CGST ₹', 'money', 12, (l) => l.cgst_amount],
     ['SGST ₹', 'money', 12, (l) => l.sgst_amount],
@@ -165,25 +173,26 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
     ['Status', 'text', 12, (l) => (head(l).cancelled_at === null ? 'Issued' : CANCELLED)],
   ], lines, {
     isVoid: (l) => head(l).cancelled_at !== null, except: CANCELLED, totalLabel: 'Total without cancelled',
-    sums: { 'Amount ₹': 'money', 'CGST ₹': 'money', 'SGST ₹': 'money', 'IGST ₹': 'money' },
+    sums: { 'Amount ₹': 'money', 'Discount ₹': 'money', 'CGST ₹': 'money', 'SGST ₹': 'money', 'IGST ₹': 'money' },
     empty: 'No bills this month.', notes: ['One row per line. Sales are counted on the Bills sheet, once per bill; packing and freight that are not lines are there too.'],
   });
 
   // ---- Dispatch & Job Work -------------------------------------------------------
   type Sent = { delivery: BookDelivery; back: BookReturn | null };
   const backOf = Map.groupBy(data.returns, (row) => row.delivery_id);
+  const billOf = (delivery: BookDelivery): BookInvoice | null => (delivery.invoice_id === null ? null : headOf(delivery.invoice_id));
   const sent = [...data.sentNow]
-    .sort((a, b2) => a.dc_date.localeCompare(b2.dc_date) || a.dc_seq - b2.dc_seq)
+    .sort((a, b2) => a.dc_date.localeCompare(b2.dc_date) || (a.dc_seq ?? 0) - (b2.dc_seq ?? 0) || (billOf(a)?.invoice_seq ?? 0) - (billOf(b2)?.invoice_seq ?? 0))
     .flatMap((delivery): Sent[] => [{ delivery, back: null }, ...[...(backOf.get(delivery.id) ?? [])].sort((a, b2) => a.line_no - b2.line_no).map((back) => ({ delivery, back }))]);
-  const isOff = ({ delivery, back }: Sent): boolean => head(delivery).cancelled_at !== null || (back !== null && back.reversed_at !== null);
+  const isOff = ({ delivery, back }: Sent): boolean => (billOf(delivery) ?? delivery).cancelled_at !== null || (back !== null && back.reversed_at !== null);
   const challan = (value: (delivery: BookDelivery) => string | null) => (row: Sent): string | null => (row.back === null ? value(row.delivery) : null);
   const material = (value: (back: BookReturn) => string | number | null) => (row: Sent): string | number | null => (row.back === null ? null : value(row.back));
   const dispatch = sheet<Sent>('Dispatch & Job Work', [
     ['Kind', 'text', 18, (r) => (r.back === null ? 'Dispatch' : 'Job work returned')],
     ['DC no', 'text', 16, (r) => r.delivery.dc_no],
     ['DC date', 'date', 13, (r) => r.delivery.dc_date],
-    ['Invoice no', 'text', 17, (r) => head(r.delivery).invoice_no],
-    ['Customer', 'text', 30, (r) => head(r.delivery).customer_snapshot.name],
+    ['Invoice no', 'text', 17, (r) => billOf(r.delivery)?.invoice_no ?? null],
+    ['Customer', 'text', 30, (r) => (billOf(r.delivery) ?? r.delivery).customer_snapshot?.name ?? null],
     ['Deliver to', 'text', 24, challan((d) => orNull(d.delivery_address))],
     ['Transport', 'text', 16, challan((d) => TRANSPORT[d.transport_mode])],
     ['Vehicle no', 'text', 14, challan((d) => d.vehicle_no)],
@@ -209,7 +218,7 @@ export function monthWorkbook(data: MonthData, asOf: string): Uint8Array {
   ], sent, {
     isVoid: isOff, except: CANCELLED, totalLabel: 'Total without cancelled',
     sums: { 'Freight on DC only ₹': 'money', 'Returned kg': 'kg', 'Scrap kg': 'kg', 'Goods value ₹': 'money' },
-    empty: 'Nothing was sent this month.', notes: ['By the date of the challan. Goods value is the customer’s own material: it is not a sale.'],
+    empty: 'Nothing was sent this month.', notes: ['By the day the goods went. A challan made before its bill has no invoice number here: the bill says the challan. Goods value is the customer’s own material: it is not a sale.'],
   });
 
   // ---- Receipts ------------------------------------------------------------------

@@ -669,7 +669,7 @@ export async function archiveInvoiceDocumentToDrive(
     });
 
     let dcUpload: DriveUploadResult | null = null;
-    if (delivery) {
+    if (delivery?.dc_no) {
       const dcPrintDocs = buildDocuments(doc, { documents: 'dc', copies: 'original' });
       if (dcPrintDocs.length > 0) {
         const dcPeriod = getVaultPeriodFolders(delivery.dc_date);
@@ -832,30 +832,33 @@ export async function uploadDeliveryProofToDrive(params: {
 
   const { data: deliveryRows, error: delErr } = await db
     .from('deliveries')
-    .select('id,invoice_id,dc_no,dc_date')
+    .select('id,invoice_id,dc_no,dc_date,customer_snapshot')
     .eq('id', deliveryId)
     .limit(1);
   if (delErr) throw delErr;
+  const named = z.looseObject({ name: z.string() });
   const delivery = z
-    .array(z.object({ id: z.uuid(), invoice_id: z.uuid(), dc_no: z.string(), dc_date: z.string() }))
+    .array(z.object({ id: z.uuid(), invoice_id: z.uuid().nullable(), dc_no: z.string().nullable(), dc_date: z.string(), customer_snapshot: named.nullable() }))
     .parse(deliveryRows ?? [])[0];
   if (!delivery) {
     throw new Error('Delivery challan not found.');
   }
 
-  const { data: invRows, error: invErr } = await db
-    .from('invoices')
-    .select('customer_snapshot')
-    .eq('id', delivery.invoice_id)
-    .limit(1);
-  if (invErr) throw invErr;
-  const customerName =
-    z
-      .array(z.object({ customer_snapshot: z.looseObject({ name: z.string() }) }))
-      .parse(invRows ?? [])[0]?.customer_snapshot.name ?? 'Customer';
+  // A challan made before its bill has its own party; a bill's goods may have gone without a challan.
+  let bill: { invoice_no: string; customer_snapshot: { name: string } } | undefined;
+  if (delivery.invoice_id !== null) {
+    const { data: invRows, error: invErr } = await db
+      .from('invoices')
+      .select('invoice_no,customer_snapshot')
+      .eq('id', delivery.invoice_id)
+      .limit(1);
+    if (invErr) throw invErr;
+    [bill] = z.array(z.object({ invoice_no: z.string(), customer_snapshot: named })).parse(invRows ?? []);
+  }
+  const customerName = (delivery.customer_snapshot ?? bill?.customer_snapshot)?.name ?? 'Customer';
 
   const { fyFolder, monthFolder } = getVaultPeriodFolders(delivery.dc_date);
-  const fileName = buildDeliveryProofFileName(delivery.dc_no, customerName, normalizedMime);
+  const fileName = buildDeliveryProofFileName(delivery.dc_no ?? bill?.invoice_no ?? delivery.id, customerName, normalizedMime);
 
   const uploaded = await uploadFileToVaultFolder({
     folderSegments: [fyFolder, monthFolder, 'Delivery_Proofs'],

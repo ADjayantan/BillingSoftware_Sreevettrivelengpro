@@ -6,10 +6,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import { createClient as createSupabase } from '@supabase/supabase-js';
 import * as f from '@/lib/bill-form';
 import { billSheets } from '@/lib/bill-sheets';
-import { buildDocuments, type PrintDocument } from '@/lib/print-documents';
+import { buildChallan, buildDocuments, type PrintDocument } from '@/lib/print-documents';
 import { sampleBill } from '@/lib/sample-bill';
 import type { InvoiceDocument } from '@/lib/schemas/invoices';
 import type { Customer, JobWorkLot } from '@/lib/schemas/masters';
+import type { ChallanFound } from '@/lib/schemas/orders';
 import { ACTORS, TEST_TODAY, createTestDb, seedMasterData, type MasterData } from './db/harness';
 import { pgliteFetch } from './support/postgrest';
 
@@ -41,18 +42,35 @@ async function call<T>(handler: unknown, json?: unknown, params: Record<string, 
 const newForm = (type: f.BillType = 'supply'): f.BillForm => f.newBill(`OFFLINE-${crypto.randomUUID()}`, TEST_TODAY, type);
 const line = (key: number, over: Partial<f.FormLine>): f.FormLine => ({ ...f.typeGst(f.blankLine(key, 'supply'), '18'), ...over });
 
-async function issue(form: f.BillForm): Promise<InvoiceDocument> {
+/** `over`: what Durga's tax box and its Order Mode add to the draft (017). */
+async function issue(form: f.BillForm, over: Record<string, unknown> = {}): Promise<InvoiceDocument> {
   const preview = f.previewBill(form);
   if ('problem' in preview) throw new Error(preview.problem);
   const { POST } = await import('@/app/api/invoices/sync/route');
   const { GET } = await import('@/app/api/invoices/[id]/route');
-  const saved = await call<{ invoice_id: string }>(POST, f.toDraft(form, preview.bill));
+  const saved = await call<{ invoice_id: string }>(POST, { ...f.toDraft(form, preview.bill), ...over });
   return call<InvoiceDocument>(GET, undefined, { id: saved.invoice_id });
+}
+
+/** A challan made on its own, before any bill (017). */
+async function challan(customer: Customer, lines: Record<string, unknown>[], over: Record<string, unknown> = {}): Promise<ChallanFound> {
+  const { POST } = await import('@/app/api/deliveries/route');
+  const { GET } = await import('@/app/api/deliveries/[id]/route');
+  const goods = { stud_item_id: md.studItemId, description: 'M12 x 150 Stud', hsn_sac: '731815', billing_unit: 'pcs', quantity: '1000', rate: '1.5', ref_no: 'PO-7', ref_date: '2026-11-18' };
+  const saved = await call<{ delivery_id: string }>(POST, { client_challan_id: crypto.randomUUID(), dc_date: TEST_TODAY, customer_id: customer.id, lines: lines.map((one) => ({ ...goods, ...one })), ...over });
+  return call<ChallanFound>(GET, undefined, { id: saved.delivery_id });
 }
 
 const sum = (doc: PrintDocument, label: string): (string | null)[] => doc.sums.filter((row) => row.label === label).map((row) => row.amount);
 const value = (rows: readonly { label: string; value: string }[], label: string): string | undefined => rows.find((row) => row.label === label)?.value;
 const ref = (doc: PrintDocument, label: string): string[] => doc.refs.filter((row) => row.label === label).map((row) => `${row.value} dt ${row.date}`);
+/** A bill of goods: one paper, as in Durga. Its challan, if there is one, was made before it. */
+const only = (doc: InvoiceDocument): PrintDocument => {
+  const [invoice, ...more] = buildDocuments(doc, { documents: 'both', copies: 'original' });
+  if (!invoice || more.length > 0) throw new Error('expected the invoice alone');
+  return invoice;
+};
+/** A job-work bill that gives material back: the bill and its challan. */
 const pair = (doc: InvoiceDocument): [PrintDocument, PrintDocument] => {
   const [invoice, dc] = buildDocuments(doc, { documents: 'both', copies: 'original' });
   if (!invoice || !dc) throw new Error('expected an invoice and a challan');
@@ -79,9 +97,9 @@ afterAll(async () => {
 });
 
 describe('print acceptance cases', () => {
-  it('TN supply: ₹1,239.00 with words, both references matching', async () => {
+  it('TN supply: ₹1,239.00 with words, and no challan', async () => {
     const doc = await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Studs M12', quantity: '10', rate: '100' })], packing: '20', freight: '30' });
-    const [invoice, dc] = pair(doc);
+    const invoice = only(doc);
     expect(invoice.sums).toEqual([
       { label: 'SUB TOTAL', rate: '', base: '', amount: '1,000.00' },
       { label: 'Packing', rate: '', base: '', amount: '20.00' },
@@ -96,16 +114,13 @@ describe('print acceptance cases', () => {
     expect(invoice.words).toEqual({ label: 'Rupees', value: 'One Thousand Two Hundred Thirty-Nine Only' });
     expect(invoice.items).toEqual([{ code: '731815', codeNote: '', description: 'Studs M12', detail: '', third: '100.00', thirdNote: '/pc', fourth: '10 PCS', fourthNote: '', amount: '1,000.00' }]);
     expect(invoice).toMatchObject({ kind: 'invoice', title: 'TAX INVOICE', subtitle: '', number: doc.invoice.invoice_no, issueDate: '23 Nov 2026', copyLabel: 'Original for Recipient', stamp: '', rows: [] });
-    expect(ref(invoice, 'DC No.')).toEqual([`${dc.number} dt 23.11.26`]);
-    expect(ref(dc, 'Invoice No.')).toEqual([`${invoice.number} dt 23.11.26`]);
-    expect(ref(invoice, 'P. O. No.')).toEqual([' dt ']); // always there, as in the book
-    expect(dc).toMatchObject({ kind: 'challan', title: 'DELIVERY CHALLAN', subtitle: 'SALE DISPATCH', total: null, words: null, sums: [], bank: [] }); // a challan never asks for payment
-    expect(dc.items).toEqual([{ code: '731815', codeNote: '', description: 'Studs M12', detail: '', third: '10 PCS', thirdNote: '', fourth: '', fourthNote: '', amount: null }]);
-    expect(value(dc.rows, 'Value')).toBe(`As per invoice ${invoice.number}`);
+    expect(ref(invoice, 'DC No.')).toEqual([' dt ']); // always there, as in the book
+    expect(ref(invoice, 'P. O. No.')).toEqual([' dt ']);
+    expect(buildDocuments(doc, { documents: 'dc', copies: 'all' })).toEqual([]);
   });
 
   it('an ordinary bill has the five sums of the book, and nothing else', async () => {
-    const [invoice] = pair(await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Studs M12', quantity: '3', rate: '3.33' })] }));
+    const invoice = only(await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Studs M12', quantity: '3', rate: '3.33' })] }));
     expect(invoice.sums.map((row) => [row.label, row.rate, row.amount])).toEqual([['SUB TOTAL', '', '9.99'], ['CGST', '9%', '0.90'], ['SGST', '9%', '0.90'], ['IGST', '', null], ['R. Off', '', '0.21']]);
     expect(invoice.notes).toEqual([]);
     expect(invoice.facts).toEqual([{ label: 'Place of supply', value: 'Tamil Nadu (33)' }, { label: 'Reverse charge', value: 'No' }, { label: 'Due date', value: '23 Dec 2026' }]);
@@ -115,19 +130,106 @@ describe('print acceptance cases', () => {
     expect(invoice.signatures).toEqual([{ organisation: 'Demo Stud Works', role: 'Authorised Signatory', hint: '', own: true }]);
   });
 
-  it('Kerala, To-Pay: ₹1,204.00, and the DC carries the ₹30.00 buyer payment', async () => {
+  it('Kerala, To-Pay: ₹1,204.00, and the ₹30.00 the buyer pays beside it', async () => {
     const doc = await issue({
       ...newForm(), customer: kerala, lines: [line(1, { text: 'Studs M12', quantity: '10', rate: '100' })], packing: '20', freight: '30', freightPaidBy: 'buyer_to_pay',
     });
-    const [invoice, dc] = pair(doc);
+    const invoice = only(doc);
     expect(invoice.items.map((item) => item.description)).toEqual(['Studs M12', 'Packing charges']);
     expect(invoice.sums.map((row) => [row.label, row.rate, row.amount])).toEqual([
       ['SUB TOTAL', '', '1,020.00'], ['CGST', '', null], ['SGST', '', null], ['IGST', '18%', '183.60'], ['R. Off', '', '0.40'],
     ]);
     expect(invoice.total?.amount).toBe('1,204.00');
-    expect(value(dc.rows, 'Payable directly by buyer · Freight')).toBe('₹30.00');
-    expect(dc.items.map((item) => item.description)).toEqual(['Studs M12']); // packing is not goods
-    expect(value(dc.facts, 'Place of supply')).toBe('Kerala (32)');
+    expect(value(invoice.facts, 'Freight, payable by buyer')).toBe('₹30.00');
+  });
+
+  it('a discount: off the goods, before the tax, in a row of its own', async () => {
+    const doc = await issue(
+      { ...newForm(), customer: local, lines: [line(1, { text: 'Studs M12', quantity: '10', rate: '100' }), line(2, { text: 'Bush', quantity: '10', rate: '50', gst: '12', gstFrom: 'hand' })] },
+      { discount_percent: '10', expected_total_paise: 156_600 },
+    );
+    // 1000 - 100 at 18% = 162; 500 - 50 at 12% = 54; 1350 + 216 = 1566.
+    const invoice = only(doc);
+    expect(invoice.sums.map((row) => [row.label, row.rate, row.base, row.amount])).toEqual([
+      ['SUB TOTAL', '', '', '1,500.00'], ['Discount', '10%', '', '-150.00'], ['Taxable value', '', '', '1,350.00'],
+      ['CGST', '9%', 'on 900.00', '81.00'], ['SGST', '9%', 'on 900.00', '81.00'], ['CGST', '6%', 'on 450.00', '27.00'], ['SGST', '6%', 'on 450.00', '27.00'],
+      ['IGST', '', '', null], ['R. Off', '', '', '0.00'],
+    ]);
+    expect(invoice.items.map((item) => item.amount)).toEqual(['1,000.00', '500.00']);
+    expect(invoice.total?.amount).toBe('1,566.00');
+  });
+
+  it('who carries it, when it was ready and when it left', async () => {
+    const bill = (): f.BillForm => {
+      const form = newForm();
+      return { ...form, customer: local, lines: [line(1, { text: 'Studs', quantity: '1', rate: '100' })], transport: { ...form.transport, transport_mode: 'transporter', vehicle_no: 'TN38AB1234' } };
+    };
+    const said = only(await issue(bill(), { transport: 'KPN Parcel Service', prepared_time: '2026-11-23T00:05', dispatched_time: '2026-11-23T17:30' })).facts.slice(3);
+    expect(said).toEqual([
+      { label: 'Transport', value: 'KPN Parcel Service' }, { label: 'Vehicle', value: 'TN38AB1234' },
+      { label: 'Prepared', value: '23 Nov 2026, 12:05 AM' }, { label: 'Dispatched', value: '23 Nov 2026, 5:30 PM' },
+    ]);
+    expect(only(await issue(bill())).facts.slice(3)).toEqual([{ label: 'Transport', value: 'Transporter' }, { label: 'Vehicle', value: 'TN38AB1234' }]);
+  });
+
+  it('the challans its goods went out on: one beside the numbers, several in a note', async () => {
+    const challans = [await challan(local, [{}]), await challan(local, [{ ref_no: 'PO-8', ref_date: '2026-11-19' }, {}])];
+    const [first, second] = challans as [ChallanFound, ChallanFound];
+    const bill = (lines: ChallanFound['lines']): Promise<InvoiceDocument> => issue(
+      { ...newForm(), customer: local, lines: lines.map((_, i) => line(i + 1, { text: 'M12 x 150 Stud', quantity: '1000', rate: '1.5' })) },
+      {
+        lines: lines.map((from) => ({ stud_item_id: md.studItemId, description: from.description, hsn_sac: from.hsn_sac, billing_unit: 'pcs', quantity: '1000', rate: '1.5', gst_rate: '18', order_mode: 'DC', source_id: from.id, ref_no: from.ref_no, ref_date: from.ref_date })),
+      },
+    );
+    const one = only(await bill(first.lines));
+    expect(ref(one, 'DC No.')).toEqual([`${first.delivery.dc_no} dt 23.11.26`]);
+    expect(ref(one, 'P. O. No.')).toEqual(['PO-7 dt 18.11.26']);
+    expect(one.notes).toEqual([]);
+
+    const two = [await challan(local, [{}]), second];
+    const several = only(await bill(two.flatMap((each) => each.lines)));
+    expect(ref(several, 'DC No.')).toEqual(['As below dt ']);
+    expect(several.notes).toEqual([{ label: 'DC No.', value: two.map((each) => `${each.delivery.dc_no} dt 23.11.26`).join(', ') }]);
+    expect(ref(several, 'P. O. No.')).toEqual(['PO-7, PO-8 dt ']);
+  });
+
+  it('a challan made before its bill: the goods, what they are worth, and no tax', async () => {
+    const nut = (await db.query<{ id: string }>(`insert into public.stud_items (name, hsn_sac, gst_rate_percent) values ('Hex Nut', '7318', 18) returning id`)).rows[0]!.id;
+    const found = await challan(kerala, [{}, { stud_item_id: nut, description: 'Hex Nut', hsn_sac: '7318', billing_unit: 'kg', quantity: '25.5', rate: '96', ref_no: 'PO-9' }, { quantity: '500' }]);
+    const { PATCH } = await import('@/app/api/deliveries/[id]/route');
+    await PATCH(new Request('http://localhost/api/x', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ transport_mode: 'transporter', vehicle_no: 'KL07A1', driver_name: 'Kumar', driver_phone: '9876500000' }) }), { params: Promise.resolve({ id: found.delivery.id }) });
+    const { GET } = await import('@/app/api/deliveries/[id]/route');
+    const [dc, ...more] = buildChallan(await call<ChallanFound>(GET, undefined, { id: found.delivery.id }), 'original');
+    expect(more).toEqual([]);
+    expect(dc).toMatchObject({
+      kind: 'challan', title: 'DELIVERY CHALLAN', subtitle: 'SALE DISPATCH', copyLabel: 'Original for Consignee', stamp: '', number: found.delivery.dc_no, issueDate: '23 Nov 2026',
+      issuer: { name: 'Demo Stud Works' }, to: { role: 'Deliver to,', name: 'Kochi Marine', address: 'Kochi', state: 'Kerala (32)' }, notes: [], sums: [], bank: [],
+      heads: { code: 'HSN CODE', third: 'PIECES', fourth: 'NET KG', amount: 'VALUE', split: true },
+      total: { label: 'VALUE OF GOODS', amount: '4,698.00' }, words: { label: 'Value of goods, Rupees', value: 'Four Thousand Six Hundred Ninety-Eight Only' },
+      rows: [{ label: 'Total pieces', value: '1,500' }, { label: 'Total kg', value: '25.5' }],
+    });
+    expect(dc!.refs).toEqual([{ label: 'P. O. No.', value: 'PO-7, PO-9', date: '' }]);
+    expect(dc!.items).toEqual([
+      { code: '731815', codeNote: '', description: 'M12 x 150 Stud', detail: '', third: '1,000 PCS', thirdNote: '', fourth: '', fourthNote: '', amount: '1,500.00' },
+      { code: '7318', codeNote: '', description: 'Hex Nut', detail: '', third: '', thirdNote: '', fourth: '25.5', fourthNote: '', amount: '2,448.00' },
+      { code: '731815', codeNote: '', description: 'M12 x 150 Stud', detail: '', third: '500 PCS', thirdNote: '', fourth: '', fourthNote: '', amount: '750.00' },
+    ]);
+    expect(dc!.facts).toEqual([
+      { label: 'Reason', value: 'Sale' }, { label: 'Place of supply', value: 'Kerala (32)' }, { label: 'Mode', value: 'Transporter' }, { label: 'Vehicle No', value: 'KL07A1' }, { label: 'Driver', value: 'Kumar' },
+      { label: 'Driver Phone', value: '98765 00000' }, { label: 'LR No', value: 'Pending' }, { label: 'Status', value: 'Pending' },
+    ]);
+    expect(dc!.signatures).toEqual([
+      { organisation: 'Kochi Marine', role: 'Received by', hint: 'Name · Signature · Date', own: false },
+      { organisation: 'Demo Stud Works', role: 'Dispatched by', hint: '', own: true },
+    ]);
+  });
+
+  it('a challan’s copies, and one that was cancelled', async () => {
+    const found = await challan(local, [{}]);
+    expect(buildChallan(found, 'all').map((one) => one.copyLabel)).toEqual(['Original for Consignee', 'Duplicate for Transporter', 'Triplicate for Consigner']);
+    expect(ref(buildChallan(found, 'original')[0]!, 'P. O. No.')).toEqual(['PO-7 dt 18.11.26']);
+    const [gone] = buildChallan({ ...found, cancelled: true, cancelled_at: '2026-11-23T20:30:00Z', cancellation_reason: 'wrong buyer' }, 'original');
+    expect(gone).toMatchObject({ stamp: 'CANCELLED', notes: [{ label: 'CANCELLED', value: 'on 24 Nov 2026 · wrong buyer', strong: true }] });
   });
 
   it('several GST rates: each with its base, on each line its own, and the rows add up', async () => {
@@ -135,7 +237,7 @@ describe('print acceptance cases', () => {
       ...newForm(), customer: local,
       lines: [line(1, { text: 'Studs', quantity: '100', rate: '42.50' }), line(2, { text: 'Bush', quantity: '200', rate: '6.25', gst: '12', gstFrom: 'hand' }), line(3, { text: 'Free of tax', quantity: '1', rate: '15.35', gst: '0', gstFrom: 'hand' })],
     });
-    const [invoice] = pair(doc);
+    const invoice = only(doc);
     expect(invoice.sums.map((row) => [row.label, row.rate, row.base, row.amount])).toEqual([
       ['SUB TOTAL', '', '', '5,515.35'],
       ['CGST', '9%', 'on 4,250.00', '382.50'], ['SGST', '9%', 'on 4,250.00', '382.50'],
@@ -148,7 +250,7 @@ describe('print acceptance cases', () => {
   });
 
   it('a bill that is all 0% says so', async () => {
-    const [invoice] = pair(await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Exempt', quantity: '1', rate: '100', gst: '0', gstFrom: 'hand' })] }));
+    const invoice = only(await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Exempt', quantity: '1', rate: '100', gst: '0', gstFrom: 'hand' })] }));
     expect(invoice.sums.map((row) => [row.label, row.rate, row.amount])).toEqual([['SUB TOTAL', '', '100.00'], ['CGST', '0%', '0.00'], ['SGST', '0%', '0.00'], ['IGST', '', null], ['R. Off', '', '0.00']]);
   });
 
@@ -156,26 +258,15 @@ describe('print acceptance cases', () => {
     const { GET } = await import('@/app/api/stud-items/[id]/route');
     const stud = await call<Parameters<typeof f.pickStud>[1]>(GET, undefined, { id: md.studItemId });
     const form = newForm();
-    const [invoice, dc] = pair(await issue({
+    const invoice = only(await issue({
       ...form, customer: local, poNo: '4500012/A', poDate: '2026-11-18', notes: 'Handle with care',
       lines: [f.typeGst({ ...f.pickStud(f.blankLine(1, 'supply'), stud, 'supply'), quantity: '1000', rate: '1.5' }, '18'), line(2, { text: 'By weight', unit: 'kg', quantity: '25.5', rate: '96' })],
       transport: { ...form.transport, vehicle_no: 'TN38AB1234', driver_name: 'Kumar', driver_phone: '9876500000', lr_number: 'LR/7', delivery_address: 'Plot 88, Bengaluru' },
     }));
     expect(invoice.items.map((item) => [item.third, item.thirdNote, item.fourth, item.fourthNote])).toEqual([['1.50', '/pc', '1,000 PCS', '133.169 kg'], ['96.00', '/kg', '25.5 KGS', '']]);
     expect(ref(invoice, 'P. O. No.')).toEqual(['4500012/A dt 18.11.26']);
-    expect(ref(dc, 'P. O. No.')).toEqual(['4500012/A dt 18.11.26']);
     expect(invoice.notes).toEqual([{ label: 'Delivery at', value: 'Plot 88, Bengaluru' }, { label: 'Note', value: 'Handle with care' }]);
     expect(invoice.facts.slice(3)).toEqual([{ label: 'Vehicle', value: 'TN38AB1234' }, { label: 'Driver', value: 'Kumar · 98765 00000' }, { label: 'LR No', value: 'LR/7' }]);
-    expect(dc.to).toMatchObject({ role: 'Deliver to,', address: 'Plot 88, Bengaluru' });
-    expect(dc.facts).toEqual([
-      { label: 'Reason', value: 'Sale' }, { label: 'Mode', value: 'Own vehicle' }, { label: 'Vehicle No', value: 'TN38AB1234' }, { label: 'Driver', value: 'Kumar' },
-      { label: 'Driver Phone', value: '98765 00000' }, { label: 'LR No', value: 'LR/7' }, { label: 'Status', value: 'Pending' },
-    ]);
-    expect(dc.items.map((item) => [item.third, item.fourth])).toEqual([['1,000 PCS', '133.169'], ['', '25.5']]);
-    expect(dc.signatures).toEqual([
-      { organisation: 'Kovai Fasteners', role: 'Received by', hint: 'Name · Signature · Date', own: false },
-      { organisation: 'Demo Stud Works', role: 'Dispatched by', hint: '', own: true },
-    ]);
   });
 
   it('job-work return: labour on the invoice, goods and weights on the DC', async () => {
@@ -190,7 +281,9 @@ describe('print acceptance cases', () => {
     expect(invoice).toMatchObject({ title: 'TAX INVOICE', subtitle: 'JOB WORK', heads: { code: 'SAC CODE' } });
     expect(invoice.items[0]).toMatchObject({ code: '998873', fourth: '480.5 KGS', third: '12.00', thirdNote: '/kg', amount: '5,766.00' });
     expect(ref(invoice, 'Party DC')).toEqual(['KF/101 dt 23.11.26']);
-    expect(dc).toMatchObject({ title: 'DELIVERY CHALLAN', subtitle: 'JOB-WORK RETURN', heads: { amount: 'VALUE', split: true } });
+    expect(ref(invoice, 'DC No.')).toEqual([`${dc.number} dt 23.11.26`]);
+    expect(ref(dc, 'Invoice No.')).toEqual([`${invoice.number} dt 23.11.26`]);
+    expect(dc).toMatchObject({ kind: 'challan', title: 'DELIVERY CHALLAN', subtitle: 'JOB-WORK RETURN', to: { role: 'Principal / deliver to,' }, heads: { amount: 'VALUE', split: true }, sums: [], bank: [] }); // a challan never asks for payment
     expect(dc.items).toEqual([{ code: '7318', codeNote: '', description: '12 mm rods · MS', detail: 'Party DC KF/101 dt 23.11.26', third: '5,400 PCS', thirdNote: '', fourth: '480.500', fourthNote: '', amount: '5,000.50' }]);
     expect(dc.rows).toEqual([
       { label: 'Inward kg', value: '500.000' },
@@ -224,13 +317,17 @@ describe('print acceptance cases', () => {
   it('SEZ: its declaration stands out, and the tax is IGST', async () => {
     const { POST } = await import('@/app/api/customers/route');
     const sez = await call<Customer>(POST, { name: 'SEZ Unit', gstin: '33AAGCT5678C1ZA', phone: '', state_code: '33', is_sez: true, credit_days: 0, address: 'SEZ', opening_balance: '0' });
-    const [invoice] = pair(await issue({ ...newForm(), customer: sez, lines: [line(1, { text: 'Stud', quantity: '10', rate: '10' })] }));
+    const invoice = only(await issue({ ...newForm(), customer: sez, lines: [line(1, { text: 'Stud', quantity: '10', rate: '10' })] }));
     expect(sum(invoice, 'IGST')).toEqual(['18.00']);
     expect(invoice.notes).toEqual([{ label: '', value: 'Supply to SEZ unit / developer for authorised operations on payment of integrated tax', strong: true }]);
   });
 
   it('a cancelled bill says so on both papers', async () => {
-    const doc = await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Stud', quantity: '1', rate: '1' })] });
+    const lot = await receive(local, 'KF/301', '10');
+    const doc = await issue({
+      ...newForm('job_work'), customer: local, lots: [lot], lines: [{ ...f.typeGst(f.blankLine(1, 'job_work'), '18'), text: 'Threading', unit: 'kg', quantity: '10', rate: '12' }],
+      returns: { [lot.id]: { ...f.blankReturn, returned: '10' } },
+    });
     doc.invoice = { ...doc.invoice, cancelled_at: '2026-11-23T20:30:00Z', cancellation_reason: 'wrong buyer' };
     const [invoice, dc] = pair(doc);
     expect(invoice).toMatchObject({ stamp: 'CANCELLED', notes: [{ label: 'CANCELLED', value: 'on 24 Nov 2026 · wrong buyer', strong: true }] }); // IST
@@ -239,27 +336,28 @@ describe('print acceptance cases', () => {
 
   it('the head comes from the snapshot: all of it, or what an older bill has', async () => {
     const doc = await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Stud', quantity: '1', rate: '1' })] });
-    expect(pair(doc)[0].issuer).toEqual({ name: 'Demo Stud Works', tagline: '', addresses: ['1 Test Road, Coimbatore 641001'], contact: ['Mobile : 90000 00000'], gstin: '33AAECS2468R1ZS' });
+    expect(only(doc).issuer).toEqual({ name: 'Demo Stud Works', tagline: '', addresses: ['1 Test Road, Coimbatore 641001'], contact: ['Mobile : 90000 00000'], gstin: '33AAECS2468R1ZS' });
     doc.invoice.supplier_snapshot = {
       ...doc.invoice.supplier_snapshot, tagline: 'Mfrs : Studs', address: '1 Test Road,\r\n Coimbatore', factory_address: '2 Works Road', office_phone: '0422 - 1234567', phone: '+919000000000', email: 'a@example.com', bank_branch: 'Main',
     };
-    const [invoice] = pair(doc);
+    const invoice = only(doc);
     expect(invoice.issuer).toMatchObject({
       tagline: 'Mfrs : Studs', addresses: ['Office : 1 Test Road, Coimbatore', 'Factory : 2 Works Road'],
       contact: ['Office : 0422 - 1234567', 'Mobile : +91 90000 00000', 'E-mail : a@example.com'],
     });
     expect(invoice.bank.map((row) => row.label)).toEqual(['BANK NAME', 'BRANCH', 'ACCOUNT No.', 'IFS CODE']);
     doc.invoice.supplier_snapshot = { ...doc.invoice.supplier_snapshot, bank_account_no: null };
-    expect(pair(doc)[0].bank).toEqual([]);
+    expect(only(doc).bank).toEqual([]);
   });
 
   it('copies are labelled as the law wants them', async () => {
     const doc = await issue({ ...newForm(), customer: local, lines: [line(1, { text: 'Stud', quantity: '1', rate: '1' })] });
-    expect(buildDocuments(doc, { documents: 'both', copies: 'all' }).map((one) => one.copyLabel)).toEqual([
-      'Original for Recipient', 'Duplicate for Transporter', 'Triplicate for Supplier', 'Original for Consignee', 'Duplicate for Transporter', 'Triplicate for Consigner',
-    ]);
+    expect(buildDocuments(doc, { documents: 'both', copies: 'all' }).map((one) => one.copyLabel)).toEqual(['Original for Recipient', 'Duplicate for Transporter', 'Triplicate for Supplier']);
     doc.invoice = { ...doc.invoice, bill_type: 'job_work' };
-    expect(buildDocuments(doc, { documents: 'invoice', copies: 'all' }).map((one) => one.copyLabel)).toEqual(['Original for Recipient', 'Duplicate for Supplier']);
+    doc.delivery = { ...doc.delivery!, dc_no: 'DC/26-27/0077' };
+    expect(buildDocuments(doc, { documents: 'both', copies: 'all' }).map((one) => one.copyLabel)).toEqual([
+      'Original for Recipient', 'Duplicate for Supplier', 'Original for Consignee', 'Duplicate for Transporter', 'Triplicate for Consigner',
+    ]);
   });
 });
 

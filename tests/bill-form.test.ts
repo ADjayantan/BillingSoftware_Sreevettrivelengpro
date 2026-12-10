@@ -428,11 +428,13 @@ describe('the buyer’s order (P.O.)', () => {
     expect(billDraft.safeParse({ ...draftOf({}), po_no: 'A', po_date: '18.11.2026' }).success).toBe(false);
   });
 
-  it('is kept with the draft, and alone makes it worth keeping', () => {
+  it('alone makes a draft worth keeping, and is the Ref No of its lines when it is opened again', () => {
     const form = { ...f.newBill(TEMP, '2026-11-23'), poNo: '45' };
     expect(f.isEmptyForm(form)).toBe(false);
     expect(f.isEmptyForm(f.newBill(TEMP, '2026-11-23'))).toBe(true);
-    expect(f.reviveForm(JSON.parse(JSON.stringify(form)), '2026-11-24')).toMatchObject({ poNo: '45', poDate: '' });
+    const revived = f.reviveForm(JSON.parse(JSON.stringify(form)), '2026-11-24');
+    expect(revived).toMatchObject({ poNo: '', poDate: '', lines: [{ refNo: '45', refDate: '2026-11-24' }] });
+    expect(revived && f.isEmptyForm(revived)).toBe(false);
     expect(f.reviveForm({ tempId: TEMP, type: 'supply', lines: [] }, '2026-11-24')).toMatchObject({ poNo: '', poDate: '' });
   });
 });

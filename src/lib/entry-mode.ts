@@ -99,11 +99,11 @@ export function findTarget(text: string, today: string): { number: string } | { 
 }
 
 /**
- * A challan's or a payment's number as the database writes it (private.format_document_no): the series,
+ * An order's, a challan's or a payment's number as the database writes it (private.format_document_no): the series,
  * the year, the count in at least 4 digits, 16 letters in all. A bare number is in this financial year's
  * series. Null for anything else.
  */
-export function seriesNumberOf(series: 'DC' | 'REC', text: string, today: string): string | null {
+export function seriesNumberOf(series: 'ORD' | 'DC' | 'REC', text: string, today: string): string | null {
   const typed = text.trim();
   const full = new RegExp(`^${series}/(\\d{2}-\\d{2})/(\\d{1,9})$`, 'i').exec(typed);
   if (!full && !/^\d{1,9}$/.test(typed)) return null;

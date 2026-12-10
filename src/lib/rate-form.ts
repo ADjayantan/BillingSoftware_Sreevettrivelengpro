@@ -5,6 +5,7 @@
  * figure comes from billing-math (rateNet, splitGst). Pure.
  */
 import { BillingMathError, rateNet, splitGst, type RateTerms } from './billing-math';
+import { dmy, unitWord, withSign } from './durga-text';
 import { taxStateCode } from './india';
 import { paiseToDecimal, rateText, trimZeros } from './money';
 import { plainPercent, productName } from './products';
@@ -59,7 +60,7 @@ export interface RateForm {
   taxFrom: 'item' | 'hand';
 }
 
-export const unitWord = (unit: 'pcs' | 'kg'): 'NOS' | 'KGS' => (unit === 'kg' ? 'KGS' : 'NOS');
+export { unitWord, withSign };
 
 export const blankRate = (today: string): RateForm => ({
   item: null, unit: 'pcs', purchaseUnit: '', factor: '', party: null, rate: '', date: today,
@@ -215,11 +216,6 @@ export function billTakes(form: RateForm): string {
   const takes = `A bill takes ${figures.bill} a ${unitWord(form.unit)}`;
   return figures.discount === '0.00' ? takes : `${takes}: the rate less the discount`;
 }
-
-/** Durga's Rounded Off: a sign before what is added, as her screen writes it. */
-export const withSign = (decimal: string): string => (decimal.startsWith('-') || decimal === '0.00' ? decimal : `+${decimal}`);
-
-const dmy = (isoDate: string): string => `${isoDate.slice(8, 10)}-${isoDate.slice(5, 7)}-${isoDate.slice(0, 4)}`;
 
 /**
  * A rate in Durga's list, her 21 columns: P Code | Party Name | Rate | Date | Discount | Net Amount |

@@ -75,7 +75,8 @@ try {
   await issue(0, 0, 30, [line(a, '100'), line(b, '40'), line(c, '25.5', 'kg'), line(d, '200')], { po_no: 'PO/1187', po_date: day(5), delivery: { vehicle_no: 'TN38AB1234', driver_name: 'Kumar' }, paid_now: { amount: '5000', mode: 'upi' } });
   await issue(0, 0, 30, [line(a, '250')]);
   await issue(7, 0, 14, [line(b, '60')]);
-  const goods = (await sql("select id, dc_no from public.deliveries order by dc_seq")).map((row) => row.id);
+  // A bill's own dispatch has no number since 017: in the order the bills were made.
+  const goods = (await sql('select d.id from public.deliveries as d join public.invoices as i on i.id = d.invoice_id order by i.invoice_seq')).map((row) => row.id);
   for (const id of goods.slice(0, 11)) await api(`/api/deliveries/${id}`, 'PATCH', { status: 'delivered' });
   await api(`/api/deliveries/${goods[11]}`, 'PATCH', { status: 'packed' });
   await api(`/api/deliveries/${goods[13]}`, 'PATCH', { status: 'dispatched', vehicle_no: 'TN66C9001' });
@@ -101,6 +102,23 @@ try {
   ok(await api('/api/expenses', 'POST', { expense_date: day(2), category: 'raw_material', supplier_id: sup1.id, supplier_name: sup1.name, bill_no: 'CBS/26-27/439', description: 'SS 410 16mm pump shaft rods', material_grade: 'SS 410', weight_kg: '210', taxable_amount: '31500.00', gst_amount: '5670.00', payment_mode: 'credit', payment_status: 'unpaid' }), 'exp2');
   ok(await api('/api/expenses', 'POST', { expense_date: day(1), category: 'tools', supplier_id: sup2.id, supplier_name: sup2.name, bill_no: 'KTD/882', description: 'M12 × 1.75 thread rolling die set & coolant oil', taxable_amount: '8500.00', gst_amount: '1530.00', payment_mode: 'upi', payment_status: 'paid' }), 'exp3');
   ok(await api('/api/expenses', 'POST', { expense_date: today, category: 'electricity', supplier_name: 'TANGEDCO (TNEB)', bill_no: 'EB-11/2026', description: 'Factory 3-phase electricity bill', taxable_amount: '14200.00', gst_amount: '0', payment_mode: 'bank_transfer', payment_status: 'paid' }), 'exp4');
+
+  // Durga's Customer Order, and challans before their bill (017): Kongu's first order is partly delivered.
+  const goodsLine = (stud, quantity, rate, ref_no, back) => ({ id: null, stud_item_id: stud.id, description: stud.name, hsn_sac: stud.hsn_sac, billing_unit: 'pcs', quantity, rate, ref_no, ref_date: day(back) });
+  const order = async (who, back, lines) => {
+    const input = { client_order_id: crypto.randomUUID(), order_date: day(back), customer_id: people[who].id, lines, discount_percent: '0', cgst_percent: '9', sgst_percent: '9', igst_percent: '0', other_charges: '0', expected_net_paise: 0 };
+    const refused = await api('/api/orders', 'POST', input);
+    const [, rupees, paise] = /₹([\d,]+)\.(\d\d)/.exec(refused.error.message);
+    return ok(await api('/api/orders', 'POST', { ...input, expected_net_paise: Number(rupees.replace(/,/g, '')) * 100 + Number(paise) }), 'order');
+  };
+  const challan = async (who, back, lines) => ok(await api('/api/deliveries', 'POST', { client_challan_id: crypto.randomUUID(), dc_date: day(back), customer_id: people[who].id, lines }), 'challan');
+  await order(4, 8, [goodsLine(a, '500', '42.00', 'PO/1187', 9), goodsLine(b, '200', '118.00', 'PO/1187', 9)]);
+  await order(4, 3, [goodsLine(d, '1000', '6.00', 'PO/1203', 4)]);
+  await order(1, 2, [goodsLine(a, '250', '42.50', 'BY PHONE', 2)]);
+  const [first] = ok(await api(`/api/pending?party=${people[4].id}&mode=ORDER`), 'pending').rows;
+  await challan(4, 6, [{ ...goodsLine(a, '150', '42.00', 'PO/1187', 9), order_mode: 'ORDER', order_item_id: first.source_id }]);
+  await challan(7, 1, [goodsLine(b, '40', '118.75', 'NC/55', 2)]);
+  await challan(2, 0, [goodsLine(d, '300', '6.25', 'BY PHONE', 0), goodsLine(a, '20', '42.50', 'BY PHONE', 0)]);
 
   console.log('filled:', (await sql('select count(*)::int as n from public.invoices'))[0].n, 'bills');
 } finally {

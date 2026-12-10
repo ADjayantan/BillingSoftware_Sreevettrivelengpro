@@ -54,6 +54,7 @@ export const reportBill = z.object({
   customer_id: c.id,
   customer_snapshot: z.looseObject({ name: z.string() }),
   subtotal: z.string(),
+  discount_amount: z.string(),
   packing_charge: z.string(),
   delivery_charge: z.string(),
   cgst: z.string(),
@@ -79,20 +80,33 @@ export const reportLine = z.object({
   billing_unit: z.enum(['pcs', 'kg']),
   unit_rate: z.string(),
   line_total: z.string(),
+  discount_amount: z.string(),
 });
 export type ReportLine = z.infer<typeof reportLine>;
 
+/** A challan: of a job-work bill, or made on its own before any bill (017): then it has its own party. */
 export const reportChallan = z.object({
   id: c.id,
-  invoice_id: c.id,
+  invoice_id: c.id.nullable(),
   dc_no: z.string(),
   fiscal_year: z.string(),
   dc_seq: z.number(),
   dc_date: z.string(),
   transport_mode: transportMode,
   vehicle_no: z.string().nullable(),
+  customer_id: c.id.nullable(),
+  customer_snapshot: z.looseObject({ name: z.string() }).nullable(),
+  cancelled_at: z.string().nullable(),
 });
 export type ReportChallan = z.infer<typeof reportChallan>;
+
+/** A line of a challan made before its bill. */
+export const reportSent = z.object({ id: c.id, delivery_id: c.id, billing_unit: z.enum(['pcs', 'kg']), quantity: z.string() });
+export type ReportSent = z.infer<typeof reportSent>;
+
+/** A line of a bill, made of such a line. */
+export const reportBilled = z.object({ id: c.id, invoice_id: c.id, delivery_item_id: c.id });
+export type ReportBilled = z.infer<typeof reportBilled>;
 
 /** A payment that came in (REC/<FY>/<seq>). */
 export const reportReceipt = z.object({

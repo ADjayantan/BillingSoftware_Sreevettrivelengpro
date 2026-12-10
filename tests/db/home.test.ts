@@ -9,7 +9,7 @@ const TODAY = '2026-11-23';
 let db: PGlite;
 let md: MasterData;
 /** 1770.00 each. */
-const bills: Record<string, { invoice_id: string; invoice_no: string; dc_no: string }> = {};
+const bills: Record<string, { invoice_id: string; invoice_no: string; dc_no: string | null }> = {};
 
 const issue = async (name: string, over: Payload, build = intraStatePayload): Promise<void> => {
   bills[name] = await syncInvoice(db, ACTORS.staff, build(md, over));
@@ -93,6 +93,7 @@ describe('finding bills', () => {
   it('finds by number, customer or P.O., in any case, and takes what is typed literally', async () => {
     expect(numbers(await find({ q: bills.late!.invoice_no.toLowerCase() }))).toEqual([bills.late!.invoice_no]);
     expect(numbers(await find({ q: 'BHARAT' }))).toEqual([bills.todayKa!.invoice_no]);
+    expect(numbers(await find({ q: 'b001' }))).toEqual([bills.todayKa!.invoice_no]); // the party's code, as Durga's lists (017)
     expect(numbers(await find({ q: '100%_a' }))).toEqual([bills.today!.invoice_no]);
     expect((await find({ q: '%' })).rows).toHaveLength(1); // the one P.O. with a % in it
     expect((await find({ q: '_' })).rows).toHaveLength(1);
@@ -119,8 +120,8 @@ describe('finding bills', () => {
     const [row] = (await find({ q: bills.lateAndPart!.invoice_no })).rows;
     expect(row).toEqual({
       id: bills.lateAndPart!.invoice_id, invoice_no: bills.lateAndPart!.invoice_no, bill_type: 'supply', invoice_date: '2026-11-10', due_date: '2026-11-15',
-      grand_total: '1770.00', amount_paid: '770.00', payment_status: 'partial', cancelled: false, po_no: null,
-      customer: 'Murugan Engineering Works', phone: '9876543210', supplier: 'Demo Stud Works',
+      subtotal: '1500.00', grand_total: '1770.00', amount_paid: '770.00', payment_status: 'partial', cancelled: false, po_no: null,
+      party_code: 'M001', customer: 'Murugan Engineering Works', phone: '9876543210', supplier: 'Demo Stud Works',
     });
     expect((await find({ show: 'cancelled' })).rows[0]).toMatchObject({ cancelled: true });
   });
@@ -203,15 +204,15 @@ describe('money that came in', () => {
 
 describe('goods to send', () => {
   it('are those of standing bills that did not arrive yet, oldest first', async () => {
-    const rows = await call<{ dc_no: string; status: string; customer: string; items: number; invoice_no: string; transport_mode: string; vehicle_no: string }[]>('goods_to_send', []);
+    const rows = await call<{ dc_no: string | null; status: string; customer: string; items: number; invoice_id: string; invoice_no: string; transport_mode: string; vehicle_no: string }[]>('goods_to_send', []);
     expect(rows).toHaveLength(9);
-    expect(rows.map((row) => row.dc_no)).not.toContain(bills.cancelled!.dc_no);
-    expect(rows.find((row) => row.dc_no === bills.todayKa!.dc_no)).toMatchObject({ customer: 'Bharat Fasteners Pvt Ltd', items: 1, invoice_no: bills.todayKa!.invoice_no, vehicle_no: 'TN38AB1234', status: 'pending', transport_mode: 'own_vehicle' });
-    await queryAs(db, ACTORS.staff, `update public.deliveries set status = 'delivered' where dc_no = $1`, [bills.today!.dc_no]);
-    await queryAs(db, ACTORS.staff, `update public.deliveries set status = 'dispatched' where dc_no = $1`, [bills.late!.dc_no]);
-    const left = await call<{ dc_no: string; status: string }[]>('goods_to_send', []);
+    expect(rows.map((row) => row.invoice_no)).not.toContain(bills.cancelled!.invoice_no);
+    expect(rows.find((row) => row.invoice_id === bills.todayKa!.invoice_id)).toMatchObject({ dc_no: null, customer: 'Bharat Fasteners Pvt Ltd', items: 1, invoice_no: bills.todayKa!.invoice_no, vehicle_no: 'TN38AB1234', status: 'pending', transport_mode: 'own_vehicle' });
+    await queryAs(db, ACTORS.staff, `update public.deliveries set status = 'delivered' where invoice_id = $1`, [bills.today!.invoice_id]);
+    await queryAs(db, ACTORS.staff, `update public.deliveries set status = 'dispatched' where invoice_id = $1`, [bills.late!.invoice_id]);
+    const left = await call<{ invoice_id: string; status: string }[]>('goods_to_send', []);
     expect(left).toHaveLength(8);
-    expect(left.find((row) => row.dc_no === bills.late!.dc_no)?.status).toBe('dispatched');
+    expect(left.find((row) => row.invoice_id === bills.late!.invoice_id)?.status).toBe('dispatched');
     // On the way is not waiting any more.
     expect(await call('home_figures', [TODAY])).toMatchObject({ to_send: 7 });
   });

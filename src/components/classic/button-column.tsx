@@ -4,13 +4,16 @@ import { useEffect, useRef } from 'react';
 import { altLetter } from '@/lib/classic-keys';
 import { BUTTONS, openButtons, type EntryButton, type EntryMode } from '@/lib/entry-mode';
 
+/** The column's button that keeps what was typed: Save on a new paper, Update on one being changed. */
+export const SAVE_BUTTON = '.cbtn[data-alt="s"], .cbtn[data-alt="u"]';
+
 /**
  * Durga's button column (specs/durga-invoice-plan.md, task 4): nine buttons in Durga's order;
  * only those the mode opens work. Alt + the underlined letter presses an open one; its data-alt
  * makes the menu bar leave that letter alone, as Durga's buttons win over its menus. `skip`
  * lists letters the screen keeps itself (Alt+N: a new bill), so nothing happens twice.
  */
-export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without, also, hidden = [] }: {
+export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled = false, without, also = [], over = [], hidden = [] }: {
   mode: EntryMode;
   onPress: (button: EntryButton) => void;
   busy?: boolean;
@@ -21,13 +24,15 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   without?: readonly EntryButton[];
   /** Buttons this screen opens beyond Durga's mode (Payment Entry: New beside a payment shown). */
   also?: readonly EntryButton[];
+  /** Durga's item Update and Delete, aqua, which lie over the column's own while a line of the grid is being changed. */
+  over?: readonly EntryButton[];
   /**
    * Buttons Durga's screen does not have (the Rate Master: Edit, Update, Print): not drawn. Their Alt
    * letter still comes to onPress, which says why not, and keeps the menu bar's menu of that letter shut.
    */
   hidden?: readonly EntryButton[];
 }) {
-  const open = openButtons(mode, { cancelled, without, also });
+  const open = openButtons(mode, { cancelled, without, also: [...also, ...over] });
   const latest = useRef({ open, onPress, busy, skip, hidden });
   useEffect(() => {
     latest.current = { open, onPress, busy, skip, hidden };
@@ -53,7 +58,7 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
         const on = open.has(id) && !busy;
         const at = label.toLowerCase().indexOf(key.toLowerCase());
         return (
-          <button key={id} type="button" className="cbtn" disabled={!on} data-alt={on ? key.toLowerCase() : undefined} onClick={() => onPress(id)}>
+          <button key={id} type="button" className={over.includes(id) ? 'cbtn cbtn-item' : 'cbtn'} disabled={!on} data-alt={on ? key.toLowerCase() : undefined} onClick={() => onPress(id)}>
             <span>{label.slice(0, at)}<u>{label.charAt(at)}</u>{label.slice(at + 1)}</span>
           </button>
         );

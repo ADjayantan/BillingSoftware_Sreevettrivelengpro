@@ -376,37 +376,39 @@ try {
     packing: '0', transport: '0', purchase_unit: null, conversion_factor: null,
   });
   check(rise.data?.rate === '45.00', `a rate dated tomorrow: ${rise.data?.rate ?? JSON.stringify(rise.error)}`);
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv [data-place="customer"] input')`);
-  const entryRate = () => page.run(`document.querySelector('.cinv [data-entry-box="rate"] input')?.value ?? null`);
-  const entryItem = '.cinv [data-entry-box="text"] input';
-  await page.run(`document.querySelector('.cinv [data-place="customer"] input').focus()`);
+  const entryParty = '.cord.csi [data-place="party"] input';
+  const entryItem = '.cord.csi [data-place="item"] input';
+  const rateBox = '.cord.csi [data-box="rate"]';
+  await page.go(`${APP}/billing`, `document.querySelector('${entryParty}')`);
+  const entryRate = () => page.run(`document.querySelector('${rateBox}')?.value ?? null`);
+  await page.run(`document.querySelector('${entryParty}').focus()`);
   await type(murugan.party_code);
   await enter();
   await mouse(entryItem);
   await type(idOf(stud.product_no));
   await enter();
-  check(await until(`document.querySelector('.cinv [data-entry-box="rate"] input')?.value === '41.44'`), `Classic bill, ${murugan.party_code}: 41.44 a piece, not tomorrow's 45 (${await entryRate()})`);
+  check(await until(`document.querySelector('${rateBox}')?.value === '41.44'`), `Classic bill, ${murugan.party_code}: 41.44 a piece, not tomorrow's 45 (${await entryRate()})`);
   await picture('rate-classic-bill-1366');
   await retype(entryItem, idOf(stud.product_no));
   await enter();
-  await retype('.cinv [data-entry-box="rate"] input', '40');
-  await retype('.cinv [data-place="customer"] input', annai.party_code);
+  await retype(rateBox, '40');
+  await retype(entryParty, annai.party_code);
   await enter();
-  check(await until(`document.querySelector('.cinv [data-place="customer"] input')?.value === ${JSON.stringify(annai.name)}`) && (await entryRate()) === '40', `another party: the rate typed stays (${await entryRate()})`);
+  check(await until(`document.querySelector('.cord.csi .cdrop-name input')?.value === ${JSON.stringify(annai.name)}`) && (await entryRate()) === '40', `another party: the rate typed stays (${await entryRate()})`);
   await retype(entryItem, idOf(stud.product_no));
   await enter();
-  check(await until(`document.querySelector('.cinv [data-entry-box="rate"] input')?.value === '42.5'`), `${annai.party_code}, no rate of its own: the item's 42.50 (${await entryRate()})`);
+  check(await until(`document.querySelector('${rateBox}')?.value === '42.5'`), `${annai.party_code}, no rate of its own: the item's 42.50 (${await entryRate()})`);
   await alt('c');
   if (await asked(CLEAR_BILL)) await yes();
 
   // Offline (the cloud silent): this PC's copy keeps the items' own rates, so Murugan's stud is 42.50.
   for (let i = 0; i < 80 && (await inCopy(stud.id)) !== true; i += 1) await sleep(250);
   await local('down');
-  await retype('.cinv [data-place="customer"] input', murugan.party_code);
+  await retype(entryParty, murugan.party_code);
   await enter();
   await retype(entryItem, idOf(stud.product_no));
   await enter();
-  check(await until(`document.querySelector('.cinv [data-entry-box="rate"] input')?.value === '42.5'`),
+  check(await until(`document.querySelector('${rateBox}')?.value === '42.5'`),
     `the cloud silent, ${murugan.party_code}: the item's own 42.50 from this PC's copy (${await entryRate()})`);
   await local('up');
   await alt('c');

@@ -35,6 +35,9 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
   src/lib/bill-state.ts     the state of a bill in words; goods-steps.ts, queue-note.ts, pay-ways.ts likewise (pure)
   src/lib/payment-screen.ts Durga's Payment Entry: what it finds, shows and sends (pure); money-in.ts: the same
                             payments in easy English, on a bill's page
+  src/lib/order-form.ts     Durga's Customer Order (pure); challan-form.ts: her Delivery Challan; goods-entry.ts: the
+                            entry row of both; classic-entry.ts: her Sales Invoice's; pending.ts: what is pending
+  src/lib/invoice-door.ts   the one door to the Sales Invoice's code, as offline.ts is the offline engine's
   src/lib/password-form.ts  Durga's Password Change: its words and the password's length rule (pure);
                             signed-in.ts: who is signed in (016)
   src/lib/supabase/         server.ts (cookie session → RLS), client.ts (browser), admin.ts (secret key, cron/admin only)
@@ -66,10 +69,10 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
 - Weight (steel): `unit_weight_kg = (d² / 162.2) × (L / 1000)`; manual override sets `unit_weight_is_manual`.
 - GST: `place_of_supply = '33'` → CGST and SGST at rate/2 each, computed separately (so they are always equal); otherwise IGST only.
 - Charges: `delivery_taxable` → packing + delivery join the taxable value before GST. `freight_paid_by = 'buyer_to_pay'` → freight shows on the DC (`deliveries.freight_amount`) and the invoice `delivery_charge` is 0.
-- `grand_total = subtotal + packing + delivery + cgst + sgst + igst + round_off`, a round-off must land on a whole rupee, `|round_off| < 1`.
-- `sync_invoice` re-verifies what a direct `/rpc` call could forge: line = qty × rate (±½ paisa), subtotal = Σ lines, GST within 1 paisa per line of the declared rates. `billing-math.ts` must stay inside that band.
+- `grand_total = subtotal - discount + packing + delivery + cgst + sgst + igst + round_off`, a round-off must land on a whole rupee, `|round_off| < 1`.
+- `sync_invoice` re-verifies what a direct `/rpc` call could forge: line = qty × rate (±½ paisa), subtotal = Σ lines, the discount = Σ the lines' shares, GST within 1 paisa per line of the declared rates, what a challan or an order still has. `billing-math.ts` must stay inside that band.
 - Business dates are **Asia/Kolkata calendar dates**; FY runs Apr–Mar, labelled `26-27`. Never derive invoice dates/FY from UTC server time without converting.
-- Numbering: `INV/<FY>/<seq>` and `DC/<FY>/<seq>` (≥4 digits, ≤16 chars) are assigned **only** by Postgres at sync — gapless per FY, idempotent on `client_temp_id = 'OFFLINE-<uuid>'`. Every bill, online or offline, gets a `client_temp_id` and goes through the queue. One bill per transaction. A retry must re-send the **identical** payload: an edited one gets 409 (`23505`) naming the issued number.
+- Numbering: `INV/<FY>/<seq>` and `DC/<FY>/<seq>` (≥4 digits, ≤16 chars) are assigned **only** by Postgres at sync — gapless per FY, idempotent on `client_temp_id = 'OFFLINE-<uuid>'`. A DC number is only for a real challan (017, below). Every bill, online or offline, gets a `client_temp_id` and goes through the queue. One bill per transaction. A retry must re-send the **identical** payload: an edited one gets 409 (`23505`) naming the issued number.
 - `invoice_date`: today or up to 31 days back (IST). Older bills must be re-dated.
 - Invoices are never deleted (GST): cancel via `cancelled_at` + `cancellation_reason`; issued amounts must be immutable (`private.invoices_guard_issued`).
 
@@ -169,8 +172,8 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 
 ## Durga everywhere (`specs/durga-everywhere-plan.md`, approved 8 Dec 2026; before it `specs/sign-out-plan.md`)
 - One look at every width, phones too: Durga's. The server writes `<html data-look="classic">`. The viewport is `width=1024` with no initial scale (`app/layout.tsx`): a phone lays the page out 1024 px wide and the person zooms in. On the screen her frame is at least 1024 px (`.app`; a narrower window scrolls sideways, the status bar keeps to the window); in print it is never drawn (her rules sit in `@media screen`). No switch anywhere: `LOOK_SCRIPT` only takes away the `studflow-look` a PC kept before.
-- Durga's Sales Invoice is part of `/billing` itself (a plain import), so this PC's offline copy keeps it: the service worker keeps only the files the page names. On `/billing` only what needs the cloud anyway loads later: the bill list, and Find and Edit (`found-bill-work.ts`, the one file there that reaches `bill-reopen.ts`).
-- Every other Durga screen loads when opened (`LoadScreen`, `components/load-screen.tsx`): "Opening…", then her screen, or the one line "This screen did not load. Check the internet, then press F5." (`SCREEN_NOT_LOADED`).
+- Durga's Sales Invoice comes through one door (`loadInvoice`, `invoice-door.ts`): `/billing` draws it in `LoadScreen`, and the frame of every page opens the door before it asks the service worker for this PC's offline copy, which keeps the files the billing page names and those the asking page has loaded, and no other. Nothing else imports `billing/screen` (tested): a second way in would be a file the copy lacks. Only what needs the cloud anyway loads later still: Find and Edit (`found-bill-work.ts`, the one file there that reaches `bill-reopen.ts`).
+- Every Durga screen loads when opened (`LoadScreen`, `components/load-screen.tsx`): "Opening…", then her screen, or the one line "This screen did not load. Check the internet, then press F5." (`SCREEN_NOT_LOADED`).
 - Alt+N and Ctrl+K live in `ClassicKeys` (`frame/classic-keys.tsx`): Ctrl+K opens the Find page; Alt+N a page's own new record first (`useAltN`, or the page's own button for N), else a new bill.
 - Durga's Login is the only sign-in (above).
 - Sign out is on Durga's status bar (company | year | connection | Sign out, in sight at every width) and on More. It asks the cloud first (`/api/ping`): with no internet or the cloud down it changes nothing on the device and says so; a 401 goes on. Then, as before, the question about bills still on the device, and the copy, the offline page and the company name taken off.
@@ -183,10 +186,21 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - Who is signed in: `public.signed_in_as()` (016), the caller's own user name, group and e-mail while active, no row for anyone else (`authenticated` only). A former or unlisted person still signed in is refused (403 `NOT_STAFF`) before Supabase is asked.
 - A change ends every other session of that person (Supabase): those devices get 401 and sign in again once their sign-in token runs out (up to an hour: routes check it with the project's public keys, `jwks.ts`), at once when they ask Supabase Auth itself (Update here); this one stays. Not sure it changed (no internet)? Update again: "That is already the password" means it did.
 
+## Customer Order, Delivery Challan, the whole Sales Invoice (migration 017, `specs/durga-order-plan.md`, 10 Dec 2026: owner "everything as in Durga")
+- Durga's chain: Customer Order (`/orders`) → Delivery Challan before its bill (`/dispatch`) → Sales Invoice (`/billing`). A challan's line is DIRECT or of an ORDER; a bill's line is DIRECT, of a DC or of an ORDER (its Order Mode).
+- **Pending** = what was ordered (or sent) less what live challans and live bills took of it. Never stored: `pending_lines` works it out, less what the bill on the screen already holds (`pendingLeft`), and the database checks it again under locks (`private.check_sources`: same party, product and unit, "Quantity is Higher than Pending Quantity").
+- **A DIRECT bill takes no DC number** and prints no challan: its `deliveries` row stays, unnumbered, as its dispatch record. Numbered, one unbroken series: a challan made on the Delivery Challan screen, and a job-work bill's that gives material back. A bill whose every line came from challans has no `deliveries` row.
+- Written only by `save_customer_order` / `delete_customer_order` (a real delete, refused once something went out on it) and `save_challan` / `cancel_challan` (the number stays; refused while a live bill has its lines). Edit keeps the number, the date, the party and the ids of the lines, which other papers point at. A new one is idempotent on `client_order_id` / `client_challan_id`.
+- An order's and a challan's line is always a product; a bill's may still be words. Durga's screens ask for a Ref No on every line, the bill's API does not. A bill's P.O. No. is its lines' different Ref Nos joined, its D.C. No. its lines' challan numbers.
+- The discount is one % on the goods, worked out in `billing-math.ts` and shared over their lines; packing and delivery get none. `line_total` stays quantity × rate: the taxable value is `line_total - discount_amount`, everywhere (print, GSTR-1, the month book, reports).
+- A challan made alone prints at `/invoices/<its id>/print?challan=1`: the installed PC app prints only such addresses.
+- Order and challan share `goods-boxes.tsx` and `use-goods-screen.ts`; the invoice is `use-invoice.ts` (how it works), `invoice-head.tsx`, `invoice-items.tsx`, `invoice-tax.tsx`, `rate-generation.tsx`. Words: `ENTRY_SAY` (`goods-entry.ts`), `BILL_SAY` (`classic-entry.ts`). What StudFlow's bill has and Durga's has not stays behind the one small button of the tax box.
+
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.
 - A bill has one `OFFLINE-<uuid>` from the first moment: draft → queue (one transaction) → issued. Edits after a refusal keep the id. Never mint a second id for the same bill, never change a queued `draft`.
 - `/api/invoices/sync` passes a refusal on only after checking that the id has no invoice: otherwise 409 `ALREADY_ISSUED` with `details.issued`. Failures ≥ 500 prove nothing and are resent.
+- Orders, challans and what is pending need the cloud. A bill with DC or ORDER lines goes through the queue like any other; the cloud checks the quantities again when it arrives.
 - Queue: only a `pending` bill never sent, or a `rejected` one, may be edited; `pending` can never be dismissed. Network, 5xx, 401, 403 and `NOT_READY` stop the run and keep the bill.
 - `searchCustomers` / `searchStuds` / `openLots` fall back to the copy on network loss or 5xx, never on 401/403. Sign-out clears the copy and the shell; unsent bills stay.
 - Dexie opens with `chromeTransactionDurability: 'strict'` (power cuts). New tables or indexes: add `this.version(3)`, never edit versions 1 and 2.
@@ -200,20 +214,20 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - SQL must run on Supabase Postgres 15+. Migrations are append-only `supabase/migrations/NNN_name.sql`; never edit one that has been applied. Run `npm run db:verify` (PGlite) before applying.
 - New-table checklist: RLS on; policies `to authenticated` gated by `(select private.is_staff())` / `(select private.is_owner())` (never `using (true)`); explicit grants after `revoke all … from anon, authenticated, service_role` (Supabase grants nothing by default since 30 Oct 2026, #45329; `service_role` gets only what cron needs); FK indexes; FKs `NO ACTION`; `private.stamp_row` + `private.log_change` triggers if mutable; every numeric column bounded above (`< 'Infinity'`: NaN passes `>= 0`).
 - `SECURITY DEFINER` only for deliberate RPCs and `private.*` helpers: `set search_path = ''`, schema-qualified names, explicit authorization check, `revoke execute … from public, anon`. Views use `with (security_invoker = true)`.
-- Multi-table writes that must be atomic are plpgsql RPCs (supabase-js has no client transactions). Invoices + items + DC are created only by `public.sync_invoice(jsonb)`.
-- `private` schema (not exposed by the Data API): `app_users` (access allowlist), `document_sequences` (gapless counters), `audit_log` (edit log, CGST Rule 56(8)), `book_changes` / `month_books` (Excel), `drive_link` (the sealed Drive permission), helpers. Lock order is always INV → DC → job-work lots by id.
+- Multi-table writes that must be atomic are plpgsql RPCs (supabase-js has no client transactions). Invoices + items + their dispatch are created only by `public.sync_invoice(jsonb)`, orders and challans of their own only by `save_customer_order` / `save_challan` (017).
+- `private` schema (not exposed by the Data API): `app_users` (access allowlist), `document_sequences` (gapless counters), `audit_log` (edit log, CGST Rule 56(8)), `book_changes` / `month_books` (Excel), `drive_link` (the sealed Drive permission), helpers. Lock order is always order lines → challan lines (each by id) → INV → DC → job-work lots by id.
 - Access: only users listed in `private.app_users` can read or write anything. Bootstrap the owner in the SQL editor:
   `insert into private.app_users (user_id, display_name, role) select id, 'Owner', 'owner' from auth.users where email = '<owner email>';`
 - Go-live: open **both** series with the last numbers the old system used (0 = fresh start); billing is refused until then, later FYs roll forward by themselves:
   `insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', <last>), ('DC', '26-27', <last>);`
-- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–016).
+- Go-live: fill in the Company page (billing is refused without it); run the migrations in order (001–017).
 - Go-live: give each person who wants one a user name for Durga's Login (without one they sign in with their e-mail):
   `update private.app_users set user_name = '<NAME>' where user_id = (select id from auth.users where email = '<e-mail>');`
 - Go-live: turn off public sign-ups in Supabase Auth, and confirm the Data API gate registered (the migration warns if not).
 
 ## Performance budget
 - Browser ≤ 150 MB on the billing screen after 30 min of use; first-load JS ≤ 170 KB gzip per route. Next 16's build prints no sizes: measure with `handoff/practice-copy/first-loads.mjs` (KB = 1024 bytes).
-- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it: `/billing` carries `spreadMoney` for `/money` (step 5) and `rateNet` for the Rate Master (step 7, +0.35 KB on each page that loads `billing-math.ts`). Step 7 made room by loading the AI "Fill bill" and the voice only when used (`billing/ai-fill.ts`): `/billing` 169.36 KB on 7 Dec 2026. The report submenus' keys (step 8) are on every page: +0.14 KB each, `/billing` 169.50 KB, 516 bytes left. Durga only on the PC (8 Dec 2026, the switch gone): `/billing` 169.38 KB, 635 bytes left. Durga everywhere (8 Dec 2026): her invoice inside `/billing`, paid for by the new look's leftovers, Sign out's icon, the bill list and Find/Edit loaded when first used, and an issued bill's boxes in `bill-reopen.ts` (the build keeps a module whole, with every export any part of the page uses, lazy parts included): `/billing` 169.98 KB, 20 bytes left.
+- The bundler leaves out an export that no browser code uses, but once any screen uses one, every page that loads its file carries it (a module is kept whole, lazy parts included): what only the Sales Invoice needs goes into `classic-entry.ts`, not into `bill-form.ts`, which a bill's page loads too. On 10 Dec 2026, with the invoice behind its door (before it, `/billing` had 20 bytes left): `/billing` 146.18 KB, Durga's other screens 146.24, `/home` 148.05, a bill's page 166.57.
 - No heavy client deps (UI kits, chart libs, moment, full lodash); prefer native `Intl`. Dynamic-import rarely used features (print, voice, AI panels).
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.

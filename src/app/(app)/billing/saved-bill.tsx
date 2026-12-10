@@ -10,6 +10,7 @@ import type { CustomerForm } from '@/lib/customer-form';
 import { decimalToPaise, formatInr } from '@/lib/money';
 import type { OfflineEngine } from '@/lib/offline';
 import type { NewCustomerRecord, QueueRecord } from '@/lib/offline-db';
+import type { Issued } from './use-bill-editor';
 
 function Step({ done, children }: { done: boolean; children: ReactNode }) {
   return (
@@ -48,15 +49,17 @@ function useBook(invoiceId: string | null): 'waiting' | 'updated' | 'off' | 'slo
 }
 
 /** After Save: the bill is safe on this device; its number appears when the books give it, then its line in the Excel book. */
-export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, onFixCustomer, savedWords = 'Bill saved' }: {
+export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, onFixCustomer, onIssued, savedWords = 'Bill saved' }: {
   tempId: string;
   engine: OfflineEngine | null;
   /** Set when it was sent directly, without this PC's store. */
-  issued: { invoice_id: string; invoice_no: string; dc_no: string } | null;
+  issued: Issued | null;
   total: number | null;
   onNew: () => void;
   onRejected: (message: string) => void;
   onFixCustomer: (customer: CustomerForm, message: string) => void;
+  /** Once, when the books have given it its number; not while there is something to read about it. */
+  onIssued?: (issued: Issued) => void;
   /** Said over the number once the bill has it: the Classic screens say Durga's words. */
   savedWords?: string;
 }) {
@@ -84,6 +87,17 @@ export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, on
   const book = useBook(number?.invoice_id ?? null);
   const review = item?.status === 'review' ? customer : null;
   const waiting = item?.status === 'pending' && (item.message !== null || connection !== 'online');
+  const told = useRef(onIssued);
+  const toldOnce = useRef(false);
+  useEffect(() => {
+    told.current = onIssued;
+  });
+  const news = number !== null && !item?.note ? number : null;
+  useEffect(() => {
+    if (!news || toldOnce.current) return;
+    toldOnce.current = true;
+    told.current?.(news);
+  }, [news]);
   useEffect(() => {
     if (number) printLink.current?.focus();
     else if (waiting) newButton.current?.focus();
@@ -122,7 +136,7 @@ export function SavedBill({ tempId, engine, issued, total, onNew, onRejected, on
         <>
           <p className="text-lg text-muted">{savedWords}</p>
           <p className="text-4xl font-bold wrap-anywhere">{number.invoice_no}</p>
-          <p className="text-xl">Delivery challan {number.dc_no}</p>
+          {number.dc_no ? <p className="text-xl">Delivery challan {number.dc_no}</p> : null}
           {item?.note ? <p className="font-semibold">{item.note}</p> : null}
           {steps}
           <div className="flex flex-wrap justify-center gap-3">

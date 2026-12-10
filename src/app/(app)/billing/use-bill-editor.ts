@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useAltN } from '@/components/use-alt-n';
 import { api } from '@/lib/api-client';
 import { autosave } from '@/lib/autosave';
-import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
+import { BILL_SAY } from '@/lib/classic-entry';
 import { connection, onConnection } from '@/lib/connection';
 import { newCustomerFrom } from '@/lib/customer-form';
+import { istClock } from '@/lib/india';
 import { openLots, searchStuds, type PricedFor } from '@/lib/master-search';
 import type { OfflineEngine } from '@/lib/offline';
 import type { Customer } from '@/lib/schemas/masters';
@@ -34,7 +34,8 @@ export type Asker = (text: string, yes: () => void) => void;
 export interface Issued {
   invoice_id: string;
   invoice_no: string;
-  dc_no: string;
+  /** Null: only a job-work bill that gives material back has a challan of its own. */
+  dc_no: string | null;
 }
 
 export interface Opened {
@@ -45,9 +46,11 @@ export interface Opened {
   /** When the restored draft was last typed into; null for a new bill. */
   restoredAt: number | null;
   error?: string;
+  /** What the screen says first: the bill before this one is saved, with its number. */
+  said?: string;
 }
 
-export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void) {
+export function useBillEditor(opened: Opened, onNew: (type: f.BillType, said?: string) => void) {
   const { engine, restoredAt } = opened;
   const [form, setForm] = useState<f.BillForm>(opened.form);
   const [error, setError] = useState<string | null>(opened.error ?? null);
@@ -148,11 +151,12 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     patch({ customer: null, newCustomer: newCustomerFrom(crypto.randomUUID(), typed) });
   }
 
-  async function startNew(): Promise<void> {
+  /** An empty bill in this one's place; `said`: what the screen says then. */
+  async function startNew(said?: string): Promise<void> {
     lotRequest.current += 1;
     await saver.stop();
     if (!saved) await engine?.deleteDraft(form.tempId);
-    onNew(form.type);
+    onNew(form.type, said);
   }
 
   // "Clear this bill?" is asked in the browser's own box, unless the drawing asks in its own: the
@@ -168,8 +172,6 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     else if (window.confirm(CLEAR_ASK)) void startNew();
   }
 
-  useAltN(() => (saved ? void startNew() : clear()));
-
   // 014: a picked product comes at the party's Rate Master rate of the bill's date; a rate typed on
   // a line stays. Offline, the copy's own rates.
   const day = /^\d{4}-\d{2}-\d{2}$/.test(form.invoiceDate) ? form.invoiceDate : null;
@@ -179,9 +181,6 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   const preview = f.previewBill(form);
   const bill = preview.bill ?? null;
   const amounts = bill?.detail.amounts ?? null;
-  const typedLines = form.lines.filter((line) => !f.isBlank(line));
-  const mixedRates = distinctRates(typedLines.filter((line) => line.gst !== '').map((line) => ({ gst_rate: line.gst })));
-  const buyerPays = form.freightPaidBy === 'buyer_to_pay';
   const needsAddress = 'problem' in preview && preview.place === 'address';
 
   // Non-blocking margin watchdog: checks confirmed rates on supply lines when online.
@@ -264,7 +263,7 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   async function save(): Promise<void> {
     if (busy || saved) return;
     if (form.newCustomer) {
-      setError('Finish the new customer first: Save and use in this bill');
+      setError(BILL_SAY.finishParty);
       return putCursor({ place: 'customer' });
     }
     if ('problem' in preview || !bill) {
@@ -273,7 +272,7 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
     }
     setBusy(true);
     setError(null);
-    const draft = f.toDraft(form, bill);
+    const draft = f.toDraft(form, bill, istClock(new Date()));
     if (engine) {
       try {
         await saver.stop();
@@ -292,10 +291,10 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType) => void)
   }
 
   return {
-    engine, restoredAt, form, setForm, patch, patchLine, patchReturn, error, setError, busy, saved,
+    engine, form, setForm, patch, patchLine, patchReturn, error, setError, busy, saved, said: opened.said ?? null,
     onlyHere, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
-    loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, preview, bill, amounts, typedLines,
-    mixedRates, buyerPays, needsAddress, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
+    loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, preview, bill, amounts,
+    needsAddress, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
   };
 }
 

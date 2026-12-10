@@ -108,7 +108,7 @@ describe('the software speaks easy English', () => {
     // The AI fill and the voice, loaded on the first press (specs/durga-rate-plan.md).
     .concat(['src/app/(app)/billing/ai-fill.ts'])
     // Durga's Delivery Challan (specs/durga-dc-plan.md) and the words for where goods are.
-    .concat(['src/lib/challan-screen.ts', 'src/lib/goods-steps.ts'])
+    .concat(['src/lib/challan-form.ts', 'src/lib/dispatch-form.ts', 'src/lib/goods-entry.ts', 'src/lib/goods-steps.ts'])
     // Durga's Payment Entry (specs/durga-payment-plan.md), the words for how money came, and the new
     // look's Money received.
     .concat(['src/lib/payment-screen.ts', 'src/lib/pay-ways.ts', 'src/lib/money-in.ts'])
@@ -121,7 +121,9 @@ describe('the software speaks easy English', () => {
     // Durga's Login (specs/durga-login-plan.md) and the sign-in's answers.
     .concat(['src/lib/login-form.ts', 'src/app/login/actions.ts'])
     // Durga's Password Change (specs/durga-password-plan.md).
-    .concat(['src/lib/password-form.ts']);
+    .concat(['src/lib/password-form.ts'])
+    // Durga's Customer Order (specs/durga-order-plan.md).
+    .concat(['src/lib/order-form.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

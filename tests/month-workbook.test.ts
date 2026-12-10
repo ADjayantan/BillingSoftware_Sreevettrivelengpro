@@ -69,10 +69,10 @@ describe('the order of the brief', () => {
   it('50 EN8 M12 × 80 mm studs, packing on the bill, ₹300 to the driver', async () => {
     const [stud] = await queryAs<{ id: string }>(db, ACTORS.staff, `insert into public.stud_items (sku_code, diameter_mm, length_mm, thread_type, material_grade, hsn_sac, gst_rate_percent, unit_weight_kg, default_rate_per_piece)
       values ('M12X80-EN8', 12, 80, 'Metric Coarse', 'EN8', '731815', 18, round(144 / 162.2 * 0.08, 6), 12) returning id`);
-    const { invoice_no, dc_no } = await issue({ lines: [line({ stud_item_id: stud!.id, weight_kg: '3.551171' })], packing: '40', freight: '300', freight_paid_by: 'buyer_to_pay', delivery: { transport_mode: 'transporter' } });
+    const { invoice_no } = await issue({ lines: [line({ stud_item_id: stud!.id, weight_kg: '3.551171' })], packing: '40', freight: '300', freight_paid_by: 'buyer_to_pay', delivery: { transport_mode: 'transporter' } });
     const { bills, items, dispatch } = await book('2026-11-01');
     expect(of(bills, invoice_no)).toMatchObject([{
-      'Invoice no': invoice_no, Type: 'Supply', Customer: 'Murugan Engineering Works', GSTIN: GSTIN.tn, Phone: '9876543210', State: 'Tamil Nadu (33)', 'DC no': dc_no,
+      'Invoice no': invoice_no, Type: 'Supply', Customer: 'Murugan Engineering Works', GSTIN: GSTIN.tn, Phone: '9876543210', State: 'Tamil Nadu (33)', 'DC no': '',
       Lines: '2', 'Items ₹': '600', 'Packing ₹': '40', 'Freight on bill ₹': '0', 'Before GST ₹': '640', 'CGST ₹': '57.6', 'SGST ₹': '57.6', 'IGST ₹': '0', 'Round-off ₹': '-0.2',
       'Final amount ₹': '755', 'Received ₹': '0', 'Balance ₹': '755', 'Freight on DC only ₹': '300', Status: 'Unpaid',
     }]);
@@ -80,7 +80,7 @@ describe('the order of the brief', () => {
       ['1', 'Goods', 'EN8', 'M12 × 80 mm', '731815', '50', '3.551171', '12', 'pcs', '600', '18', '54', '54'],
       ['2', 'Packing', '', '', '731815', '1', '', '40', 'pcs', '40', '18', '3.6', '3.6'],
     ]);
-    expect(of(dispatch, invoice_no)).toMatchObject([{ Kind: 'Dispatch', 'DC no': dc_no, Transport: 'Transporter', 'Freight paid by': 'Customer, to the driver', 'Freight on DC only ₹': '300', Dispatch: 'Pending' }]);
+    expect(of(dispatch, invoice_no)).toMatchObject([{ Kind: 'Dispatch', 'DC no': '', Transport: 'Transporter', 'Freight paid by': 'Customer, to the driver', 'Freight on DC only ₹': '300', Dispatch: 'Pending' }]);
   });
 });
 
@@ -108,7 +108,7 @@ describe('one row per bill, one per line', () => {
     const added = totals(sheets.Bills);
     expect(num(added['Final amount ₹']?.value)).toBe(num(await sql(`select sum(grand_total) ${live}`)));
     expect(num(added['CGST ₹']?.value)).toBe(num(await sql(`select sum(cgst) ${live}`)));
-    expect(num(added['Before GST ₹']?.value)).toBe(num(await sql(`select sum(subtotal + packing_charge + delivery_charge) ${live}`)));
+    expect(num(added['Before GST ₹']?.value)).toBe(num(await sql(`select sum(subtotal - discount_amount + packing_charge + delivery_charge) ${live}`)));
     expect(bills).toHaveLength(num(await sql(`select count(*) from public.invoices where invoice_date between '2026-11-01' and '2026-11-30'`)));
     expect(items).toHaveLength(num(await sql(`select count(*) from public.invoice_items l join public.invoices i on i.id = l.invoice_id where i.invoice_date between '2026-11-01' and '2026-11-30'`)));
     expect(num(totals(sheets.Items)['Amount ₹']?.value)).toBe(num(await sql(`select sum(subtotal) ${live}`)));
@@ -117,9 +117,10 @@ describe('one row per bill, one per line', () => {
   it('every bill adds up across its row', async () => {
     await issue({ customer_id: md.kaCustomerId, lines: [line({ rate: '12.37' }), line({ gst_rate: '12', rate: '7.10' })], packing: '33', freight: '120' });
     await issue({ lines: [line()], freight: '99', delivery_taxable: false });
+    await issue({ lines: [line({ rate: '7.77' }), line({ gst_rate: '12', rate: '7.10' })], packing: '33', discount_percent: '7.5' });
     for (const row of (await book('2026-11-01')).bills) {
       const paise = (name: string): number => Math.round(num(row[name]) * 100);
-      expect(paise('Items ₹') + paise('Packing ₹') + paise('Freight on bill ₹'), row['Invoice no']).toBe(paise('Before GST ₹'));
+      expect(paise('Items ₹') - paise('Discount ₹') + paise('Packing ₹') + paise('Freight on bill ₹'), row['Invoice no']).toBe(paise('Before GST ₹'));
       expect(paise('Before GST ₹') + paise('CGST ₹') + paise('SGST ₹') + paise('IGST ₹') + paise('Round-off ₹'), row['Invoice no']).toBe(paise('Final amount ₹'));
     }
   });
@@ -132,6 +133,16 @@ describe('one row per bill, one per line', () => {
     expect(of(items, mixed.invoice_no).map((row) => row.Kind)).toEqual(['Goods', 'Goods', 'Packing', 'Freight']);
     expect(of(bills, atCost.invoice_no)).toMatchObject([{ 'Items ₹': '600', 'Freight on bill ₹': '99' }]);
     expect(of(items, atCost.invoice_no).map((row) => [row.Kind, row['GST %']])).toEqual([['Goods', '18'], ['Freight', '0']]);
+  });
+
+  it('a discount has a column of its own, and what is before GST is less it', async () => {
+    const bill = await issue({ lines: [line(), line({ gst_rate: '12' })], packing: '33', discount_percent: '10' });
+    const none = await issue();
+    const { bills, items, sheets } = await book('2026-11-01');
+    expect(of(bills, bill.invoice_no)).toMatchObject([{ 'Items ₹': '1200', 'Discount ₹': '120', 'Packing ₹': '33', 'Before GST ₹': '1113' }]);
+    expect(of(items, bill.invoice_no).map((row) => [row.Kind, row['Amount ₹'], row['Discount ₹']])).toEqual([['Goods', '600', '60'], ['Goods', '600', '60'], ['Packing', '33', '0']]); // none on a charge
+    expect(of(bills, none.invoice_no)).toMatchObject([{ 'Discount ₹': '0' }]);
+    expect(num(totals(sheets.Bills)['Discount ₹']?.value)).toBe(num(await sql(`select sum(discount_amount) from public.invoices where cancelled_at is null and invoice_date between '2026-11-01' and '2026-11-30'`)));
   });
 
   it('is in the order of the numbers', async () => {
@@ -152,7 +163,7 @@ describe('as issued', () => {
     expect(of(items, invoice_no)).toMatchObject([{ Customer: 'Old Name & Sons' }]);
     const row = sheets.Bills.rows.find((cells) => cells?.[0]?.value === invoice_no)!;
     const titles = sheets.Bills.rows[0]!.map((cell) => cell?.value);
-    for (const title of ['Invoice no', 'GSTIN', 'Phone', 'DC no']) expect(row[titles.indexOf(title)], title).toMatchObject({ type: 'text', format: '@' });
+    for (const title of ['Invoice no', 'GSTIN', 'Phone']) expect(row[titles.indexOf(title)], title).toMatchObject({ type: 'text', format: '@' });
     for (const title of ['Final amount ₹', 'Date']) expect(row[titles.indexOf(title)], title).toMatchObject({ type: 'number' });
     expect(dateOf(row[titles.indexOf('Date')]!.value)).toBe('2026-11-20');
   });
@@ -286,6 +297,56 @@ describe('dispatch and job work', () => {
     expect(num(totals(sheets['Dispatch & Job Work'])['Returned kg']?.value)).toBe(num(await sql(`select sum(returned_weight_kg) from public.job_work_returns where reversed_at is null`)));
     await queryAs(db, ACTORS.staff, `update public.invoices set cancelled_at = now(), cancellation_reason = 'wrong lot' where id = $1`, [bill.invoice_id]);
     expect(of((await book('2026-11-01')).dispatch, bill.invoice_no).map((each) => each.Status)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED']);
+  });
+});
+
+describe('a challan before its bill (017)', () => {
+  const challan = async (count: number, over: Record<string, unknown> = {}): Promise<{ delivery_id: string; dc_no: string; lines: string[] }> => {
+    const goods = { stud_item_id: md.studItemId, description: 'M12 x 150 Stud', hsn_sac: '731815', billing_unit: 'pcs', quantity: '50', unit_rate: '12.00', line_total: '600.00', ref_no: 'PO-7', ref_date: '2026-11-18' };
+    const [saved] = await queryAs<{ delivery_id: string; dc_no: string }>(db, ACTORS.staff, 'select * from public.save_challan($1::jsonb)', [JSON.stringify({
+      client_challan_id: randomUUID(), dc_date: '2026-11-19', customer_id: md.tnCustomerId, lines: Array.from({ length: count }, () => goods), ...over,
+    })]);
+    const { rows } = await db.query<{ id: string }>('select id from public.delivery_items where delivery_id = $1 order by line_no', [saved!.delivery_id]);
+    return { ...saved!, lines: rows.map((row) => row.id) };
+  };
+  const from = (ids: string[]) => ids.map((id) => line({ stud_item_id: md.studItemId, order_mode: 'DC', source_id: id, ref_no: 'PO-7', ref_date: '2026-11-18' }));
+
+  it('is on the dispatch sheet under its own number, and its number is on the bill', async () => {
+    const [first, second] = [await challan(2), await challan(1)];
+    await queryAs(db, ACTORS.staff, `update public.deliveries set vehicle_no = 'TN38X1', status = 'dispatched' where id = $1`, [first.delivery_id]);
+    const one = await issue({ lines: from(first.lines.slice(0, 1)) });
+    const both = await issue({ lines: [...from([first.lines[1]!]), ...from(second.lines)] });
+    const { bills, dispatch, sheets } = await book('2026-11-01');
+    expect(of(bills, one.invoice_no)).toMatchObject([{ 'DC no': first.dc_no }]);
+    expect(of(bills, both.invoice_no)).toMatchObject([{ 'DC no': `${first.dc_no}, ${second.dc_no}` }]);
+    const titles = sheets.Bills.rows[0]!.map((cell) => cell?.value);
+    expect(sheets.Bills.rows.find((cells) => cells?.[0]?.value === one.invoice_no)![titles.indexOf('DC no')]).toMatchObject({ type: 'text', format: '@' });
+    expect(dispatch.filter((row) => row['DC no'] === first.dc_no)).toMatchObject([{ Kind: 'Dispatch', 'Invoice no': '', Customer: 'Murugan Engineering Works', 'Vehicle no': 'TN38X1', Dispatch: 'Dispatched', Status: 'Issued' }]);
+    expect([one, both].flatMap((bill) => of(dispatch, bill.invoice_no))).toEqual([]); // their goods went on the challans
+  });
+
+  it('names the challans of a bill in the order of its lines, in whatever order they are read', async () => {
+    const [first, second] = [await challan(1), await challan(1)];
+    const bill = await issue({ lines: [...from(first.lines), ...from(second.lines)] });
+    const data = await readMonth(server, '2026-11-01');
+    const { sheets } = readXlsx(monthWorkbook({ ...data, items: data.items.toSorted((a, b) => b.line_no - a.line_no) }, '2026-11-25T05:02:30Z'));
+    expect(of(table(sheets[0]!), bill.invoice_no)).toMatchObject([{ 'DC no': `${first.dc_no}, ${second.dc_no}` }]);
+  });
+
+  it('a cancelled one stays, labelled', async () => {
+    const gone = await challan(1);
+    await queryAs(db, ACTORS.staff, 'select public.cancel_challan($1, $2)', [gone.delivery_id, 'wrong buyer']);
+    expect((await book('2026-11-01')).dispatch.filter((row) => row['DC no'] === gone.dc_no)).toMatchObject([{ Status: 'CANCELLED' }]);
+  });
+
+  it('one billed in another month is on the dispatch sheet of its own month', async () => {
+    const sent = await challan(1, { dc_date: '2026-10-31' });
+    const bill = await issue({ lines: from(sent.lines) });
+    const [october, november] = [await book('2026-10-01'), await book('2026-11-01')];
+    expect(october.bills).toEqual([]);
+    expect(october.dispatch).toMatchObject([{ 'DC no': sent.dc_no, Status: 'Issued' }]);
+    expect(november.dispatch.filter((row) => row['DC no'] === sent.dc_no)).toEqual([]);
+    expect(of(november.bills, bill.invoice_no)).toMatchObject([{ 'DC no': sent.dc_no }]);
   });
 });
 

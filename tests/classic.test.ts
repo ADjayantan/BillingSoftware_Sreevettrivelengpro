@@ -34,6 +34,12 @@ describe('the Classic menu bar', () => {
     ]);
   });
 
+  it("offers Durga's transactions, her own Customer Order among them (specs/durga-order-plan.md)", () => {
+    expect(shape(CLASSIC_MENU[2]?.items)).toEqual([
+      ['Invoice', 'I', '/billing'], ['Purchase Entry', 'R', '/expenses'], ['Payment Entry', 'P', '/money'], ['Customer Order', 'O', '/orders'], ['Delivery Challan', 'D', '/dispatch'], ['Job Work', 'J', '/job-work'],
+    ]);
+  });
+
   it("offers Durga's reports in Durga's submenus (specs/durga-report-plan.md)", () => {
     expect(shape(CLASSIC_MENU[1]?.items)).toEqual([
       ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
@@ -55,9 +61,10 @@ describe('the Classic menu bar', () => {
     for (const href of hrefs) expect(existsSync(pageOf(href)), href).toBe(true);
   });
 
-  it('reaches every page of the menu, so Classic hides nothing', () => {
+  it('reaches every page of the menu, so Classic hides nothing: Quotes alone is only on the More page (the owner, 10 Dec 2026: as in Durga)', () => {
     const reached = new Set(hrefs.map(pageOf));
-    expect(MENU.flatMap((group) => group.entries).map(({ href }) => href).filter((href) => !reached.has(pageOf(href)))).toEqual([]);
+    expect(MENU.flatMap((group) => group.entries).map(({ href }) => href).filter((href) => !reached.has(pageOf(href)))).toEqual(['/quotes']);
+    expect(hrefs).toContain('/more');
   });
 
   it('gives every menu and item a letter of its own name, once per list, and leaves the browser its letters', () => {

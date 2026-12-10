@@ -18,6 +18,12 @@ export const isoDate = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
   .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), 'Not a real date');
 
+/** The PC's own date and time, as typed: no time zone. */
+export const clock = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, 'Use a date and a time')
+  .refine((value) => !Number.isNaN(Date.parse(`${value}:00Z`)), 'Not a real date');
+
 /** Non-negative decimal string with at most `scale` decimals; no exponent, sign or NaN. */
 export const decimal = (scale: number, maxWhole = 12) =>
   z

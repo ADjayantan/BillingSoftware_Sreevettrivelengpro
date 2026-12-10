@@ -7,7 +7,7 @@ import { paymentInvoiceWise, paymentPending, paymentRegister } from '@/lib/repor
 import { byText, pickRange, type ReportHead } from '@/lib/report-rows';
 import { dcRegister, salesRegister, salesReport } from '@/lib/report-sales';
 import type { StudItem } from '@/lib/schemas/masters';
-import type { ReportBill, ReportChallan, ReportLine, ReportParty, ReportPayment, ReportReceipt } from '@/lib/schemas/reports';
+import type { ReportBill, ReportChallan, ReportLine, ReportParty, ReportPayment, ReportReceipt, ReportSent } from '@/lib/schemas/reports';
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const head: ReportHead = {
@@ -27,7 +27,7 @@ const M = party(3, 'M001', 'MURUGAN BOLTS', { is_active: false });
 const bill = (n: number, to: ReportParty, over: Partial<ReportBill>): ReportBill => ({
   id: id(200 + n), invoice_no: `INV/26-27/${String(n).padStart(4, '0')}`, fiscal_year: '26-27', invoice_seq: n, bill_type: 'supply',
   invoice_date: '2026-12-01', due_date: '2026-12-31', customer_id: to.id, customer_snapshot: { name: to.name },
-  subtotal: '0.00', packing_charge: '0.00', delivery_charge: '0.00', cgst: '0.00', sgst: '0.00', igst: '0.00', round_off: '0.00',
+  subtotal: '0.00', discount_amount: '0.00', packing_charge: '0.00', delivery_charge: '0.00', cgst: '0.00', sgst: '0.00', igst: '0.00', round_off: '0.00',
   grand_total: '0.00', amount_paid: '0.00', payment_status: 'unpaid', cancelled_at: null, ...over,
 });
 const b1 = bill(1, A, { subtotal: '1000.00', packing_charge: '50.00', cgst: '94.50', sgst: '94.50', grand_total: '1239.00', amount_paid: '239.00', payment_status: 'partial' });
@@ -52,7 +52,7 @@ const P3 = product(3, {
 
 const line = (n: number, of: ReportBill, over: Partial<ReportLine>): ReportLine => ({
   id: id(300 + n), invoice_id: of.id, line_no: 1, stud_item_id: P1.id, description: 'M10 STUD 50MM', qty_pieces: 100, total_weight_kg: '12.500',
-  billing_unit: 'pcs', unit_rate: '10.000000', line_total: '1000.00', ...over,
+  billing_unit: 'pcs', unit_rate: '10.000000', line_total: '1000.00', discount_amount: '0.00', ...over,
 });
 const lines = [
   line(1, b1, {}),
@@ -66,8 +66,12 @@ const lines = [
 
 const challan = (n: number, of: ReportBill, over: Partial<ReportChallan>): ReportChallan => ({
   id: id(500 + n), invoice_id: of.id, dc_no: `DC/26-27/${String(n).padStart(4, '0')}`, fiscal_year: '26-27', dc_seq: n, dc_date: of.invoice_date,
-  transport_mode: 'own_vehicle', vehicle_no: 'TN38AB1234', ...over,
+  transport_mode: 'own_vehicle', vehicle_no: 'TN38AB1234', customer_id: null, customer_snapshot: null, cancelled_at: null, ...over,
 });
+/** A challan made on its own, before its bill (017), and a line of its goods. */
+const own = (n: number, to: ReportParty, over: Partial<ReportChallan> = {}): ReportChallan =>
+  challan(n, b1, { invoice_id: null, customer_id: to.id, customer_snapshot: { name: to.name }, dc_date: '2026-12-05', ...over });
+const sent = (n: number, on: ReportChallan, over: Partial<ReportSent> = {}): ReportSent => ({ id: id(800 + n), delivery_id: on.id, billing_unit: 'pcs', quantity: '300.000000', ...over });
 const challans = [challan(3, b5, { transport_mode: 'transporter', vehicle_no: 'TN37C5678' }), challan(1, b1, {}), challan(2, b3, { transport_mode: 'courier', vehicle_no: null })];
 
 const receipt = (n: number, from: ReportParty, over: Partial<ReportReceipt>): ReportReceipt => ({
@@ -122,6 +126,12 @@ describe('the Sales Register', () => {
     expect(doc.notes).toEqual(['Bills: 4. Cancelled, not counted: 1']);
   });
 
+  it('what is taxable is less the discount', () => {
+    const doc = salesRegister({ head, bills: [{ ...b1, discount_amount: '100.00', cgst: '85.50', sgst: '85.50', grand_total: '1121.00' }], parties: [A, K], by: 'number' });
+    expect(plain(doc)[0]?.cells.slice(5)).toEqual(['950.00', '85.50', '85.50', '0.00', '0.00', '1,121.00']);
+    expect(last(doc).cells.slice(5, 7)).toEqual(['950.00', '85.50']);
+  });
+
   it('by date puts a bill dated back before a later number', () => {
     const doc = salesRegister({ head, bills: [b1, { ...b2, invoice_date: '2026-11-30' }], parties: [A, K], by: 'date' });
     expect(plain(doc).map((row) => row.cells[1])).toEqual(['INV/26-27/0002', 'INV/26-27/0001']);
@@ -163,6 +173,12 @@ describe('the Sales Report', () => {
     expect(doc.notes).toEqual(['Lines: 5. Charge lines and cancelled bills are left out.']);
   });
 
+  it('a line costs what its rate says; the discounts of its bill are said below', () => {
+    const doc = salesReport({ head, bills: [b1, b2], lines: lines.map((one) => ({ ...one, discount_amount: '10.50' })), parties: [A, K], products: [P1, P2], by: 'number' });
+    expect(plain(doc)[0]?.cells.at(-1)).toBe('1,000.00');
+    expect(doc.notes).toEqual(['Lines: 3. Charge lines and cancelled bills are left out.', 'Discount of these lines, not taken off above: 31.50']);
+  });
+
   it('by number: no groups, and the cancelled bill and the charge line nowhere', () => {
     const doc = salesReport({ head, bills, lines, parties: [A, K], products: [P1, P2], by: 'number' });
     expect(plain(doc).map((row) => [row.cells[1], row.cells[4]])).toEqual([
@@ -175,7 +191,7 @@ describe('the Sales Report', () => {
 
 describe('the DC Register', () => {
   it("takes pieces and kg from its bill's goods, and marks the challan of a cancelled bill", () => {
-    const doc = dcRegister({ head, challans, bills, lines, parties: [A, K], by: 'number' });
+    const doc = dcRegister({ head, challans, bills, lines, goods: [], billed: [], parties: [A, K], by: 'number' });
     expect(doc.title).toBe('DC REGISTER REPORT');
     expect(heads(doc)).toEqual(['S.No', 'DC No', 'Date', 'Code', 'Party Name', 'Invoice No', 'Vehicle', 'Transport', 'Pieces', 'Kg']);
     expect(plain(doc).map((row) => row.cells)).toEqual([
@@ -185,7 +201,26 @@ describe('the DC Register', () => {
     ]);
     expect(plain(doc)[1]?.mark).toBe('CANCELLED');
     expect(last(doc).cells.slice(4)).toEqual(['Grand Total', '', '', '', '200', '25.000']);
-    expect(doc.notes).toEqual(['Challans: 2. Challans of cancelled bills, not counted: 1']);
+    expect(doc.notes).toEqual(['Challans: 2. Cancelled, not counted: 1']);
+  });
+
+  it('a challan made before its bill: its own party and goods, and the live bills that have them', () => {
+    const made = [own(6, A), own(4, K), own(5, A, { cancelled_at: '2026-12-06T10:00:00Z', vehicle_no: null })] as const;
+    const [unbilled, twice, gone] = made;
+    const goods = [sent(1, twice), sent(2, twice, { billing_unit: 'kg', quantity: '25.500000' }), sent(3, gone), sent(4, unbilled, { quantity: '1200.000000' })];
+    const billed = [[b4, 1], [b2, 0], [b3, 1], [b2, 1]].map(([of, at], n) => ({ id: id(900 + n), invoice_id: (of as ReportBill).id, delivery_item_id: goods[at as number]!.id }));
+    const doc = dcRegister({ head, challans: made, bills, lines, goods, billed, parties: [A, K], by: 'number' });
+    expect(plain(doc).map((row) => [...row.cells, row.mark ?? ''])).toEqual([
+      ['1', 'DC/26-27/0004', '05/12/2026', 'K001', 'KAVIN FORGE', 'INV/26-27/0002, INV/26-27/0004', 'TN38AB1234', 'Own vehicle', '300', '25.500', ''], // b3 is cancelled
+      ['2', 'DC/26-27/0005', '05/12/2026', 'A001', 'ANNAI STEELS', '', '', 'Own vehicle', '', '', 'CANCELLED'],
+      ['3', 'DC/26-27/0006', '05/12/2026', 'A001', 'ANNAI STEELS', '', 'TN38AB1234', 'Own vehicle', '1,200', '', ''],
+    ]);
+    expect(last(doc).cells.slice(8)).toEqual(['1,500', '25.500']);
+    const grouped = dcRegister({ head, challans: [...made, challan(1, b1, {})], bills, lines, goods, billed, parties: [A, K], by: 'party' });
+    expect(toned(grouped).map((row) => row.slice(0, 3))).toEqual([
+      ['group', 'ANNAI STEELS (A001)'], ['', '1', 'DC/26-27/0001'], ['', '2', 'DC/26-27/0005'], ['', '3', 'DC/26-27/0006'], ['total', '', ''],
+      ['group', 'KAVIN FORGE (K001)'], ['', '4', 'DC/26-27/0004'], ['total', '', ''], ['grand', '', ''],
+    ]);
   });
 });
 
@@ -324,7 +359,7 @@ describe('every report', () => {
   const all = (): ReportDoc[] => [
     salesRegister({ head, bills, parties: [A, K], by: 'party' }),
     salesReport({ head, bills, lines, parties: [A, K], products: [P1, P2], by: 'party' }),
-    dcRegister({ head, challans, bills, lines, parties: [A, K], by: 'party' }),
+    dcRegister({ head, challans, bills, lines, goods: [], billed: [], parties: [A, K], by: 'party' }),
     ...(['number', 'sales', 'advance'] as const).map((by) => paymentRegister({ head, for: by, receipts, payments, bills, parties: [A, K] })),
     paymentPending({ head, mode: 'sales', on: '2026-12-07', parties: [A, K, M], bills, receipts, payments }),
     paymentInvoiceWise({ head, kind: 'sales', parties: [A, K], bills, receipts, payments }),
@@ -343,7 +378,7 @@ describe('every report', () => {
     const empty = [
       salesRegister({ head, bills: [], parties: [], by: 'date' }),
       salesReport({ head, bills: [b3], lines, parties: [A], products: [P1, P2], by: 'number' }),
-      dcRegister({ head, challans: [], bills, lines, parties: [A, K], by: 'number' }),
+      dcRegister({ head, challans: [], bills, lines, goods: [], billed: [], parties: [A, K], by: 'number' }),
       ...(['date', 'sales', 'advance'] as const).map((by) => paymentRegister({ head, for: by, receipts: [], payments: [], bills, parties: [A, K] })),
       paymentPending({ head, mode: 'sales', on: '2026-12-07', parties: [M], bills, receipts, payments }),
       paymentInvoiceWise({ head, kind: 'labour', parties: [A, K], bills: [b1, b2], receipts, payments }),

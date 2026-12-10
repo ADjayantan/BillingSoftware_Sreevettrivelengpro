@@ -32,8 +32,11 @@ export const taxStateCode = (customer: { state_code: string; is_sez: boolean }):
 
 /** The IST calendar date of an instant, as YYYY-MM-DD. India has no DST: always UTC+5:30. */
 export function istDate(instant: Date): string {
-  return new Date(instant.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  return istClock(instant).slice(0, 10);
 }
+
+/** The same with the time, as a date-and-time box has it: '2026-12-10T10:30'. */
+export const istClock = (instant: Date): string => new Date(instant.getTime() + 330 * 60_000).toISOString().slice(0, 16);
 
 /** The financial year of an IST date, April to March: '2026-12-01' -> '2026-27'. */
 export function financialYear(isoDate: string): string {

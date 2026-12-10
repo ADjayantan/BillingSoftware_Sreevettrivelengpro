@@ -83,6 +83,12 @@ describe('NaN never enters a numeric column', () => {
        values ($1, $2, 'pcs', 42.5, '2026-12-01', 2.5, 9, 9, 0, 0.5, 0.25, 'KGS', 0.0666)`,
       [ctx.md.tnCustomerId, ctx.md.studItemId],
     );
+    const line = { stud_item_id: ctx.md.studItemId, description: 'M12 x 150 EN8 Stud', hsn_sac: '7318', billing_unit: 'pcs', quantity: '1000', unit_rate: '1.50', line_total: '1500.00', ref_no: 'PO-1', ref_date: '2026-11-18' };
+    await queryAs(ctx.db, ACTORS.staff, 'select * from public.save_customer_order($1::jsonb)', [JSON.stringify({
+      client_order_id: '22222222-2222-4222-8222-222222222222', order_date: '2026-11-20', customer_id: ctx.md.tnCustomerId, gross_total: '1500.00', discount_percent: '10', discount_amount: '150.00',
+      cgst_percent: '9', sgst_percent: '9', igst_percent: '0', cgst: '121.50', sgst: '121.50', igst: '0.00', other_charges: '0.00', round_off: '0.00', net_amount: '1593.00', lines: [line],
+    })]);
+    await queryAs(ctx.db, ACTORS.staff, 'select * from public.save_challan($1::jsonb)', [JSON.stringify({ client_challan_id: '33333333-3333-4333-8333-333333333333', dc_date: '2026-11-20', customer_id: ctx.md.tnCustomerId, lines: [line] })]);
 
     const { rows: columns } = await ctx.db.query<{ tbl: string; col: string }>(`
       select c.table_name as tbl, c.column_name as col
@@ -274,8 +280,11 @@ describe('GST records are permanent', () => {
     expect(rows.map((r) => r.tbl)).toEqual([
       'private.app_users',
       'public.company_profile',
+      'public.customer_order_items',
+      'public.customer_orders',
       'public.customers',
       'public.deliveries',
+      'public.delivery_items',
       'public.expenses',
       'public.invoice_items',
       'public.invoices',

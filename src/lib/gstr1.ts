@@ -139,13 +139,13 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
     const invItems = itemsByInvoice.get(inv.id) ?? [];
     const rateBuckets = new Map<string, Gstr1B2bRateRow>();
 
-    // Determine the primary rate on the invoice for any header-level taxable packing/delivery charges
-    let highestRate = '18';
+    // Packing and delivery stand at the head of a bill only when all its lines have one rate
+    let highestRate = '0';
     for (const item of invItems) {
       const r = normRate(item.tax_rate_percent);
       if (Number(r) >= Number(highestRate)) highestRate = r;
 
-      const lineTaxable = decimalToPaise(item.line_total);
+      const lineTaxable = decimalToPaise(item.line_total) - decimalToPaise(item.discount_amount);
       const lineCgst = decimalToPaise(item.cgst_amount);
       const lineSgst = decimalToPaise(item.sgst_amount);
       const lineIgst = decimalToPaise(item.igst_amount);
@@ -320,17 +320,22 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
       netCount: allInvoicesSorted.length - cancelledInvoices.length,
     });
   }
-  const allDcsSorted = [...data.sentNow].sort((a, b) => a.dc_seq - b.dc_seq);
-  if (allDcsSorted.length > 0) {
-    const cancelledIds = new Set(cancelledInvoices.map((i) => i.id));
-    const cancelledDcs = allDcsSorted.filter((d) => cancelledIds.has(d.invoice_id)).length;
+  // Only a challan with a number is a paper: a bill without one says by itself how its goods went (017)
+  const cancelledIds = new Set([...data.invoices, ...data.elsewhere].filter((inv) => inv.cancelled_at !== null).map((inv) => inv.id));
+  const challans = data.sentNow
+    .flatMap((d) => (d.dc_no === null || d.dc_seq === null ? [] : [{
+      no: d.dc_no, seq: d.dc_seq, cancelled: d.cancelled_at !== null || (d.invoice_id !== null && cancelledIds.has(d.invoice_id)),
+    }]))
+    .sort((a, b) => a.seq - b.seq);
+  if (challans.length > 0) {
+    const cancelledDcs = challans.filter((d) => d.cancelled).length;
     docs.push({
       nature: 'Delivery Challan for job work / supply',
-      fromNo: allDcsSorted[0]!.dc_no,
-      toNo: allDcsSorted[allDcsSorted.length - 1]!.dc_no,
-      totalCount: allDcsSorted.length,
+      fromNo: challans[0]!.no,
+      toNo: challans[challans.length - 1]!.no,
+      totalCount: challans.length,
       cancelledCount: cancelledDcs,
-      netCount: allDcsSorted.length - cancelledDcs,
+      netCount: challans.length - cancelledDcs,
     });
   }
 

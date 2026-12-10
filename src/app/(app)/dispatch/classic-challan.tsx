@@ -1,428 +1,236 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ButtonColumn } from '@/components/classic/button-column';
-import { ConfirmDialog } from '@/components/classic/confirm-dialog';
-import { focusLater } from '@/components/classic/focus-later';
-import { enterAdvances } from '@/components/enter-advance';
-import { useAltN } from '@/components/use-alt-n';
-import { api, isDown, type ApiResult } from '@/lib/api-client';
-import {
-  DC_SAY, challanEditing, challanFoot, challanFound, challanLines, challanLookup, deleteWithBill, deliverTo, dispatchChanges,
-  dispatchFromDelivery, dispatchProblem, freightWords, type DispatchBox, type DispatchForm, type DispatchPatch,
-} from '@/lib/challan-screen';
-import { shortBillNo } from '@/lib/classic-entry';
-import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
-import { STEP } from '@/lib/goods-steps';
-import { istDate } from '@/lib/india';
-import type { ChallanDocument, ChallanRow, ChallansFound } from '@/lib/schemas/invoices';
-import { MODES } from '../billing/transport-fields';
+import { useRef, useState } from 'react';
+import { ButtonColumn, SAVE_BUTTON } from '@/components/classic/button-column';
+import { EntryBoxes, GoodsGrid, GoodsHead, GoodsScreen } from '@/components/classic/goods-boxes';
+import { RowTable, type RowColumn } from '@/components/classic/row-table';
+import { useFound } from '@/components/classic/use-found';
+import { useGoodsKeys, useGoodsState, type GoodsBook, type GoodsKeys } from '@/components/classic/use-goods-screen';
+import { usePending } from '@/components/classic/use-pending';
+import { api } from '@/lib/api-client';
+import * as c from '@/lib/challan-form';
+import { DISPATCH_SAY } from '@/lib/dispatch-form';
+import { unitWord } from '@/lib/durga-text';
+import { SAY, type EntryButton } from '@/lib/entry-mode';
+import * as g from '@/lib/goods-entry';
+import { addDays } from '@/lib/india';
+import { searchStuds, type Option } from '@/lib/master-search';
+import { pendingCells, pendingLeft, pendingMatches, pendingOption, pendingRefs } from '@/lib/pending';
+import type { StudItem } from '@/lib/schemas/masters';
+import type { ChallanFound, ChallanRow, PendingRow } from '@/lib/schemas/orders';
+import { DispatchDetails } from './dispatch-details';
 
-type Delivery = ChallanDocument['delivery'];
+const { DC_SAY } = c;
 
-const STEPS = Object.keys(STEP) as Delivery['status'][];
-const NOTHING: DispatchForm = { mode: 'own_vehicle', vehicle: '', driver: '', phone: '', lr: '', status: 'pending' };
+const BOOK: GoodsBook<c.ChallanForm, ChallanFound> = {
+  path: '/api/deliveries', no: 'dc_no', words: DC_SAY, firstBox: 'mode',
+  blank: c.blankChallan, isBlank: c.isBlankChallan, chooseParty: c.chooseParty, changeLines: (form, lines) => ({ ...form, lines }), newBody: c.challanNewBody, editBody: c.challanEditBody,
+  numberOf: c.challanNumberOf, formOf: c.foundChallan, noOf: (found) => found.delivery.dc_no, foundWords: c.challanFoundWords, said: c.saidChallan,
+};
 
-/** What went wrong with a call, in words for the screen. */
-const failed = (reply: { code: string; message: string }): string => (isDown(reply) ? DC_SAY.needsInternet : reply.message);
-const notDone = (words: string, reason: string): string => `${words}. ${reason}`;
+/** Durga's grid, her Pending Details and her list of saved challans (challanCells, pendingCells and challanRowCells fill them). */
+const ITEMS: readonly RowColumn[] = [
+  { head: 'Item Code' }, { head: 'Item Description' }, { head: 'Qty', num: true }, { head: 'Rate', num: true }, { head: 'Value', num: true }, { head: 'Unit' }, { head: 'Ref.No' }, { head: 'Ref. Date' },
+  { head: 'Order Mode' }, { head: 'HSN No' }, { head: 'Order No' }, { head: 'Order Date' }, { head: 'Order Qty', num: true },
+];
+const PENDING: readonly RowColumn[] = [
+  { head: 'No' }, { head: 'Date' }, { head: 'Item Code' }, { head: 'Description' }, { head: 'Qty', num: true }, { head: 'Pending', num: true }, { head: 'Rate', num: true }, { head: 'Unit' }, { head: 'Order No' },
+];
+const CHALLANS: readonly RowColumn[] = [{ head: 'DC No' }, { head: 'Date' }, { head: 'Code' }, { head: 'Party Name' }];
 
-/** The cloud's own search: a DC number, a party code, or a bill's words (GET /api/deliveries). */
-const search = (q: string): Promise<ApiResult<ChallansFound>> => api<ChallansFound>(`/api/deliveries?${new URLSearchParams({ q: q.trim() }).toString()}`);
+const NONE_SHOWN: readonly EntryButton[] = ['edit', 'delete', 'print'];
+/** A job-work bill's own challan: its items are the bill's. */
+const THE_BILLS: readonly EntryButton[] = ['edit'];
+const ITEM_BUTTONS: readonly EntryButton[] = ['update', 'delete'];
+const NOTHING: readonly EntryButton[] = [];
 
 /**
- * Durga's Delivery Challan (specs/durga-dc-plan.md, task 3), drawn where Classic shows. A challan
- * comes with its bill, so there is no New mode here: Start, Find (a challan shown) and Edit, which
- * changes only how the goods go and where they are. Every challan lives in the cloud.
+ * Durga's Delivery Challan (specs/durga-order-plan.md, task 5): goods that go before their bill, DIRECT or
+ * from the party's pending orders (ORDER). How it works is use-goods-screen.ts's, as the Customer
+ * Order; the Order Modes and the checks are challan-form.ts's.
  */
 export default function ClassicChallan() {
   const router = useRouter();
-  const page = useRef<HTMLFormElement>(null);
-  const [today] = useState(() => istDate(new Date()));
-  /** The challan found; null at Start. */
-  const [shown, setShown] = useState<ChallanDocument | null>(null);
-  const [form, setForm] = useState<DispatchForm>(NOTHING);
-  const [editing, setEditing] = useState(false);
-  /** The DC No. box takes a number or a party to find (Find pressed, no challan chosen yet). */
-  const [finding, setFinding] = useState(false);
-  const [findText, setFindText] = useState('');
-  const [listQuery, setListQuery] = useState('');
-  /** Raised after an update, so the list shows where the goods are now. */
-  const [listTurn, setListTurn] = useState(0);
-  const [say, setSay] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [question, setQuestion] = useState<{ text: string; yes: () => void; no?: () => void } | null>(null);
+  /** Durga's Pending Details lie over the grid in ORDER mode, until Finish. */
+  const [pendingOpen, setPendingOpen] = useState(true);
+  /** How a saved challan's goods go, in the list's place. */
+  const [sendOpen, setSendOpen] = useState(false);
+  /** Why a challan is cancelled; null while it is not asked. */
+  const [reason, setReason] = useState<string | null>(null);
+  /** The reason as it is now: the question's Yes was drawn before it was typed. */
+  const why = useRef('');
 
-  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : 'start';
-  const cancelled = shown !== null && shown.invoice.cancelled_at !== null;
-  const patch = (change: Partial<DispatchForm>): void => setForm((old) => ({ ...old, ...change }));
+  const s = useGoodsState(BOOK);
+  const { form, entry, shut } = s;
+  const doc = s.found?.doc ?? null;
+  const ordering = !shut && entry.mode === 'ORDER';
+  const pending = usePending(ordering ? (form.party?.id ?? null) : null, 'ORDER', doc?.delivery.id ?? null, DC_SAY.needsInternet);
+  const leftOver = (lines: readonly g.GoodsLine[], changing: number | null): PendingRow[] =>
+    pendingLeft(pending.rows ?? [], lines.map((line) => (line.key === changing ? null : line.source?.id)));
+  const rows = leftOver(form.lines, entry.key);
 
-  const focus = (selector: string): void =>
-    focusLater(() => page.current?.querySelector<HTMLElement>(selector), (target) => {
-      if (target instanceof HTMLInputElement && target.type !== 'radio') target.select();
-    });
-  const focusBox = (box: DispatchBox): void => focus(`[data-box="${box}"]`);
+  const on: GoodsKeys<c.ChallanForm, ChallanFound> = useGoodsKeys(BOOK, s, {
+    entryProblem: (typed, lines) => c.entryProblem(typed, lines, pending.rows),
+    problem: (ready, saved) => c.challanProblem(ready, s.today, saved),
+    onClear: () => {
+      setPendingOpen(true);
+      setSendOpen(false);
+    },
+    onShown: () => setSendOpen(false),
+    // An order's next line, while it has one; then Save.
+    afterLine: (typed, lines) => {
+      if (typed.mode !== 'ORDER') return null;
+      return leftOver(lines, null).length > 0 && pendingOpen ? '.cpend tbody tr' : SAVE_BUTTON;
+    },
+    onSaved: (answer) => on.ask(SAY.printAsk, () => print(String(answer.delivery_id)), () => on.focusBox('party')),
+    askDelete,
+    print: () => {
+      if (doc) print(doc.delivery.id);
+    },
+  });
 
-  // Find first: a challan is found here more than anything else.
-  useEffect(() => focus('[data-alt="f"]'), []);
-  // Alt+N is a new bill, which brings its challan; never while a change is half made.
-  useAltN(() => askNew());
+  const print = (id: string): void => router.push(`/invoices/${id}/print?challan=1&paper=a4&copies=all`);
 
-  /** Back to Durga's Start: nothing shown. */
-  function toStart(words: string | null = null): void {
-    setShown(null);
-    setForm(NOTHING);
-    setEditing(false);
-    setFinding(false);
-    setFindText('');
-    setSay(words);
-    focus('[data-alt="f"]');
-  }
-
-  function showChallan(doc: ChallanDocument, words: string): void {
-    setShown(doc);
-    setForm(dispatchFromDelivery(doc.delivery));
-    setEditing(false);
-    setFinding(false);
-    setFindText('');
-    setSay(words);
-    // Edit next, as in Durga; Print when the bill is cancelled.
-    focus('[data-alt="e"], [data-alt="p"]');
-  }
-
-  function askNew(): void {
-    if (editing) return setSay(SAY.finishEdit);
-    router.push('/billing');
-  }
-
-  function openFind(): void {
-    setShown(null);
-    setForm(NOTHING);
-    setEditing(false);
-    setFinding(true);
-    setFindText('');
-    setSay(null);
-    focus('#c-find');
-  }
-
-  async function find(): Promise<void> {
-    const typed = findText.trim();
-    if (typed === '') return setSay(DC_SAY.enterNumber);
-    setBusy(true);
-    const reply = await search(typed);
-    setBusy(false);
-    if (!reply.ok) return setSay(failed(reply));
-    const next = challanLookup(typed, reply.data.rows, today);
-    if ('open' in next) return open(next.open.id);
-    setListQuery(next.list.toUpperCase());
-    setSay(next.say);
-  }
-
-  /** Fresh from the cloud: another PC may have moved the goods since the list was read. */
-  async function open(id: string): Promise<void> {
-    setBusy(true);
-    const reply = await api<ChallanDocument>(`/api/deliveries/${id}`);
-    setBusy(false);
-    if (reply.ok) showChallan(reply.data, challanFound(reply.data));
-    else setSay(failed(reply));
-  }
-
-  function openFromList(row: ChallanRow): void {
-    if (editing) return setSay(SAY.finishEdit);
-    void open(row.id);
-  }
-
-  function startEdit(): void {
-    if (!shown || cancelled) return;
-    setEditing(true);
-    setSay(challanEditing(shown.delivery.dc_no));
-    focusBox('mode');
-  }
-
-  function askUpdate(): void {
-    if (!shown || busy) return;
-    const problem = dispatchProblem(form);
-    if (problem) {
-      setSay(problem.say);
-      return focusBox(problem.box);
-    }
-    const changes = dispatchChanges(shown.delivery, form);
-    if (Object.keys(changes).length === 0) return showChallan(shown, DC_SAY.nothingChanged);
-    const doc = shown;
-    setQuestion({
-      text: SAY.updateAsk,
-      yes: () => {
-        setQuestion(null);
-        void update(doc, changes);
-      },
-      no: () => setSay(DC_SAY.notModified),
-    });
-  }
-
-  /** Only what changed here goes (dispatchChanges): another PC's change to the rest stays. */
-  async function update(doc: ChallanDocument, changes: DispatchPatch): Promise<void> {
-    setBusy(true);
-    const reply = await api<Delivery>(`/api/deliveries/${doc.delivery.id}`, 'PATCH', changes);
-    setBusy(false);
-    if (!reply.ok) return setSay(notDone(DC_SAY.notModified, failed(reply)));
-    setListTurn((turn) => turn + 1);
-    showChallan({ ...doc, delivery: reply.data }, DC_SAY.modified);
-  }
-
-  /** A challan is never deleted alone: GST keeps it with its bill, and cancelling the bill cancels both. */
+  /** Durga's Delete cancels, with the reason: GST keeps the number. A job-work bill's challan goes with its bill. */
   function askDelete(): void {
-    if (!shown) return;
-    const bill = shown.invoice;
-    setQuestion({
-      text: deleteWithBill(bill.invoice_no),
+    if (!doc || s.busy) return;
+    const { bill, delivery } = doc;
+    const no = (): void => s.setSay(DC_SAY.notDeleted);
+    if (bill) return on.ask(c.deleteWithBill(bill.invoice_no), () => router.push(`/invoices/${bill.id}`), no);
+    typeReason('');
+    s.setQuestion({
+      text: DC_SAY.deleteAsk,
       yes: () => {
-        setQuestion(null);
-        router.push(`/invoices/${bill.id}`);
+        s.setQuestion(null);
+        setReason(null);
+        void remove(delivery.id, why.current.trim());
       },
-      no: () => setSay(DC_SAY.notDeleted),
-    });
-  }
-
-  /** The challan's three copies on A4; A5 is one click on the print page. */
-  function askPrint(): void {
-    if (!shown) return;
-    const id = shown.invoice.id;
-    setQuestion({
-      text: SAY.printAsk,
-      yes: () => {
-        setQuestion(null);
-        router.push(`/invoices/${id}/print?paper=a4&docs=dc&copies=all`);
+      no: () => {
+        s.setQuestion(null);
+        setReason(null);
+        no();
       },
     });
   }
 
-  function cancel(): void {
-    // In Edit: the challan as it was, nothing sent.
-    if (editing && shown) return showChallan(shown, challanFound(shown));
-    toStart();
+  function typeReason(typed: string): void {
+    why.current = typed;
+    setReason(typed);
   }
 
-  function press(button: EntryButton): void {
-    if (button === 'exit') router.push('/home');
-    else if (button === 'new') askNew();
-    else if (button === 'find') openFind();
-    else if (button === 'edit') startEdit();
-    else if (button === 'update') askUpdate();
-    else if (button === 'delete') askDelete();
-    else if (button === 'print') askPrint();
-    else if (button === 'cancel') cancel();
+  async function remove(id: string, because: string): Promise<void> {
+    s.setBusy(true);
+    const reply = await api(`/api/deliveries/${id}`, 'DELETE', { reason: because });
+    s.setBusy(false);
+    if (!reply.ok) return s.setSay(`${DC_SAY.notDeleted}. ${on.failed(reply)}`);
+    s.setListTurn((turn) => turn + 1);
+    on.clear(DC_SAY.deleted);
   }
 
-  /** Enter on Where it is goes to Update, and Enter there presses it. */
-  function onLastKey(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
-    focus('[data-alt="u"]');
+  function chooseMode(mode: g.GoodsEntry['mode']): void {
+    s.setEntry((old) => c.typeMode(old, mode));
+    setPendingOpen(true);
+    s.setSay(mode === 'ORDER' && !form.party ? DC_SAY.party : null);
   }
 
-  const lines = shown ? challanLines(shown) : [];
-  const box = (name: DispatchBox, label: string, extra: { maxLength: number; placeholder?: string; type?: string; className?: string }) => (
-    <>
-      <label className="clabel" htmlFor={`dc-${name}`}>{label}</label>
-      <input
-        id={`dc-${name}`} data-box={name} className={`cfield ${extra.className ?? ''}`} type={extra.type ?? 'text'} maxLength={extra.maxLength} placeholder={editing ? extra.placeholder : undefined}
-        autoComplete="off" disabled={!editing} value={form[name]} onChange={(event) => patch({ [name]: event.target.value })}
-      />
-    </>
-  );
+  /** Durga's Finish: no more items. */
+  function finish(): void {
+    setPendingOpen(false);
+    on.focus(SAVE_BUTTON);
+  }
+
+  const priced = form.party ? { id: form.party.id, on: g.isDate(form.date) ? form.date : s.today } : null;
+  const search = async (q: string): Promise<Option<StudItem | PendingRow>[]> =>
+    entry.mode === 'ORDER' ? pendingMatches(rows, entry.refNo, q).map(pendingOption) : searchStuds(q, priced);
+  function takeOrder(row: PendingRow): void {
+    if (form.party) s.setEntry(c.takePending(entry, row, form.party.id));
+  }
   return (
-    <form
-      ref={page} className="cinv cdc" aria-label="Delivery Challan" noValidate onKeyDown={enterAdvances}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (mode === 'edit') askUpdate();
-      }}
+    <GoodsScreen
+      s={s} on={on} name="Delivery Challan" className="cdc"
+      reason={reason === null ? undefined : { label: 'Why is it cancelled?', value: reason, onChange: typeReason }}
     >
       <div className="cinv-left">
-        <section className="cbox cdc-head" aria-label="Challan">
-          {/* Each label goes with its box: at 1024 px Bill No. moves to a line of its own, whole. */}
-          <div className="crow cdc-top">
-            <span className="cdc-pair">
-              <label className="clabel" htmlFor="c-find">DC No.</label>
-              {finding ? (
-                <input
-                  id="c-find" className="cinvno-in" aria-label="Find a challan: DC No. or party" placeholder="DC No. or party" data-enter-skip autoComplete="off" maxLength={60} value={findText}
-                  onChange={(event) => setFindText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void find();
-                    } else if (event.key === 'Escape') {
-                      event.preventDefault();
-                      toStart();
-                    }
-                  }}
-                />
-              ) : (
-                <output id="c-find" className="cinvno">{shown?.delivery.dc_no ?? ''}</output>
-              )}
-            </span>
-            <span className="cdc-pair">
-              <label className="clabel" htmlFor="dc-date">Date</label>
-              <input id="dc-date" className="cfield cdc-date" type="date" disabled value={shown?.delivery.dc_date ?? ''} />
-            </span>
-            <span className="cdc-pair">
-              <span className="clabel">Bill No.</span>
-              {shown ? (
-                <Link className="cinvno cdc-bill" href={`/invoices/${shown.invoice.id}`} prefetch={false} title="Open the bill">{shown.invoice.invoice_no}</Link>
-              ) : (
-                <output className="cinvno cdc-bill" />
-              )}
-            </span>
+        <GoodsHead
+          s={s} on={on} name="Challan" no={doc?.delivery.dc_no ?? null} oldest={addDays(s.today, -31)}
+          labels={{ no: 'No.', find: 'Find a challan: its number or party', date: 'Date' }}
+        />
+        <section className="cbox citems cord-items" aria-label="Items">
+          <div className="cord-entry">
+            <label className="cde-mode">
+              <span className="chead-cap">Order Mode</span>
+              <select
+                className="cfield" aria-label="Order Mode" data-box="mode" disabled={shut} value={entry.mode} onChange={(event) => chooseMode(event.target.value === 'ORDER' ? 'ORDER' : 'DIRECT')}
+                onFocus={() => setPendingOpen(true)}
+              >
+                <option>DIRECT</option>
+                <option>ORDER</option>
+              </select>
+            </label>
+            <EntryBoxes
+              s={s} on={on} headings={{ ref: 'Ref. No / Date', item: 'Item Code / Description', quantity: 'Quantity', rate: 'Rate' }}
+              refs={ordering ? pendingRefs(rows) : undefined} search={search} onNoMore={finish}
+              onPick={(picked) => {
+                if ('source_id' in picked) takeOrder(picked);
+                else s.setEntry((old) => g.takeStud(old, picked));
+              }}
+            />
+            <span className="cde-unit cde-fact">Unit <output aria-label="Unit">{entry.item ? unitWord(entry.item.unit) : ''}</output></span>
+            <span className="cde-hsn cde-fact">HSN No. <output aria-label="HSN No">{entry.item?.hsn ?? ''}</output></span>
+            <button type="button" className="cfinish" data-alt={shut ? undefined : 'h'} disabled={shut} onClick={finish}><span>Finis<u>h</u></span></button>
           </div>
-          <div className="crow">
-            <label className="clabel" htmlFor="dc-party">Party Code / Name</label>
-            <input className="cfield cdc-code" aria-label="Party code" disabled value={shown?.party_code ?? ''} />
-            <input id="dc-party" className="cfield cdc-party" disabled value={shown?.invoice.customer_snapshot.name ?? ''} />
-          </div>
-          <p className="cnote cdc-to">{shown ? <>Deliver to: {deliverTo(shown)}</> : ' '}</p>
-        </section>
-
-        <section className="cbox cdc-items" aria-label="Item Details">
-          <span className="ccap">Item Details</span>
-          <div className="cdc-grid">
-            <table className="ctable">
-              <thead>
-                <tr><th className="w-8">#</th><th className="w-[5.25rem]">Item Code</th><th>Description</th><th className="cnum">Qty</th><th>Unit</th><th className="cnum">Kg</th><th className="cnum">Rate</th><th className="cnum">Value</th><th>HSN</th></tr>
-              </thead>
-              <tbody>
-                {lines.map((line, i) => (
-                  <tr key={i}>
-                    <td>{i + 1}</td><td>{line.code}</td><td className="cdc-desc" title={line.description}>{line.description}</td><td className="cnum">{line.qty}</td><td>{line.unit}</td>
-                    <td className="cnum">{line.kg}</td><td className="cnum">{line.rate}</td><td className="cnum">{line.value}</td><td>{line.hsn}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="cfoot">{shown ? <span className="cdelhint">{challanFoot(shown)}</span> : <span className="cnote">The goods come from the bill</span>}</div>
-        </section>
-
-        <section className="cbox cdc-send" aria-label="Dispatch Details">
-          <span className="ccap">Dispatch Details</span>
-          <div className="cdc-send-grid">
-            <label className="clabel" htmlFor="dc-mode">Mode</label>
-            <select id="dc-mode" data-box="mode" className="cfield" disabled={!editing} value={form.mode} onChange={(event) => patch({ mode: event.target.value as DispatchForm['mode'] })}>
-              {MODES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-            {box('vehicle', 'Vehicle No', { maxLength: 20, placeholder: 'TN38AB1234', className: 'uppercase' })}
-            {box('driver', 'Driver', { maxLength: 80 })}
-            {box('phone', 'Driver Phone', { maxLength: 20, type: 'tel' })}
-            {box('lr', 'LR No', { maxLength: 40 })}
-            <span className="clabel">Freight</span>
-            <output className="cfield cdc-out" aria-label="Freight">{shown ? freightWords(shown.delivery) : ''}</output>
-          </div>
-          <div className="crow cdc-where">
-            <span className="clabel" id="dc-where">Where it is</span>
-            <div className="cdc-steps" role="radiogroup" aria-labelledby="dc-where">
-              {STEPS.map((step) => (
-                <label key={step}>
-                  {/* Enter, like Tab, lands on the step that is checked; the arrows move between them. */}
-                  <input
-                    type="radio" name="dc-step" data-box={step === form.status ? 'status' : undefined} data-enter-skip={step === form.status ? undefined : true} value={step} disabled={!editing}
-                    checked={shown !== null && form.status === step} onChange={() => patch({ status: step })} onKeyDown={onLastKey}
+          <GoodsGrid
+            s={s} on={on} columns={ITEMS} cells={(line) => c.challanCells(line, s.today)}
+            over={ordering && form.party && pendingOpen ? (
+              <section className="cpend" aria-label="Pending Details">
+                <span className="ccap">Pending Details</span>
+                <div className="cpend-scroll">
+                  <RowTable
+                    columns={PENDING} rows={rows.map((row) => ({ key: row.source_id, cells: pendingCells(row, s.today) }))} picked={entry.source?.id ?? null}
+                    onOpen={(id) => {
+                      const row = rows.find((one) => one.source_id === id);
+                      if (!row) return;
+                      takeOrder(row);
+                      s.setSay(null);
+                      on.focusBox('quantity');
+                    }}
                   />
-                  <span aria-hidden="true">{STEP[step].sign}</span> {STEP[step].text}
-                </label>
-              ))}
-            </div>
-          </div>
+                  {pending.said || pending.rows?.length === 0 ? <p className="cnote px-2" role="status">{pending.said ?? DC_SAY.noPending}</p> : null}
+                </div>
+              </section>
+            ) : null}
+          >
+            {doc ? <button type="button" className="csmall ml-auto" aria-expanded={sendOpen} onClick={() => setSendOpen(!sendOpen)}>Vehicle, where it is</button> : null}
+          </GoodsGrid>
         </section>
-        <div className="cfoot"><span className="csay" role="status">{say ?? ''}</span></div>
       </div>
-      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} cancelled={cancelled} />
-      <ChallanList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={shown?.delivery.id ?? null} onPick={openFromList} today={today} />
-      <ConfirmDialog
-        text={question?.text ?? null} onYes={() => question?.yes()}
-        onNo={() => {
-          setQuestion(null);
-          question?.no?.();
-        }}
+      <ButtonColumn
+        mode={s.mode} onPress={on.press} busy={s.busy} skip={['n']} cancelled={doc?.cancelled ?? false}
+        without={s.finding ? NONE_SHOWN : doc?.bill ? THE_BILLS : NOTHING} over={s.changing ? ITEM_BUTTONS : NOTHING}
       />
-    </form>
+      {doc && s.found && sendOpen ? (
+        <DispatchDetails
+          key={doc.delivery.id} delivery={doc.delivery} shut={doc.cancelled} failed={on.failed} onSaid={s.setSay}
+          onSaved={(delivery) => {
+            s.setFound((old) => (old ? { ...old, doc: { ...old.doc, delivery: { ...old.doc.delivery, ...delivery, dc_no: old.doc.delivery.dc_no } } } : null));
+            s.setSay(DISPATCH_SAY.saved);
+          }}
+        />
+      ) : (
+        <SavedChallans q={s.finding ? s.findText : ''} turn={s.listTurn} today={s.today} picked={doc?.delivery.id ?? null} onOpen={(id) => on.leaveTyped(() => void on.open(id))} />
+      )}
+    </GoodsScreen>
   );
 }
 
-/**
- * Durga's list beside the challan: DC No | Date | Party | Where, 50 newest, a cancelled bill's
- * struck through. Its box finds by DC number, party code, or a bill's words; Enter there goes to
- * the first challan. Double-click or Enter opens one.
- */
-function ChallanList({ query, onQuery, turn, picked, onPick, today }: {
-  query: string;
-  onQuery: (query: string) => void;
-  /** Raised when a challan was changed. */
-  turn: number;
-  picked: string | null;
-  onPick: (row: ChallanRow) => void;
-  today: string;
-}) {
-  const [rows, setRows] = useState<ChallanRow[]>([]);
-  const [said, setSaid] = useState<string | null>(null);
-  useEffect(() => {
-    let left = false;
-    const timer = setTimeout(() => {
-      void search(query).then((reply) => {
-        if (left) return;
-        if (!reply.ok) return setSaid(failed(reply));
-        setRows(reply.data.rows);
-        setSaid(reply.data.rows.length === 0 ? DC_SAY.noChallans : null);
-      });
-    }, 150);
-    return () => {
-      left = true;
-      clearTimeout(timer);
-    };
-  }, [query, turn]);
-
+/** Durga's list of saved challans at the bottom, the newest first, or those Find looks for; a cancelled one struck through. */
+function SavedChallans({ q, turn, today, picked, onOpen }: { q: string; turn: number; today: string; picked: string | null; onOpen: (id: string) => void }) {
+  const { q: asked, rows, said } = useFound<ChallanRow>('/api/deliveries', q, turn, { needsInternet: DC_SAY.needsInternet, none: DC_SAY.noChallans });
   return (
-    <div className="cparties cbills cdc-list">
-      <div className="cparties-find">
-        <input
-          aria-label="Find a challan" placeholder="Find a challan: No. or party" data-enter-skip className="cfield" maxLength={60} value={query}
-          onChange={(event) => onQuery(event.target.value.toUpperCase())}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.ctrlKey || event.altKey) return;
-            event.preventDefault();
-            event.currentTarget.closest('.cdc-list')?.querySelector<HTMLElement>('tbody tr')?.focus();
-          }}
-        />
-      </div>
-      <div className="cpm-scroll">
-        <table className="ctable">
-          <thead><tr><th>DC No</th><th>Date</th><th>Party</th><th>Where</th></tr></thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id} tabIndex={0} aria-selected={row.id === picked} className={row.cancelled ? 'cgone' : undefined} title={row.customer}
-                onDoubleClick={() => onPick(row)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  onPick(row);
-                }}
-              >
-                <td>{shortBillNo(row.dc_no, today)}</td>
-                <td>{row.dc_date.slice(8, 10)}-{row.dc_date.slice(5, 7)}</td>
-                <td className="cname">{row.customer.toUpperCase()}</td>
-                <td>
-                  {row.cancelled
-                    ? <><span aria-hidden="true">✕ </span>Cancelled</>
-                    : <><span aria-hidden="true">{STEP[row.status].sign} </span>{STEP[row.status].text}</>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <section className="cord-foot cord-list" data-q={asked} aria-label="Saved challans">
+      <RowTable columns={CHALLANS} rows={rows.map((row) => ({ key: row.id, cells: c.challanRowCells(row, today), gone: row.cancelled, title: row.dc_no }))} picked={picked} onOpen={onOpen} />
       {said ? <p className="cnote px-2" role="status">{said}</p> : null}
-    </div>
+    </section>
   );
 }

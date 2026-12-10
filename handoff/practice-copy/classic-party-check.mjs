@@ -374,34 +374,37 @@ try {
   await page.size(1366, 768);
   await sleep(300);
 
-  // ---- The bill: its party list has the codes; a code typed in Party Name takes that party
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
+  // ---- The bill: its party list has the codes; a code typed in Party Code takes that party
+  const offered = '.cord [data-place="party"] [role="option"]';
+  const billParty = () => page.run(`document.querySelector('.cord .cdrop-name input')?.value ?? ''`);
+  const onPartyCode = `document.activeElement?.getAttribute('aria-label') === 'Party Code'`;
+  await page.go(`${APP}/billing`, `document.querySelector('.cord.csi')`);
   check(await until(`document.querySelector('.cparties thead')?.textContent === 'CodeParty Name'`), 'the bill\'s party list: Code | Party Name');
   check(await until(`[...document.querySelectorAll('.cparties tbody tr')].some((r) => r.cells[0].textContent === ${JSON.stringify(kongu.party_code)} && r.cells[1].textContent === 'KONGU PUMP WORKS')`), 'with each party\'s code');
-  check(await until(`document.activeElement?.getAttribute('aria-label') === 'Customer'`), 'the cursor on Party Name');
+  check(await until(onPartyCode), 'the cursor on Party Code');
   await type(kongu.party_code);
-  check(await until(`document.querySelector('[data-place="customer"] [role="option"]')?.textContent.includes('Kongu Pump Works')`), `${kongu.party_code} typed: Kongu Pump Works comes first`);
-  check(await page.run(`document.querySelector('[data-place="customer"] [role="option"]').textContent.includes(${JSON.stringify(`${kongu.party_code} · `)})`), 'and its line shows the code');
-  check(await page.run(`!document.querySelector('[data-place="customer"] [role="listbox"]').textContent.includes('as new customer')`), 'a code that is taken: no "Add as new customer"');
+  check(await until(`document.querySelector('${offered}')?.textContent.includes('Kongu Pump Works')`), `${kongu.party_code} typed: Kongu Pump Works comes first`);
+  check(await page.run(`document.querySelector('${offered}').textContent.includes(${JSON.stringify(`${kongu.party_code} · `)})`), 'and its line shows the code');
+  check(await page.run(`!document.querySelector('.cord [data-place="party"] [role="listbox"]').textContent.includes('as new customer')`), 'a code that is taken: no "Add as new customer"');
   await picture('party-code-on-bill-1366');
   await enter();
-  check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Kongu Pump Works'`), 'Enter takes it');
+  check(await until(`document.querySelector('.cord .cdrop-name input')?.value === 'Kongu Pump Works'`), `Enter takes it: ${await billParty()} in Party Name`);
   check(await until(`[...(document.querySelector('.cparties tr[aria-selected="true"]')?.cells ?? [])].map((c) => c.textContent).join('|') === ${JSON.stringify(`${kongu.party_code}|KONGU PUMP WORKS`)}`), 'the party list marks it');
   const freshBill = async () => {
     await alt('n');
     if (await until(`document.querySelector('dialog.cdialog[open]')`, 1200)) await press('y', 'KeyY', 89);
-    return until(`document.querySelector('[data-place="customer"] input')?.value === '' && document.activeElement?.getAttribute('aria-label') === 'Customer'`);
+    return until(`document.querySelector('.cord .cdrop-name input')?.value === '' && document.activeElement.value === '' && ${onPartyCode}`);
   };
   check(await freshBill(), 'Alt+N: a new bill');
   await type('kpw');
-  check(await until(`document.querySelector('[data-place="customer"] [role="option"]')?.textContent.includes('Kovai Precision Works')`), 'a Durga code typed in small letters: Kovai Precision Works first');
+  check(await until(`document.querySelector('${offered}')?.textContent.includes('Kovai Precision Works')`), 'a Durga code typed in small letters: Kovai Precision Works first');
   await enter();
-  check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Kovai Precision Works'`), 'Enter takes it');
+  check(await until(`document.querySelector('.cord .cdrop-name input')?.value === 'Kovai Precision Works'`), `Enter takes it: ${await billParty()}`);
   check(await freshBill(), 'Alt+N: a new bill');
   await type('Sample');
   await sleep(800); // the search has answered
-  check(!(await page.run(`[...document.querySelectorAll('[data-place="customer"] [role="option"]')].some((o) => o.textContent.includes('Sample Traders'))`)), 'a DE-ACTIVE party is not offered on a bill');
-  check(await page.run(`document.querySelector('[data-place="customer"] [role="listbox"]')?.textContent.includes('Add ‘Sample’ as new customer')`), 'a name not found: "Add as new customer" is offered as before');
+  check(!(await page.run(`[...document.querySelectorAll('${offered}')].some((o) => o.textContent.includes('Sample Traders'))`)), 'a DE-ACTIVE party is not offered on a bill');
+  check(await page.run(`document.querySelector('.cord [data-place="party"] [role="listbox"]')?.textContent.includes('Add ‘Sample’ as new customer')`), 'a name not found: "Add as new customer" is offered as before');
   check(await freshBill(), 'and the bill left empty');
 
   // ---- A PC that chose the new look before 8 Dec 2026 still gets the Party Master, and the choice goes

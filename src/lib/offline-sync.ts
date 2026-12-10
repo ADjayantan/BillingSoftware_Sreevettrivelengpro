@@ -10,7 +10,7 @@ import { keepCustomer } from './master-cache';
 import { billDraft, issuedBill, type BillDraftInput, type IssuedBill } from './schemas/invoices';
 import { customerInput, customerRow, type Customer } from './schemas/masters';
 
-export type SendBill = (draft: BillDraftInput) => Promise<ApiResult<{ invoice_id: string; invoice_no: string; dc_no: string }>>;
+export type SendBill = (draft: BillDraftInput) => Promise<ApiResult<{ invoice_id: string; invoice_no: string; dc_no: string | null }>>;
 export type CreateCustomer = (body: CustomerBody) => Promise<ApiResult<unknown>>;
 
 /** Says nothing about what was sent, only that it was not dealt with. */

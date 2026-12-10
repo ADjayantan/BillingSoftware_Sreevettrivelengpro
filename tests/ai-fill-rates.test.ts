@@ -107,6 +107,14 @@ describe("AI fill takes the party's Rate Master rate", () => {
     expect(asked.filter((path) => path.includes('party='))).toEqual([]);
   });
 
+  // 017: Durga's bill has a Ref No on every line; what was said on the phone has one of its own.
+  it('and its lines are BY PHONE, of the day', async () => {
+    const filled = await aiFill('note', { customer: kongu, on: ON });
+    if (!filled.ok) throw new Error(filled.message);
+    const { lines } = filled.fill(f.newBill('OFFLINE-test', ON));
+    expect(lines.map(({ mode, refNo, refDate, refFrom }) => [mode, refNo, refDate, refFrom])).toEqual([['DIRECT', 'BY PHONE', ON, 'hand'], ['DIRECT', 'BY PHONE', ON, 'above']]);
+  });
+
   it('but a rate said in the note wins', async () => {
     note = { stud_item_id: stud.id, rate_mention: '40 rupees' };
     expect(await rateFilled({ customer: kongu, on: ON })).toBe('40');

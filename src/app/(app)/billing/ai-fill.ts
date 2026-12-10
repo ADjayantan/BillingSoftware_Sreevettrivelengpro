@@ -78,7 +78,7 @@ export async function aiFill(text: string, bill: FillingBill): Promise<AiFilled>
     if (item.stud_item_id) {
       const sRes = await api<StudItem>(`/api/stud-items/${item.stud_item_id}${pricedQuery}`);
       if (sRes.ok) resolvedStud = sRes.data;
-    } else if (item.item_query) {
+    } else if (item.item_query.trim() !== '') {
       resolvedStud = await onlyStudByCode(item.item_query, priced);
     }
     if (resolvedStud) {
@@ -113,7 +113,8 @@ export async function aiFill(text: string, bill: FillingBill): Promise<AiFilled>
       customerText: resolvedCustomer?.name ?? parsed.customer_query ?? old.customerText,
       newCustomer: hasCustomerInNote ? null : old.newCustomer,
       dueDate: hasCustomerInNote ? null : old.dueDate,
-      lines: f.withTrailingBlank(builtLines.length > 0 ? builtLines : old.lines, parsed.bill_type),
+      // What was said or typed as a note came BY PHONE: Durga's Ref No for it.
+      lines: f.withTrailingBlank(builtLines.length > 0 ? builtLines.map((line) => ({ ...line, refNo: 'BY PHONE', refDate: old.today, refFrom: 'hand' })) : old.lines, parsed.bill_type),
       packing: parsed.delivery.packing_charge ? trimZeros(parsed.delivery.packing_charge.amount_inr) : old.packing,
       freight: parsed.delivery.delivery_charge ? trimZeros(parsed.delivery.delivery_charge.amount_inr) : old.freight,
       freightPaidBy: parsed.delivery.freight_paid_by ?? old.freightPaidBy,

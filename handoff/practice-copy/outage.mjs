@@ -1,7 +1,8 @@
 // The cloud goes down while the shop is working, on the practice copy (specs/durga-everywhere-plan.md).
-// Home is the last page opened online, which refreshes this PC's copy; then the cloud stops and the
-// internet goes, for the page and for its service worker too. The billing page must still open from
-// the copy with Durga's Sales Invoice, keep a bill on this PC, and send it by itself once all is back.
+// Home is the only page this browser ever opened: what Durga's Sales Invoice needs must have come to
+// this PC's copy by itself (src/lib/invoice-door.ts). Then the cloud stops and the internet goes, for the
+// page and for its service worker too. The billing page must still open from the copy, keep a bill on
+// this PC, and send it by itself once all is back.
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/outage.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -46,13 +47,9 @@ try {
   // The practice database is new at every start; a copy of the one before must not stay in this browser.
   await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
   await signIn(page);
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-  await sleep(6000); // the worker stores the page, the engine copies the customers
-  check('the status bar says online', /Online/.test(await net()), await net());
-  // The last page opened before the outage is Home, not the billing page: its visit refreshes the
-  // copy, which keeps only what the billing page names.
-  await page.go(`${APP}/home`, `document.querySelector('main')`);
-  await sleep(6000);
+  await until(`document.querySelector('.classic-status .net')`);
+  await sleep(9000); // the worker stores the page, the engine copies the customers
+  check('signed in, on Home; the status bar says online', (await page.run('location.pathname')) === '/home' && /Online/.test(await net()), await net());
 
   await local('down');
   await page.go(`${APP}/home`, `document.body`);
@@ -71,19 +68,31 @@ try {
   check('no internet is said on the status bar', await until(`/No internet/.test(document.querySelector('.classic-status .net')?.innerText)`), await net());
   check('the company name is still there', /Vettrivel/i.test(await text('.classic-status .mark-name')), await text('.classic-status .mark-name'));
 
-  // A bill on this PC: the party and the product come from the copy.
-  await until(`document.activeElement?.getAttribute('aria-label') === 'Customer'`);
-  await page.type('Annai');
-  await until(`document.querySelector('[data-place="customer"] [role="option"]')`);
+  // A bill on this PC: the party and the product come from the copy. By the keyboard alone: Party Code,
+  // Order Mode (DIRECT), Ref No, Item Code, Quantity, Rate.
+  const inBox = (what) => until(`document.activeElement?.dataset.box === '${what}'`);
+  const inPlace = (what) => until(`document.activeElement?.closest('[data-place="${what}"]')`);
+  await inPlace('party');
+  await page.type('a001');
+  await until(`document.querySelector('[data-place="party"] [role="option"]')`);
   await enter();
-  const party = () => page.run(`document.querySelector('[data-place="customer"] input')?.value ?? ''`);
-  check('a party from this PC', await until(`document.querySelector('[data-place="customer"] input')?.value === 'Annai Tools'`), await party());
-  await until(`document.activeElement?.closest('[data-entry-box="text"]')`);
+  const party = () => page.run(`document.querySelector('.cord .cdrop-name input')?.value ?? ''`);
+  check('a party from this PC', await until(`document.querySelector('.cord .cdrop-name input')?.value === 'Annai Tools'`), await party());
+  await inBox('mode');
+  await enter();
+  await inBox('refNo');
+  await page.type('at/4');
+  await enter();
+  await inBox('refDate');
+  await enter();
+  await inPlace('item');
   await page.type('p0005');
-  await until(`document.querySelector('[data-entry-box="text"] [role="option"]')`);
+  await until(`document.querySelector('[data-place="item"] [role="option"]')`);
   await enter();
+  await inBox('quantity');
   await page.type('300');
   await enter();
+  await inBox('rate');
   await enter(); // the product's own rate: the line goes into the grid
   const total = () => page.run(`document.querySelector('[aria-label="Bill total"]')?.textContent ?? ''`);
   check('the total is made here', /2,21[23]\.00/.test(await total()), await total());

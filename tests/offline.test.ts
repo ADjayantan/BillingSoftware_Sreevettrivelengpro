@@ -583,6 +583,15 @@ describe('search falls back to this PC', () => {
     expect(await searchStuds(productCode(products.off))).toEqual([]); // switched off: not in a bill
   });
 
+  it("lists the first products by their ID when nothing is typed, as Durga's item list: from the cloud and from the copy", async () => {
+    const ids = async () => (await searchStuds('')).map(({ value }) => value.product_no);
+    const cloud = await ids();
+    expect(cloud.length).toBeGreaterThan(1);
+    expect(cloud).toEqual([...cloud].sort((a, b) => a - b));
+    wire = 'down';
+    expect(await ids()).toEqual(cloud);
+  });
+
   it('gives AI fill only the one stud whose code has the words in it, never a guess', async () => {
     expect((await onlyStudByCode('m12x150'))?.sku_code).toBe('M12X150-EN8');
     expect(await onlyStudByCode('Hex nut M12 GI')).toBeNull(); // a product without a size

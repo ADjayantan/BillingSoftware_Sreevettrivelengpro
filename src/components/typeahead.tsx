@@ -6,7 +6,7 @@ import { focusNext } from './enter-advance';
 import { useConnection } from './use-connection';
 
 /** Type, arrow, Enter. Asks the server as you type, so no master list sits in memory. */
-export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, disabled = false }: {
+export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, free = false, disabled = false }: {
   text: string;
   onText: (text: string) => void;
   search: (query: string) => Promise<Option<T>[]>;
@@ -20,6 +20,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   add?: { label: (text: string) => string; onAdd: (text: string) => void } | undefined;
   /** True when an entry is already chosen; false when one must be chosen from the list. */
   picked?: boolean | undefined;
+  /** Words that are not in the list will do as well: Enter goes on with them (an item that is not a product). */
+  free?: boolean;
   /** Shown, not typed in: a bill already made, until Edit (the Classic invoice). */
   disabled?: boolean;
 }) {
@@ -111,7 +113,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
       } else if (adding && open && active === options.length) {
         event.preventDefault();
         addTyped(text);
-      } else if ((adding || picked === false) && !open) {
+      } else if ((adding || (picked === false && !free)) && !open) {
         event.preventDefault(); // nothing was chosen yet: not a reason to move on
         lookUp(text);
       } else {

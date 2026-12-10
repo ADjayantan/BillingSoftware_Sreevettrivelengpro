@@ -1,448 +1,535 @@
-// The Classic invoice (specs/durga-invoice-plan.md, task 8) in a real Edge against the practice copy:
-// a bill typed with the keyboard alone, Durga's keys and checks, the bill kept on this PC across a
-// reload, every box inside its frame from 1024 to 1536 px, the cloud down.
-// Pictures in pictures-classic/. Run on fresh data:
+// Durga's Sales Invoice (specs/durga-order-plan.md, task 6) in a real Edge against the practice copy:
+// Alt+T, I opens it; a DIRECT bill typed with the keyboard alone, its tax box, saved, its question about
+// printing; a bill from the party's challan (DC) and from its orders (ORDER), never more than is pending;
+// Rate Generation; the grid's keys; a bill kept on this PC across a reload; the last bill's date; the
+// cloud away; Find, Edit, Update, Print and Delete; a LABOUR bill with its party's material; a party in
+// another state; seven lines and 14 lakh; every box whole from 1024 to 1536 px; a phone; Durga's own
+// file missing. Pictures in pictures-classic/. Run on fresh data:
 //   node handoff/practice-copy/fresh.mjs . handoff/practice-copy/classic-invoice-check.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { browser, signIn, sleep } from './cdp.mjs';
+import { APP, dayAfter, dmy, EDIT, eq, goodsKit, NEW, START } from './goods-kit.mjs';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), 'pictures-classic');
-mkdirSync(out, { recursive: true });
-const APP = process.env.APP ?? 'http://localhost:3100';
-const local = (what) => fetch(`http://127.0.0.1:54321/local/${what}`).then((r) => r.status);
-const page = await browser(9401);
-let failed = 0;
-let passed = 0;
-const check = (ok, what) => {
-  if (ok) passed += 1;
-  else failed += 1;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+const k = await goodsKit(9401, 'invoice');
+const { page, check, until, alt, ctrlEnter, yes, no, del, down, tab, press, enter, type, typeOver, put, mouse, setBox, api, box, PARTY, ITEM, at, cursorOn, value, text, output, number, said, saying, question, asked, working, works, grid, list, pending, heads, options, find, party, picture, local, sleep } = k;
+
+const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const GONE = ['Print', 'Cancel', 'Exit'];
+const PRINT = 'Do You want to Print This Report';
+const J = JSON.stringify;
+const total = () => output('Bill total');
+const saved = (count) => `Sales Invoice Saved successfully. Invoice No. ${count}`;
+const printAsked = () => until(`document.querySelector('dialog.cdialog[open] p')?.textContent === '${PRINT}'`, 30000);
+const save = async () => {
+  await alt('s');
+  await asked('Are you Sure To Save');
+  await yes();
+  return printAsked();
 };
-const picture = async (name) => writeFileSync(join(out, `${name}.png`), await page.shot());
-const until = async (expression, ms = 8000) => {
-  for (let left = ms; left > 0; left -= 150) {
-    if (await page.run(`!!(${expression})`).catch(() => false)) return true;
-    await sleep(150);
-  }
-  return false;
-};
-// By the key's place, as a keyboard sends it: modifiers 1 = Alt.
-const press = async (key, code, vk, modifiers = 0) => {
-  const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers };
-  await page.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
-  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
-  await sleep(250);
-};
-const alt = (letter) => press(letter, `Key${letter.toUpperCase()}`, letter.toUpperCase().charCodeAt(0), 1);
-const enter = async () => {
-  await page.key('Enter');
-  await sleep(350);
-};
-const type = async (text) => {
-  await page.type(text);
-  await sleep(200);
-};
-// A real mouse: one click chooses a row, two bring it back to the entry row.
-const mouse = async (selector, clicks) => {
-  const point = await page.run(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  for (let clickCount = 1; clickCount <= clicks; clickCount += 1) {
-    await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount });
-    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount });
-  }
-  await sleep(300);
-};
-const setDate = (selector, iso) => page.run(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(iso)});
-  el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-/** Where the cursor is: the entry row's box, else the field's own name. */
-const at = () => page.run(`document.activeElement?.closest('[data-entry-box]')?.getAttribute('data-entry-box') ?? document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? ''`);
-const entryValue = (name) => page.run(`document.querySelector('[data-entry-box="${name}"] input')?.value ?? ''`);
-const rows = () => page.run(`[...document.querySelectorAll('.citems .ctable tbody tr')].map((r) => [...r.cells].map((c) => c.textContent.trim()))`);
-const total = () => page.run(`document.querySelector('[aria-label="Bill total"]')?.textContent ?? ''`);
-const said = () => page.run(`document.querySelector('.cinv .csay')?.textContent ?? ''`);
-const question = () => page.run(`document.querySelector('dialog.cdialog[open] p')?.textContent ?? ''`);
+const opened = (count) => until(`document.querySelector('.cord output#g-no')?.textContent === ${J(count)}`);
+const pendingOpen = () => page.run(`!!document.querySelector('.cord .cpend')`);
+const pendingIs = (n) => until(`document.querySelectorAll('.cord .cpend tbody tr').length === ${n}`);
+const pendingSays = (words) => until(`document.querySelector('.cord .cpend .cnote')?.textContent === ${J(words)}`, 20000);
+const gridIs = (n) => until(`document.querySelectorAll('.cord .cord-scroll tbody tr').length === ${n}`);
+const row = (n) => `.cord .cord-scroll tbody tr:nth-child(${n})`;
+const name = () => text('.cord .cdrop-name input');
 const main = () => page.run(`document.querySelector('main')?.innerText ?? ''`);
-const suggestion = (place) => until(`document.querySelector('${place} [role="option"]')`);
-// Every box keeps inside its frame (its cell of the entry row, its column of the tax box) and shows
-// all its words. An input is about 20 letters wide unless told otherwise: in a narrow cell of the
-// entry row it ran under its neighbour, its number hidden. A select's words are measured, as a
-// select shows no overflow of its own.
-const spills = () => page.run(`(() => {
-  const bad = [];
-  const pen = document.createElement('canvas').getContext('2d');
-  const nameOf = (el) => el.getAttribute('aria-label') || el.id || el.closest('.centry > *')?.querySelector('.chead-cap')?.textContent || el.textContent.trim().slice(0, 24);
-  for (const el of document.querySelectorAll('.cinv-left input, .cinv-left select, .cinv-left button, .cinv-left output, .cinv-left .cstate, .cbtns button, .cparties input')) {
-    const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) continue;
-    const frame = (el.closest('.centry > *, .ctaxgrid > *') ?? el.closest('.cbox, .cbtns, .cparties')).getBoundingClientRect();
-    if (r.left < frame.left - 0.5 || r.right > frame.right + 0.5 || r.top < frame.top - 0.5 || r.bottom > frame.bottom + 0.5) bad.push(nameOf(el) + ' leaves its frame');
-    if (el.tagName === 'SELECT') {
-      const style = getComputedStyle(el);
-      pen.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
-      const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20; // the arrow
-      if (pen.measureText(el.selectedOptions[0]?.text ?? '').width > room) bad.push(nameOf(el) + ' cuts its words');
-      continue;
-    }
-    const words = el.tagName === 'BUTTON' || el.tagName === 'OUTPUT' || el.classList.contains('cnum') || el.classList.contains('cstate');
-    if (words && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) bad.push(nameOf(el) + ' cuts its words');
-  }
-  return bad;
-})()`);
-const describeWidth = () => page.run(`Math.round(document.querySelector('[data-entry-box="text"] input')?.getBoundingClientRect().width ?? 0)`);
-const oneLineHead = () => page.run(`Math.abs(document.querySelector('#c-type').getBoundingClientRect().top - document.querySelector('#c-due').getBoundingClientRect().top) < 4`);
-/** Pixels between the bottom of the tax box and the status bar, the page at its top: below 0, NET AMOUNT needs scrolling. */
-const spareBelow = () => page.run(`(() => { scrollTo(0, 0); return Math.round(document.querySelector('.classic-status').getBoundingClientRect().top - document.querySelector('.ctax').getBoundingClientRect().bottom); })()`);
+const billing = () => page.go(`${APP}/billing`, `document.querySelector('.cord.csi')`);
+const figures = async () => [await output('Grand Total'), await output('Discount'), await output('Taxable Amt'), await output('CGST Tax'), await output('SGST Tax'), await output('Rounded Off'), await total()];
+const gone = (counts) => until(`[...document.querySelectorAll('.cord-list tr.cgone')].map((r) => r.cells[1].textContent).join() === '${counts}'`);
 
-try {
-  await page.scheme('light');
-  await page.size(1366, 768);
-  await local('up');
-  // A device seen for the first time: nothing of an earlier run stays in this browser.
-  await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
-  await signIn(page, APP);
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-  check(await page.run(`!!document.querySelector('.cinv [data-place="customer"]')`), "at 1366 px a new bill opens in Durga's Sales Invoice");
-  check(await until(`document.activeElement?.getAttribute('aria-label') === 'Customer'`), 'the cursor starts on Party Name');
+await k.walk(async () => {
+  const today = await page.run('new Date(Date.now() + 19800000).toISOString().slice(0, 10)');
+  const [year, month] = today.split('-').map(Number);
+  const first = month >= 4 ? year : year - 1;
+  const fy = `${String(first).slice(2)}-${String(first + 1).slice(2)}`;
+  const INV = (n) => `INV/${fy}/${String(n).padStart(4, '0')}`;
+  const back = (days) => dmy(dayAfter(today, -days));
+  const product = async (what) => (await api(`/api/stud-items?q=${encodeURIComponent(what)}`)).data.rows.find((item) => (item.name ?? '').startsWith(what));
+  const [a, b, c, d] = [await product('SS 304 Stud M12'), await product('SS 410 Pump Shaft'), await product('MS Stud M10'), await product('Plastic Bush')];
+  const kongu = (await api('/api/customers?q=Kongu')).data.rows.find((one) => one.name === 'Kongu Pump Works');
+  const left = async (mode) => (await api(`/api/pending?party=${kongu.id}&mode=${mode}`)).data.rows.map((one) => [one.item_code, one.pending]);
+  const bill = async (n) => (await api(`/api/invoices/${(await api(`/api/invoices?q=${encodeURIComponent(INV(n))}`)).data.rows.find((one) => one.invoice_no === INV(n)).id}`)).data;
 
-  // Party Name: Enter takes the suggestion and goes on to the item.
-  await type('Kongu');
-  await suggestion('[data-place="customer"]');
-  await enter();
-  check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Kongu Pump Works'`), 'Party Name: Enter takes the suggestion');
-  check(await until(`document.activeElement?.closest('[data-entry-box="text"]')`), 'and the cursor goes on to Item Code / Description');
-  check(await until(`/^K\\d{3}\\|KONGU PUMP WORKS$/.test([...(document.querySelector('.cparties tr[aria-selected="true"]')?.cells ?? [])].map((c) => c.textContent).join('|'))`), 'the party list marks the party, with its code');
+  // ---- From the menu: Start
+  await page.go(`${APP}/home`, `document.querySelector('.classic-bar')`);
+  await alt('t');
+  await press('i', 'KeyI', 73);
+  check(await until(`location.pathname === '/billing' && document.querySelector('.cord.csi')`, 15000), 'Alt+T, I: the Sales Invoice');
+  check(await cursorOn('party'), `the cursor starts in Party Code (${await at()})`);
+  check(eq(await working(), START) && (await number()) === 'On Save' && (await value('date')) === today, `Start: ${(await working()).join(', ')}; No. "${await number()}", Date today`);
+  check(await until(`document.querySelectorAll('.cord-list tbody tr').length > 10`) && eq((await list())[0], ['REGULAR', '0016', dmy(today), 'N001', 'NOYYAL CASTINGS', '7,125.00', '8,408.00']), `the saved bills, the newest first: ${(await list())[0]?.join(' | ')}`);
+  check((await heads('.cord-list th')) === 'Type|Inv No|Date|Code|Party Name|Grand Total|Net Amount' && (await heads('.cord-scroll th')) === 'Item Code|Description|Qty|Rate|Value|Unit|Ref No|Ref Date|Or Mode|HSN No|DC No|DC Date|DC Qty|Order No|Order Date', "Durga's columns");
+  check(await gone('0012'), 'a cancelled bill is struck through');
+  check((await value('mode')) === 'DIRECT' && !(await pendingOpen()), 'Order Mode DIRECT, no Pending Details');
+  await k.widths('start', { sideways: true });
 
-  // Line 1, a product: its rate and GST % come with it, so Enter on Rate puts it in the grid.
-  await type('M16');
-  await suggestion('[data-entry-box="text"]');
+  // ---- A DIRECT bill with the keyboard alone
+  await type('m002');
   await enter();
-  check((await at()) === 'quantity', 'a product: Enter goes on to Quantity');
-  await type('200');
+  check(await cursorOn('mode') && (await name()) === 'Marudham Valves', `m002, Enter: ${await name()}; the cursor in Order Mode`);
+  check(await works(NEW) && (await page.run(`!!document.querySelector('.csi-tax') && !document.querySelector('.cord-list')`)), `New: ${(await working()).join(', ')}; the tax box in the place of the list`);
   await enter();
-  check((await at()) === 'rate' && (await entryValue('rate')) === '118.75', `then Rate, the product's 118.75: ${await at()} ${await entryValue('rate')}`);
+  check(await cursorOn('refNo'), 'then Ref No');
+  await put('mv/21');
   await enter();
-  let grid = await rows();
-  check(grid.length === 1 && grid[0][3] === '200' && grid[0][6] === '23,750.00' && grid[0][8] === '18', `line 1 in the grid: ${JSON.stringify(grid[0])}`);
-  check((await at()) === 'text', 'and the cursor is back on Item Code');
-
-  // Line 2, typed by hand: no product, so GST % waits for a person.
+  check(await cursorOn('item'), 'its date, then Item Code');
+  await put(b.sku_code.toLowerCase());
+  check(await cursorOn('quantity') && (await text('.csi-unit select')) === 'pcs' && (await text('.csi-hsn input')) === b.hsn_sac && (await value('rate')) === '118.75', `${b.sku_code}: NOS, HSN No. ${await text('.csi-hsn input')}, rate ${await value('rate')}`);
+  await put('200');
+  check(await cursorOn('rate'), 'Quantity, then Rate');
+  await enter();
+  check(eq(await grid(), [[b.sku_code, b.name, '200', '118.75', '23,750.00', 'NOS', 'MV/21', dmy(today), 'DIRECT', b.hsn_sac, '', '', '', '', '']]), `in the grid: ${(await grid())[0]?.join(' | ')}`);
+  check(await cursorOn('item') && (await value('refNo')).toUpperCase() === 'MV/21', `the cursor back in Item Code, the Ref No for the next line (${await value('refNo')})`);
+  await tab();
   await type('Special washer 3 mm');
-  await sleep(600); // the product search has answered: nothing
   await enter();
-  check((await at()) === 'quantity', 'an item typed by hand: Enter goes on to Quantity');
-  await type('500');
-  await enter();
-  await type('2.40');
-  await enter();
-  check((await at()) === 'gst', `no product: the cursor waits on GST % (${await at()})`);
-  check(await page.run(`document.querySelector('[data-entry-box="gst"] input').classList.contains('cdue')`), 'GST % is marked to be filled');
-  await type('18');
-  await enter();
-  grid = await rows();
-  check(grid.length === 2 && grid[1][1] === '' && grid[1][2] === 'Special washer 3 mm' && grid[1][8] === '18', `line 2 in the grid: ${JSON.stringify(grid[1])}`);
-
-  // Line 3, a product sold by the kg, left in the entry row while the widths are looked at.
-  await type('M10');
-  await suggestion('[data-entry-box="text"]');
-  await enter();
-  await type('25.5');
-  await enter();
-  check((await entryValue('rate')) === '96' && (await page.run(`document.querySelector('.centry select:not([disabled])').value`)) === 'kg', 'M10 comes by the kg at 96');
-  for (const width of [1024, 1093, 1280, 1366, 1536]) {
-    const height = width === 1536 ? 864 : 768; // 1536 × 864: the owner's PC, 1920 × 1080 at 125%
-    await page.size(width, height);
-    await sleep(400);
-    const bad = await spills();
-    check(bad.length === 0, `${width} px: every box inside its frame, every number whole${bad.length ? `: ${bad.join('; ')}` : ''}`);
-    const room = await describeWidth();
-    check(room >= 200, `${width} px: Item Code / Description is ${room} px wide (at least 200)`);
-    if (width >= 1280) check(await oneLineHead(), `${width} px: Invoice Type, Invoice No., Date and Due on one line`);
-    if (width >= 1366) {
-      const spare = await spareBelow();
-      check(spare >= 0, `${width} × ${height}: the whole bill shows, NET AMOUNT above the status bar (${spare} px to spare)`);
-    }
-    if (width === 1024 || width === 1536) await picture(`invoice-typing-${width}`);
-  }
-  await page.size(1366, 768);
-  await sleep(300);
-  await picture('invoice-typing-1366');
-  check((await at()) === 'rate', 'the cursor stayed on Rate');
-  await enter();
-  grid = await rows();
-  check(grid.length === 3 && grid[2][3] === '25.5' && grid[2][4] === 'kg' && grid[2][6] === '2,448.00', `line 3 in the grid: ${JSON.stringify(grid[2])}`);
-  // By hand: 23,750 + 1,200 + 2,448 = 27,398; CGST and SGST 9% each, per line: 2,465.82 each; 32,329.64 → 32,330.
-  check((await total()) === '₹32,330.00', `NET AMOUNT ₹32,330.00: ${await total()}`);
-
-  // Durga's Delete key: the chosen row goes.
-  await mouse('.citems .ctable tbody tr:nth-child(2)', 1);
-  await press('Delete', 'Delete', 46);
-  grid = await rows();
-  check(grid.length === 2 && !grid.some((row) => row[2].startsWith('Special washer')), 'the Delete key takes the chosen row out');
-  check((await total()) === '₹30,914.00', `and the total follows, ₹30,914.00: ${await total()}`);
-
-  // A double-clicked row comes back to the entry row; Enter on Rate puts it back in its place.
-  await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
-  check((await at()) === 'quantity' && (await entryValue('quantity')) === '200', 'a double-clicked row comes back to the entry row, on Quantity');
-  await type('240');
-  await enter();
-  await enter();
-  grid = await rows();
-  check(grid.length === 2 && grid[0][3] === '240' && grid[0][6] === '28,500.00', `changed in its place: ${JSON.stringify(grid[0])}`);
-  check((await total()) === '₹36,519.00', `₹36,519.00: ${await total()}`);
-
-  // Alt+U is the entry row's Update (Durga's button wins over the Utilities menu).
-  await type('M16');
-  await suggestion('[data-entry-box="text"]');
-  await enter();
-  await type('10');
-  await alt('u');
-  grid = await rows();
-  check(grid.length === 3 && grid[2][3] === '10', `Alt+U puts the line in the grid: ${grid.length} rows`);
-  check(await page.run(`!document.querySelector('.classic-bar > details[open]')`), 'and does not open the Utilities menu');
-  check((await total()) === '₹37,920.00', `₹37,920.00 (1,187.50 more, GST 106.88 + 106.88): ${await total()}`);
-  const classicTotal = await total();
-  const firstQty = grid[0][3]; // the first line's quantity, which Edit brings back to the entry row
-
-  // Clearing an unsaved bill asks in Durga's box, never the browser's (which stops every key).
-  for (const [letter, what] of [['n', 'Alt+N'], ['c', 'Alt+C (Cancel)']]) {
-    await alt(letter);
-    check((await question()) === 'Clear this bill? It has not been saved.', `${what} on an unsaved bill asks in Durga's box: ${await question()}`);
-    await press('Escape', 'Escape', 27);
-    check((await question()) === '' && (await rows()).length === 3, `${what}, Esc: the bill stays`);
-  }
-
-  await sleep(800); // the draft goes to disk
-  // A PC that chose the new look before 8 Dec 2026 still gets Durga's screen, and the choice goes.
-  await page.run(`localStorage.setItem('studflow-look', 'new')`);
-  await page.go(`${APP}/billing`, `document.querySelector('main')`);
-  check(await until(`document.querySelector('.cinv')`) && (await page.run(`localStorage.getItem('studflow-look')`)) === null, 'with the old choice stored, a PC still shows the Sales Invoice Entry');
-  check(await until(`document.querySelectorAll('.citems .ctable tbody tr').length === 3`) && (await total()) === classicTotal, 'after a reload the bill comes back from this PC');
-
-  // Sign out on the status bar with this bill on the screen (review focus 2 of specs/sign-out-plan.md):
-  // the question names the bills on this PC, and No (the walk answers every browser box No) keeps all.
-  const asked = /^browser confirm box: \d+ bills? (is|are) still on this device\. They stay here and go out when you sign in again\. Sign out\?$/;
-  await mouse('.classic-status .cs-out', 1);
-  for (let i = 0; i < 40 && !page.logs.some((line) => asked.test(line)); i += 1) await sleep(200);
-  await sleep(500); // what a Yes would have done would have started by now
-  check(page.logs.some((line) => asked.test(line)) && (await page.run('location.pathname')) === '/billing' && (await rows()).length === 3
-    && (await total()) === classicTotal && (await page.run(`fetch('/api/ping').then((r) => r.status)`)) === 200,
-  `the question names the bills on this PC, and No keeps the bill and the session: ${page.logs.find((line) => asked.test(line))?.slice(21, 60) ?? 'no question'}`);
-  page.logs.splice(0, page.logs.length, ...page.logs.filter((line) => !asked.test(line)));
-
-
-  // Save: Durga's question, No first, then Yes; the number comes back.
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv') && document.querySelectorAll('.citems .ctable tbody tr').length === 3`);
+  check(await cursorOn('quantity'), 'an item typed by hand: Enter in Item Description goes on to Quantity');
+  await put('100');
+  await put('2.5');
+  check(eq((await grid())[1]?.slice(0, 6), ['', 'Special washer 3 mm', '100', '2.50', '250.00', 'NOS']), `line 2 in the grid: ${(await grid())[1]?.join(' | ')}`);
+  check((await value('cgst')) === '' && (await page.run(`document.querySelector('${box('cgst')}').classList.contains('cdue')`)), 'no GST % for the second line yet: the tax boxes are empty, and marked');
   await alt('s');
-  check((await question()) === 'Are you Sure To Save', `Alt+S asks: ${await question()}`);
-  await press('Escape', 'Escape', 27);
-  check((await question()) === '' && (await said()) === 'Sales Invoice Not Saved' && (await rows()).length === 3, `Esc is No: ${await said()}`);
-  await alt('s');
-  await enter(); // with its character, as a keyboard sends it: a button answers only that
-  check(await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main').innerText)`, 20000), 'Enter is Yes: saved, with its bill number');
-  check(/Sales Invoice Saved successfully/.test(await main()), 'Durga\'s words: Sales Invoice Saved successfully');
+  check(await saying('Check Tax Details Before Update this Entry') && (await cursorOn('cgst')) && (await question()) === '', `Alt+S: "${await said()}", the cursor in CGST`);
+  await put('9');
+  check((await value('sgst')) === '9' && (await cursorOn('sgst')), '9 in CGST is 9 in SGST too');
+  await enter();
+  check(await cursorOn('alt-s') && (await total()) === '₹28,320.00', `Enter: the cursor on Save; 24,000 and 18% make ${await total()}`);
+
+  // ---- The tax box
+  await mouse(ITEM);
+  await enter();
+  check(await cursorOn('discount'), `Enter on the empty Item Code: no more items, the cursor in Discount (${await at()})`);
+  await put('2');
+  check(await cursorOn('c-freight'), `then Freight (${await at()})`);
+  await put('250');
+  await put('KMB Transport');
+  check(await cursorOn('Prepared'), `Transport, then Prepared (${await at()})`);
+  await enter();
+  await enter();
+  check(await cursorOn('cgst'), `Dispatched, then CGST (${await at()})`);
+  await enter();
+  await enter();
+  check(await cursorOn('alt-s'), 'SGST, then Save');
+  // By hand: 24,000 less 2% is 23,520, and freight 250: 23,770; 9% is 2,139.30, twice; 28,048.60, rounded 28,049.
+  const first17 = ['24,000.00', '480.00', '23,770.00', '2,139.30', '2,139.30', '0.40', '₹28,049.00'];
+  check(eq(await figures(), first17), `the figures: ${(await figures()).join(' | ')}`);
+  await k.widths('full', { sideways: true });
+  await page.run(`document.querySelector('.cbtn[data-alt="s"]').focus()`);
+  await enter();
+  check(await asked('Are you Sure To Save'), `Enter on Save: "${await question()}"`);
+  await page.key('Escape');
+  check(await saying('Sales Invoice Not Saved') && (await grid()).length === 2, `Escape is No: "${await said()}"`);
+  await ctrlEnter();
+  await asked('Are you Sure To Save');
+  await yes();
+  check(await printAsked(), `Ctrl+Enter, Yes: saved, and "${await question()}"`);
   await picture('invoice-saved-1366');
-  const firstNo = /INV\/26-27\/\d{4}/.exec(await main())?.[0] ?? '';
+  check((await main()).includes(INV(17)), `its number: ${INV(17)}`);
+  await no();
+  check(await works(START) && (await saying(saved('0017'))) && (await cursorOn('party')), `No: Start again, "${await said()}"`);
+  check(await until(`document.querySelector('.cord-list tbody tr')?.cells[1].textContent === '0017'`) && eq((await list())[0], ['REGULAR', '0017', dmy(today), 'M002', 'MARUDHAM VALVES', '24,000.00', '28,049.00']), `the list has it: ${(await list())[0]?.join(' | ')}`);
+  const kept = await bill(17);
+  check(eq([kept.invoice.discount_amount, kept.invoice.transport, kept.invoice.po_no, kept.delivery?.dc_no ?? null, kept.items[0]?.order_mode, kept.items[1]?.ref_no], ['480.00', 'KMB Transport', 'MV/21', null, 'DIRECT', 'MV/21']) && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(kept.invoice.prepared_time),
+    `the cloud keeps the discount, Transport, Prepared and Ref No, and gives no DC No: ${J([kept.invoice.discount_amount, kept.invoice.transport, kept.invoice.po_no, kept.delivery?.dc_no ?? null, kept.invoice.prepared_time])}`);
 
-  // Durga's "Check Last Invoice Date": not before the last bill.
-  await alt('n');
-  check(await until(`document.querySelector('.cinv') && document.querySelectorAll('.citems .ctable tbody tr').length === 0`), 'Alt+N on the saved bill opens a new one');
-  await mouse('.cparties tbody tr:nth-child(1)', 2);
-  check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Annai Tools'`), 'a double-click in the party list takes the party');
-  check(await until(`document.activeElement?.closest('[data-entry-box="text"]')`), 'and the cursor goes on to the item');
-  await type('M16');
-  await suggestion('[data-entry-box="text"]');
+  // ---- DC: what the party's challan sent
+  await party('K001');
+  await cursorOn('mode');
+  await down();
+  check((await value('mode')) === 'DC' && (await pendingIs(1)), 'the arrow chooses DC: Pending Details over the grid');
+  check((await heads('.cord .cpend th')) === 'No|Date|Item Code|Description|Qty|Pending|Rate|Unit|DC No|Mode' && eq(await pending(), [['PO/1187', back(9), a.sku_code, a.name, '150', '150', '42.00', 'NOS', '0001', 'DC']]), `what is pending: ${(await pending()).map((r) => r.join(' | ')).join(' // ')}`);
+  await k.widths('dc', { sideways: true });
+  await mouse('.cord .cpend tbody tr:nth-child(1)', 2);
+  check(await cursorOn('quantity') && eq([await text(ITEM), await value('quantity'), await value('rate'), await value('refNo'), await value('refDate')], [a.sku_code, '150', '42.00', 'PO/1187', dayAfter(today, -9)]), `a double-click takes it: ${await text(ITEM)}, ${await value('quantity')} at ${await value('rate')}, ${await value('refNo')}`);
+  check(await page.run(`document.querySelector('.csi-unit select').disabled`), "its unit is the challan's");
+  await put('151');
   await enter();
-  await type('4');
+  check(await saying('Quantity is Higher than Pending Quantity') && (await cursorOn('quantity')), `151: "${await said()}"`);
+  await put('100');
   await enter();
+  check(eq(await grid(), [[a.sku_code, a.name, '100', '42.00', '4,200.00', 'NOS', 'PO/1187', back(9), 'DC', a.hsn_sac, '0001', back(6), '150', '0001', back(8)]]), `100 of them: ${(await grid())[0]?.join(' | ')}`);
+  check(await cursorOn('discount') && !(await pendingOpen()), 'none left: the cursor in the tax box, Pending Details gone');
+  check((await value('cgst')) === '9' && (await total()) === '₹4,956.00', `the item's own GST: ${await total()}`);
+  check(await save(), 'saved');
+  await yes();
+  check(await until(`/^.invoices.[0-9a-f-]{36}.print$/.test(location.pathname) && location.search === '?paper=a4&copies=all&docs=invoice' && /TRIPLICATE FOR SUPPLIER/i.test(document.body.textContent)`, 15000), `Yes: its three copies, no challan (${await page.run('location.search')})`);
+  check(await page.run(`['PO/1187', 'DC/${fy}/0001', 'INV/${fy}/0018'].every((words) => document.body.textContent.includes(words))`), 'on the paper: its D.C. No. and its P.O. No.');
+  await picture('invoice-print-dc');
+  check(eq(await left('DC'), [[a.sku_code, '50']]), `the challan has 50 left to bill: ${J(await left('DC'))}`);
+  await billing();
+
+  // ---- ORDER, with the keyboard: its Ref No and its item; then DIRECT beside it
+  await party('K001');
+  await cursorOn('mode');
+  await down();
+  await down();
+  check((await value('mode')) === 'ORDER' && (await pendingIs(3)) && (await heads('.cord .cpend th')).endsWith('|Order No|Mode'), `the arrow again: ORDER, ${(await pending()).length} lines pending`);
   await enter();
-  const yesterday = await page.run(`(() => { const d = new Date(document.querySelector('#c-date').max + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })()`);
-  await setDate('#c-date', yesterday);
+  check(await cursorOn('refNo') && eq(await page.run(`[...document.querySelectorAll('#g-refs option')].map((o) => o.value)`), ['PO/1187', 'PO/1203']), 'Ref No offers the two pending');
+  await put('po/1203');
+  await enter();
+  check(await cursorOn('item'), 'its date, then Item Code');
+  await mouse(ITEM);
+  check(await until(`document.querySelectorAll('.cord [role="option"]').length === 1`) && (await options())[0] === d.sku_code, `Item Code offers only that order's items: ${(await options()).join(', ')}`);
+  await put(d.sku_code.toLowerCase());
+  check(await cursorOn('quantity') && eq([await text(ITEM), await value('quantity'), await value('rate')], [d.sku_code, '1000', '6.00']), `taken: ${await text(ITEM)}, ${await value('quantity')} at ${await value('rate')}`);
+  await put('400');
+  await enter();
+  check(await gridIs(1) && (await cursorOn('pending-1')), `in the grid; the cursor on the next pending (${await at()})`);
+  await enter();
+  check(await cursorOn('quantity') && (await text(ITEM)) === a.sku_code && (await value('quantity')) === '350', `Enter takes that one: ${await text(ITEM)}, ${await value('quantity')}`);
+  await page.key('Escape');
   await sleep(300);
+  check(!(await pendingOpen()), 'Escape: Pending Details shut');
+  await mouse(box('rate'));
+  await enter();
+  check(eq((await grid()).map((r) => [r[0], r[2], r[8], r[10], r[13]]), [[d.sku_code, '400', 'ORDER', '', '0002'], [a.sku_code, '350', 'ORDER', '', '0001']]), `two lines of two orders: ${(await grid()).map((r) => r.join(' | ')).join(' // ')}`);
+  await setBox(box('mode'), 'DIRECT');
+  check(!(await pendingOpen()) && (await value('refNo')) === 'PO/1187', 'DIRECT: the Ref No kept');
+  await mouse(ITEM);
+  await put(a.sku_code);
+  await put('40');
+  check(await cursorOn('rate') && (await value('rate')) === '42.5', `the same item DIRECT beside its order, at its own rate ${await value('rate')}`);
+
+  // ---- Rate Generation
+  const rateBox = () => page.run(`document.querySelector('.crategen')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
+  await alt('r');
+  check(await cursorOn('rateSize') && /Old Rate 42\.50 Size 12 Rate Length 150 Disc/.test(await rateBox()), `Alt+R: Rate Generation (${await rateBox()})`);
+  await put('0.30');
+  await put('5');
+  check(await cursorOn('alt-m') && (await rateBox()).includes('42.75'), '0.30 a mm, 150 mm, less 5%: 42.75');
+  await k.widths('rate', { sideways: true });
+  await page.run(`document.querySelector('.crategen-modify').focus()`);
+  await enter();
+  check(await cursorOn('rate') && (await value('rate')) === '42.75' && (await rateBox()) === '', `Modify: the rate ${await value('rate')}`);
+  await alt('r');
+  await cursorOn('rateSize');
+  await alt('m');
+  check(await saying('Enter Rate') && (await cursorOn('rateSize')), `Modify with nothing typed: "${await said()}"`);
+  await page.key('Escape');
+  check(await cursorOn('rate') && (await value('rate')) === '42.75', 'Escape leaves it');
+  await enter();
+  check(await gridIs(3) && (await grid())[2][4] === '1,710.00', `DIRECT beside the two: ${(await grid())[2]?.join(' | ')}`);
+  await put(d.sku_code);
+  await alt('r');
+  check(await saying('This item has no length'), `an item without a length: "${await said()}"`);
+  await alt('d');
+  check((await text(ITEM)) === '' && (await grid()).length === 3 && (await cursorOn('item')), 'Alt+D: the entry row empty again, the cursor in Item Code');
+
+  // ---- What Durga refuses
+  await put(a.sku_code);
+  await put('1');
+  await enter();
+  check(await saying('Selected Item Already added') && (await cursorOn('item')), `the same item on the same Ref No: "${await said()}"`);
+  await alt('d');
+  await mouse(box('refNo'));
+  await typeOver('');
+  await mouse(ITEM);
+  await put(b.sku_code);
+  await put('10');
+  await enter();
+  check(await saying('Enter Reference Details') && (await cursorOn('refNo')), `no Ref No: "${await said()}"`);
+  await put('by phone');
+  await mouse(box('quantity'));
+  await typeOver('1.5');
+  await mouse(box('rate'));
+  await enter();
+  check(await saying('Pieces must be whole') && (await cursorOn('quantity')), `one and a half pieces: "${await said()}"`);
+  await put('10');
+  await put('0');
+  check(await saying('Enter Rate') && (await cursorOn('rate')), `no rate: "${await said()}"`);
   await alt('s');
-  check((await said()) === 'Check Last Invoice Date' && (await question()) === '' && (await at()) === 'c-date', `dated before the last bill: ${await said()}, cursor on ${await at()}`);
-  await setDate('#c-date', await page.run(`document.querySelector('#c-date').max`));
-  await sleep(300);
+  check(await saying('Enter Rate') && (await question()) === '', 'and Save does not go past it');
+  await put('118.75');
+  check(await gridIs(4), 'then it goes to the grid');
 
-  // The cloud stops: the bill is kept on this PC and gets its number when the cloud is back.
+  // ---- The grid's keys
+  await mouse(row(4));
+  await del();
+  check(await gridIs(3) && (await cursorOn('item')), 'the Delete key takes the chosen row out');
+  await mouse(row(1), 2);
+  check(await cursorOn('quantity') && eq([await value('mode'), await text(ITEM), await value('quantity')], ['ORDER', d.sku_code, '400']) && (await grid()).length === 2, 'a double-clicked row comes back to the entry row');
+  await typeOver('450');
+  await alt('u');
+  check((await grid())[0][2] === '450' && (await page.run(`!document.querySelector('.classic-bar > details[open]')`)), `Alt+U: changed in its place, ${(await grid())[0][2]}, and the Utilities menu stays shut`);
+  await alt('t');
+  check(await cursorOn('discount'), 'Alt+T: the tax box');
+  // By hand: 450 at 6.00 = 2,700; 350 at 42.00 = 14,700; 40 at 42.75 = 1,710: 19,110; 9% is 1,719.90, twice; 22,549.80, rounded 22,550.
+  check((await total()) === '₹22,550.00', `the three lines: ${await total()}`);
+
+  // ---- The bill stays on this PC
+  await sleep(800);
+  const before = [await grid(), await total()];
+  await page.run(`localStorage.setItem('studflow-look', 'new')`);
+  await billing();
+  check(await gridIs(3) && eq([await grid(), await total()], before) && (await name()) === 'Kongu Pump Works', 'after a reload the bill comes back, its orders with it');
+  check((await page.run(`localStorage.getItem('studflow-look')`)) === null, 'a look chosen before 8 Dec 2026 is forgotten');
+  // The walk answers every browser box No.
+  const out = /^browser confirm box: \d+ bills? (is|are) still on this device\. They stay here and go out when you sign in again\. Sign out\?$/;
+  await mouse('.classic-status .cs-out');
+  for (let i = 0; i < 40 && !page.logs.some((line) => out.test(line)); i += 1) await sleep(200);
+  await sleep(500); // what a Yes would have done would have started by now
+  check(page.logs.some((line) => out.test(line)) && (await grid()).length === 3 && (await page.run(`fetch('/api/ping').then((r) => r.status)`)) === 200, `Sign out asks about it, and No keeps it: ${page.logs.find((line) => out.test(line))?.slice(21, 60) ?? 'no question'}`);
+  page.logs.splice(0, page.logs.length, ...page.logs.filter((line) => !out.test(line)));
+  for (const [letter, what] of [['n', 'Alt+N'], ['c', 'Alt+C']]) {
+    await alt(letter);
+    check(await asked('Clear this bill? It has not been saved.'), `${what} asks: "${await question()}"`);
+    await page.key('Escape');
+    await sleep(300);
+    check((await question()) === '' && (await grid()).length === 3, `${what}, Escape: the bill stays`);
+  }
+  await setBox(box('date'), dayAfter(today, -1));
+  await alt('s');
+  check(await saying('Check Last Invoice Date') && (await cursorOn('date')) && (await question()) === '', `dated before the last bill: "${await said()}"`);
+  await setBox(box('date'), dayAfter(today, 1));
+  await alt('s');
+  check(await saying('The Invoice Date cannot be after today'), `tomorrow: "${await said()}"`);
+  await setBox(box('date'), dayAfter(today, -32));
+  await alt('s');
+  check(await saying('A bill is dated today or up to 31 days back'), `32 days back: "${await said()}"`);
+  await setBox(box('date'), today);
+
+  // ---- Another party: its challan's and order's lines go
+  await party('B001');
+  check(await gridIs(1) && (await saying('The items of the other party’s challan or order are taken off')), `another party: "${await said()}"`);
+  await party('K001');
+  await cursorOn('mode');
+  await setBox(box('mode'), 'ORDER');
+  await pendingIs(3);
+  await mouse('.cord .cpend tbody tr:nth-child(1)', 2);
+  await put('350');
+  await enter();
+  check(await gridIs(2) && (await save()), 'the rest of the first order with it: saved');
+  await no();
+  check(await saying(saved('0019')) && eq(await left('ORDER'), [[b.sku_code, '200'], [d.sku_code, '1000']]), `the orders wait for the rest: ${J(await left('ORDER'))}`);
+
+  // ---- A party with nothing pending
+  await party('M001');
+  await cursorOn('mode');
+  await setBox(box('mode'), 'ORDER');
+  check(await pendingSays('No Order for this Entry'), 'a party with no order: "No Order for this Entry"');
+  await mouse(box('rate'));
+  await enter();
+  check(await saying('No Order for this Entry') && (await cursorOn('mode')), `and Enter says so too: "${await said()}"`);
+  await setBox(box('mode'), 'DC');
+  check(await pendingSays('No Pending Details For this Party'), 'and no challan: "No Pending Details For this Party"');
+  await party('B001');
+  await cursorOn('mode');
+  await setBox(box('mode'), 'ORDER');
+  await pendingIs(1);
+  await mouse(box('refNo'));
+  await typeOver('PO/9');
+  await mouse(box('rate'));
+  await enter();
+  check(await saying('Ref No not found in Pending Order list') && (await cursorOn('refNo')), `nobody's Ref No: "${await said()}"`);
+  await typeOver('by phone');
+  await mouse(ITEM);
+  await type(b.sku_code);
+  await sleep(300);
+  await mouse(box('rate'));
+  await enter();
+  check(await saying('Check Item Code for this Order') && (await cursorOn('item')), `an item of no order: "${await said()}"`);
+
+  // ---- The cloud away
   await local('down');
+  await party('A001');
+  await setBox(box('mode'), 'DC');
+  check(await pendingSays('DC and ORDER need the internet'), 'the cloud is down, DC: "DC and ORDER need the internet"');
+  await setBox(box('mode'), 'DIRECT');
+  await mouse(box('refNo'));
+  await typeOver('at/4');
+  await mouse(ITEM);
+  await put(d.sku_code);
+  await put('300');
+  await enter();
+  check(await gridIs(1), 'DIRECT goes on, from this PC');
   await alt('s');
-  check((await question()) === 'Are you Sure To Save', 'with the cloud down, Save still asks');
-  await enter(); // with its character, as a keyboard sends it: a button answers only that
+  await asked('Are you Sure To Save');
+  await yes();
   check(await until(`/Saved on this device/.test(document.querySelector('main').innerText)`, 20000), 'saved on this device');
   await picture('invoice-cloud-down-1366');
-  await local('up');
-  check(await until(`/INV\\/26-27\\/\\d{4}/.test(document.querySelector('main').innerText)`, 60000), 'the cloud is back: it gets its number by itself');
-
-  // Step 2b, a bill already made: found by its number, read-only, edited and updated, found by
-  // party from the list, printed, cancelled with its reason; and offline, Find says why not.
-  const buttonsOpen = () => page.run(`[...document.querySelectorAll('.cbtn')].filter((b) => !b.disabled).map((b) => b.textContent.trim()).join(' ')`);
-  const shortNo = String(Number(firstNo.split('/')[2]));
   await alt('n');
-  check(await until(`document.querySelector('.cinv') && document.querySelectorAll('.citems .ctable tbody tr').length === 0`), 'a new bill again');
-  check((await buttonsOpen()) === 'New Find Cancel Exit', `an empty bill is Durga's Start: ${await buttonsOpen()}`);
-  await alt('f');
-  check(await until(`document.activeElement?.id === 'c-find'`), 'Alt+F: the cursor goes to the Invoice No. box');
-  check(await until(`document.querySelectorAll('.cbills tbody tr').length > 0`), 'and the bills list shows the latest bills');
-  await enter();
-  check((await said()) === 'Enter Invoice No', `Enter on an empty box asks for the number: ${await said()}`);
-  await type(shortNo);
-  await enter();
-  check(await until(`document.querySelector('.cinvno')?.textContent === ${JSON.stringify(firstNo)}`), `"${shortNo}" finds ${firstNo}`);
-  check((await rows()).length === 3 && (await total()) === classicTotal, `the bill as saved: ${(await rows()).length} lines, ${await total()}`);
-  check((await said()) === `Found ${firstNo}. Press Edit to change it`, `it says: ${await said()}`);
-  check((await buttonsOpen()) === 'Edit Delete Print Cancel Exit', `Find opens Edit, Delete, Print, Cancel, Exit: ${await buttonsOpen()}`);
-  check(await until(`document.activeElement?.textContent.trim() === 'Edit'`), 'the cursor waits on Edit');
-  check(await page.run(`document.querySelector('[data-entry-box="quantity"] input').disabled && document.querySelector('[aria-label="Customer"]').disabled && !document.querySelector('[aria-label="Say or type the bill"]')`), 'read-only, and Say or type is not there');
-  check(await page.run(`['quantity', 'rate', 'gst'].every((name) => document.querySelector('[data-entry-box="' + name + '"] input').value === '')`), 'the entry row is empty before Edit');
-  check(await page.run(`(() => { const box = document.querySelector('.cbills').getBoundingClientRect(); const table = document.querySelector('.cbills table'); return table.getBoundingClientRect().right <= box.right + 0.5 && [...table.querySelectorAll('td')].every((cell) => cell.classList.contains('cname') || cell.scrollWidth <= cell.clientWidth + 1); })()`), 'the bills list fits its box, every number and amount whole');
-  check(await oneLineHead(), '1366 px: the bill number keeps the header on one line');
-  let bad = await spills();
-  check(bad.length === 0, `a found bill: every box inside its frame${bad.length ? `: ${bad.join('; ')}` : ''}`);
-  await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
-  check((await said()) === 'Edit is not Activated. Click Edit Option before Double Click the Item', `a double-click before Edit: ${await said()}`);
-  await page.size(1536, 864);
-  await sleep(400);
-  await picture('find-1536');
-  await page.size(1366, 768);
-  await sleep(300);
-
-  await alt('e');
-  check((await buttonsOpen()) === 'Update Cancel Exit', `Edit opens Update, Cancel, Exit: ${await buttonsOpen()}`);
-  check(await page.run(`document.querySelector('#c-date').disabled && document.querySelector('[aria-label="Customer"]').disabled && !document.querySelector('[data-entry-box="quantity"] input').disabled`), 'Edit: the date and the party stay, the lines open');
-  bad = await spills();
-  check(bad.length === 0, `in Edit: every box inside its frame${bad.length ? `: ${bad.join('; ')}` : ''}`);
-  await page.size(1536, 864);
-  await sleep(400);
-  await picture('edit-1536');
-  await page.size(1366, 768);
-  await sleep(300);
-  await mouse('.citems .ctable tbody tr:nth-child(1)', 2);
-  check((await at()) === 'quantity' && (await entryValue('quantity')) === firstQty, `a double-clicked row comes to the entry row: ${await entryValue('quantity')}`);
-  await type('300');
-  await enter();
-  await enter();
-  // By hand: M16 300 × 118.75 = 35,625 (GST 3,206.25 + 3,206.25), M10 2,448 (220.32 + 220.32), M16 10 = 1,187.50 (106.88 + 106.88): 46,327.40.
-  check((await total()) === '₹46,327.00', `the changed bill, ₹46,327.00: ${await total()}`);
-  await alt('u');
-  check((await question()) === 'Are you Sure To Update', `Alt+U, the entry row empty, asks: ${await question()}`);
-  await press('Escape', 'Escape', 27);
-  check((await said()) === 'Sales Invoice Not Modified', `Esc is No: ${await said()}`);
-  await alt('u');
-  await enter(); // with its character, as a keyboard sends it: a button answers only that
-  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Sales Invoice Modified successfully'`, 15000), `Yes: ${await said()}`);
-  check((await buttonsOpen()) === 'Edit Delete Print Cancel Exit' && (await total()) === '₹46,327.00', 'shown again as stored, read-only');
-  const stored = await page.run(`fetch('/api/invoices?q=' + encodeURIComponent(${JSON.stringify(firstNo)})).then((r) => r.json()).then((j) => j.data.rows.find((r) => r.invoice_no === ${JSON.stringify(firstNo)})?.grand_total ?? null)`);
-  check(stored === '46327.00', `the database has the new total, the number kept: ${stored}`);
-
-  await alt('c');
-  check((await buttonsOpen()) === 'New Find Cancel Exit', 'Cancel goes back to Start');
-  await alt('f');
-  await until(`document.activeElement?.id === 'c-find'`);
-  await type('Annai');
-  await enter();
-  check(await until(`document.querySelectorAll('.cbills tbody tr').length > 0 && [...document.querySelectorAll('.cbills tbody tr')].every((r) => r.textContent.includes('ANNAI'))`), 'letters in the box search the list by party');
-  await mouse('.cbills tbody tr:nth-child(1)', 2);
-  check(await until(`document.querySelector('[aria-label="Customer"]')?.value === 'Annai Tools'`), 'a double-click in the list opens that bill');
-
-  await alt('p');
-  check((await question()) === 'Do You want to Print This Report', `Alt+P asks: ${await question()}`);
-  await enter();
-  check(await until(`location.pathname.endsWith('/print') && location.search.includes('copies=all')`, 15000), 'Yes opens the bill\'s print page, all copies');
-  check(await until(`/TRIPLICATE FOR SUPPLIER/.test(document.documentElement.textContent)`, 15000), 'the three copies of Rule 48 are there');
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-
-  await alt('f');
-  await until(`document.activeElement?.id === 'c-find'`);
-  await type(shortNo);
-  await enter();
-  await until(`document.querySelector('.cinvno')?.textContent === ${JSON.stringify(firstNo)}`);
-  await alt('d');
-  check((await question()) === 'Are you Sure To Cancel This Bill. The number stays', `Alt+D asks: ${await question()}`);
-  check(await until(`document.activeElement?.getAttribute('aria-label') === 'Why is it cancelled?'`), 'and asks why, the cursor in the box');
-  await type('ab');
-  check(await page.run(`[...document.querySelectorAll('dialog.cdialog[open] button')].find((b) => b.textContent.trim() === 'Yes').disabled`), 'Yes waits for a reason of 3 letters');
-  await type('c party returned the goods');
-  await enter();
-  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Sales Invoice Cancelled successfully'`, 15000), `Yes: ${await said()}`);
-  check((await buttonsOpen()) === 'Print Cancel Exit', `a cancelled bill opens only: ${await buttonsOpen()}`);
-  check(await page.run(`document.querySelector('.cinvno').textContent === ${JSON.stringify(firstNo)} && /✕ Cancelled: abc party returned the goods/.test(document.querySelector('.chead').innerText)`), 'it keeps its number, and shows the reason');
-
-  await alt('c');
-  await local('down');
+  check(await works(START), 'Alt+N: the next bill, with that one waiting');
   await alt('f');
   await sleep(600);
-  if (await page.run(`document.activeElement?.id === 'c-find'`)) {
-    await type(shortNo);
+  if ((await at()) === 'Find a bill: its number or party') {
+    await type('17');
     await enter();
   }
-  check(await until(`document.querySelector('.cinv .csay')?.textContent === 'Find, Edit, Delete and Print need the internet'`, 15000), `without the cloud: ${await said()}`);
+  check(await saying('Find, Edit, Delete and Print need the internet'), `Find: "${await said()}"`);
   await local('up');
-  await alt('c');
+  check(await until(`/all saved/.test(document.querySelector('.classic-status').innerText)`, 60000) && (await bill(20)).invoice.grand_total === '2213.00', 'the cloud is back: it gets its number by itself');
+  await billing();
 
-  // Seven lines: the grid keeps its size and shows its newest line; the bill stays on one screen.
+  // ---- Find
+  await find('');
+  check(await saying('Enter Invoice No'), `Find, Enter with nothing typed: "${await said()}"`);
+  await type('99');
+  await enter();
+  check(await saying('No bill has this number'), `"99": "${await said()}"`);
+  await find('annai');
+  check(await until(`document.activeElement?.closest('.cord-list tbody') && [...document.querySelectorAll('.cord-list tbody tr')].every((r) => r.cells[4].textContent === 'ANNAI TOOLS')`), `"annai": ${(await list()).map((r) => r[1]).join(' ')}`);
+  await enter();
+  check(await opened('0020') && (await saying(`Found ${INV(20)}. Press Edit to change it`)), `Enter opens it: "${await said()}"`);
+  await find('17');
+  check(await opened('0017') && eq(await working(), FOUND) && (await cursorOn('alt-e')), `"17": ${(await working()).join(', ')}`);
+  check(await page.run(`[${J(box('quantity'))}, ${J(box('discount'))}, ${J(box('cgst'))}, ${J(PARTY)}, ${J(box('date'))}, '#c-type'].every((s) => document.querySelector(s).disabled)`), 'a bill found is only shown');
+  check(eq(await figures(), first17) && (await text('#c-carrier')) === 'KMB Transport' && (await value('discount')) === '2', `as it was saved: ${(await figures()).join(' | ')}`);
+  await k.widths('found', { sideways: true });
+  await mouse(row(1), 2);
+  check(await saying('Edit is not Activated. Click Edit Option before Double Click the Item'), `a double-click before Edit: "${await said()}"`);
+
+  // ---- Edit and Update
+  await alt('e');
+  check(eq(await working(), EDIT) && (await cursorOn('item')) && (await page.run(`document.querySelector(${J(PARTY)}).disabled && document.querySelector(${J(box('date'))}).disabled && !document.querySelector(${J(box('quantity'))}).disabled`)), `Alt+E: ${(await working()).join(', ')}; the party and the date stay`);
   await alt('n');
-  await until(`document.querySelector('.cinv')`);
-  await type('Siruvani');
-  await suggestion('[data-place="customer"]');
+  check(await saying('Press Update or Cancel first') && (await grid()).length === 2, `Alt+N: "${await said()}"`);
+  await mouse(row(1), 2);
+  await put('240');
   await enter();
-  await until(`document.activeElement?.closest('[data-entry-box="text"]')`);
+  check((await grid())[0][2] === '240', 'a row changed in its place');
+  await k.widths('edit', { sideways: true });
+  await alt('u');
+  check(await asked('Are you Sure To Update'), `Alt+U, the entry row empty: "${await question()}"`);
+  await no();
+  check(await saying('Sales Invoice Not Modified'), `No: "${await said()}"`);
+  await alt('u');
+  await yes();
+  // By hand: 28,500 and 250: 28,750; less 2%: 28,175; freight 250: 28,425; 9% is 2,558.25, twice; 33,541.50, rounded 33,542.
+  check(await saying('Sales Invoice Modified successfully') && eq(await working(), FOUND) && (await total()) === '₹33,542.00', `Yes: "${await said()}", ${await total()}`);
+  check((await bill(17)).invoice.grand_total === '33542.00', 'the cloud has it, the number kept');
+
+  // ---- A bill with a challan's line
+  await find('18');
+  await opened('0018');
+  check(eq((await grid()).map((r) => [r[2], r[8], r[10], r[12], r[13]]), [['100', 'DC', '0001', '150', '0001']]), `its line, with its challan: ${(await grid())[0]?.join(' | ')}`);
+  await alt('e');
+  await mouse(row(1), 2);
+  check((await value('mode')) === 'DC', 'in the entry row: DC');
+  await mouse(box('mode'));
+  await page.key('Escape');
+  check(await pendingIs(1) && (await pending())[0][5] === '150', `its own 100 count as pending: ${(await pending())[0]?.join(' | ')}`);
+  await mouse(box('quantity'));
+  await put('151');
+  await enter();
+  check(await saying('Quantity is Higher than Pending Quantity'), `151: "${await said()}"`);
+  await put('120');
+  await alt('u');
+  await alt('u');
+  check(await asked('Are you Sure To Update'), 'Alt+U puts the line back, Alt+U again asks');
+  await yes();
+  check(await saying('Sales Invoice Modified successfully') && eq(await left('DC'), [[a.sku_code, '30']]), `"${await said()}", the challan has 30 left`);
+  await alt('e');
+  await mouse(row(1), 2);
+  await put('10');
+  await alt('c');
+  check(await saying(`Found ${INV(18)}. Press Edit to change it`) && (await grid())[0][2] === '120', 'Cancel in Edit: as it was');
+
+  // ---- Print
+  await alt('p');
+  check(await asked(PRINT), `Alt+P: "${await question()}"`);
+  await yes();
+  check(await until(`/^.invoices.[0-9a-f-]{36}.print$/.test(location.pathname) && location.search.includes('copies=all')`, 15000), 'Yes: its paper');
+  await billing();
+
+  // ---- Delete
+  await find('18');
+  await opened('0018');
+  await alt('d');
+  check(await asked('Are you Sure To Cancel This Bill. The number stays') && (await cursorOn('Why is it cancelled?')), `Alt+D: "${await question()}", the cursor in "${await at()}"`);
+  await type('no');
+  await enter();
+  check((await question()) !== '', 'two letters are no reason');
+  await page.key('Escape');
+  check(await saying('Sales Invoice Not Cancelled'), `Escape: "${await said()}"`);
+  await alt('d');
+  await type('Typed for the wrong party');
+  await enter();
+  check(await saying('Sales Invoice Cancelled successfully') && eq(await working(), GONE), `"${await said()}": ${(await working()).join(', ')}`);
+  check(await page.run(`document.querySelector('.chead').innerText.includes('✕ Cancelled: Typed for the wrong party')`) && eq(await left('DC'), [[a.sku_code, '150']]), 'it says why, and the challan waits for its bill again');
+  await alt('c');
+  check(await gone('0018,0012'), 'the list strikes it through');
+
+  // ---- LABOUR: the party's material goes back with it
+  await setBox('#c-type', 'job_work');
+  await party('M001');
+  check(await until(`/KF.8812/.test(document.querySelector('.cord-foot').innerText)`), 'LABOUR: the material of this party that is here');
+  await mouse(box('refNo'));
+  await put('kf/8812');
+  await mouse('.cord .cge-desc input');
+  await type('Threading charges');
+  await enter();
+  await setBox('.csi-unit select', 'kg');
+  await mouse(box('quantity'));
+  await put('98');
+  await put('12');
+  check(await gridIs(1) && eq((await grid())[0].slice(1, 6), ['Threading charges', '98', '12.00', '1,176.00', 'KGS']), `the charge: ${(await grid())[0]?.join(' | ')}`);
+  for (const [label, words] of [['Return kg for KF/8812', '98'], ['Scrap kg for KF/8812', '2'], ['Pieces for KF/8812', '400'], ['Goods value for KF/8812', '9000']]) {
+    await mouse(`[aria-label="${label}"]`);
+    await typeOver(words);
+  }
+  await mouse(box('cgst'));
+  await put('9');
+  await k.widths('labour', { sideways: true, tall: true });
+  check((await total()) === '₹1,388.00' && (await save()), `with 9% and 9%: ${await total()}, saved`);
+  await yes();
+  check(await until(`location.search === '?paper=a4&copies=all' && /Threading charges/i.test(document.body.textContent)`, 15000), 'its paper, with its challan');
+  await billing();
+  check(await until(`document.querySelector('.cord-list tbody tr')?.cells[0].textContent === 'LABOUR'`), `the list calls it ${(await list())[0]?.[0]}`);
+
+  // ---- Another state
+  const far = (await api('/api/customers', 'POST', { name: 'Mysore Test Pumps', gstin: '', phone: '', state_code: '29', is_sez: false, credit_days: 30, address: 'Mysuru', opening_balance: '0', is_active: true })).data;
+  await party(far.party_code);
+  check(await page.run(`document.querySelector('.cstate').innerText.replace(/\\s+/g, ' ').includes('○ TN Sales ◉ Other State Sales')`), 'a party in Karnataka: Other State Sales');
+  await mouse(box('refNo'));
+  await put('my/5');
+  await mouse(ITEM);
+  await put(a.sku_code);
+  await put('10');
+  await enter();
+  check((await value('igst')) === '18' && (await output('IGST Tax')) === '76.50' && (await page.run(`!document.querySelector(${J(box('cgst'))})`)), `IGST ${await value('igst')}%: ${await output('IGST Tax')}`);
+  await alt('c');
+  await asked('Clear this bill? It has not been saved.');
+  await yes();
+  await works(START);
+
+  // ---- Seven lines, then 14 lakh
+  await party('S001');
   for (let kg = 1; kg <= 7; kg += 1) {
-    await type('M10');
-    await suggestion('[data-entry-box="text"]');
-    await enter();
-    await type(String(kg));
-    await enter();
+    await mouse(box('refNo'));
+    await typeOver(`s/${kg}`);
+    await mouse(ITEM);
+    await put(c.sku_code);
+    await put(String(kg));
     await enter();
   }
-  check((await rows()).length === 7, `seven lines typed: ${(await rows()).length}`);
-  check(await page.run(`(() => { const box = document.querySelector('.cgrid').getBoundingClientRect(); const last = document.querySelector('.citems .ctable tbody tr:last-child').getBoundingClientRect(); return last.top >= box.top - 1 && last.bottom <= box.bottom + 1; })()`), 'the grid scrolls to show its newest line');
-  for (const [width, height] of [[1366, 768], [1536, 864]]) {
-    await page.size(width, height);
-    await sleep(400);
-    const spare = await spareBelow();
-    check(spare >= 0, `${width} × ${height}, seven lines: NET AMOUNT above the status bar (${spare} px to spare)`);
-  }
-  await picture('invoice-seven-lines-1536');
-
-  // A bill of 14 lakh: every figure still shows whole, at the narrowest Classic and on a laptop.
-  await page.size(1366, 768);
-  await sleep(300);
-  await type('M16');
-  await suggestion('[data-entry-box="text"]');
+  check(await gridIs(7) && (await page.run(`(() => { const seen = document.querySelector('.cord-scroll').getBoundingClientRect(); const last = document.querySelector('.cord-scroll tbody tr:last-child').getBoundingClientRect(); return last.top >= seen.top - 1 && last.bottom <= seen.bottom + 1; })()`)), 'seven lines: the grid scrolls to its newest');
+  await put(b.sku_code);
+  await put('10000');
   await enter();
-  await type('10000');
-  await enter();
-  await enter();
-  // By hand: 1 to 7 kg at 96 = 2,688, GST 241.92 + 241.92; 10,000 × 118.75 = 11,87,500, GST 1,06,875 + 1,06,875;
-  // 14,04,421.84, rounded 14,04,422.
+  // By hand: 1 to 7 kg at 96 = 2,688 (GST 241.92, twice); 10,000 at 118.75 = 11,87,500 (GST 1,06,875, twice); 14,04,421.84, rounded.
   check((await total()) === '₹14,04,422.00', `₹14,04,422.00: ${await total()}`);
-  for (const width of [1024, 1366]) {
-    await page.size(width, 768);
-    await sleep(400);
-    const bad = await spills();
-    check(bad.length === 0, `${width} px, 14 lakh: every figure whole${bad.length ? `: ${bad.join('; ')}` : ''}`);
-  }
-  await picture('invoice-big-bill-1366');
+  await k.widths('lakhs', { sideways: true });
 
-  // Alt+X (Durga's Exit) leaves; a bill being typed waits on this PC.
+  // ---- StudFlow's own, behind the small button
+  await mouse('.csi-more');
+  check(await cursorOn('c-due') && (await page.run(`document.querySelector('.csi-extras').getBoundingClientRect().bottom <= document.querySelector('.classic-status').getBoundingClientRect().top + 1`)), 'Due date, packing, received, note: its boxes, in sight');
+  await k.widths('extras', { sideways: true, tall: true });
+  await mouse('#c-pack');
+  await typeOver('150');
+  check((await total()) === '₹14,04,599.00', `packing 150 and its GST: ${await total()}`);
+  await mouse('.csi-more');
+  check(await page.run(`!!document.querySelector('.csi-extras')`), 'it stays open while something is typed in it');
+  await mouse('#c-pack');
+  await typeOver('');
+  check(await until(`!document.querySelector('.csi-extras')`), 'and goes when nothing is');
+
+  // ---- Exit
   await sleep(800);
   await alt('x');
   check(await until(`location.pathname === '/home'`), 'Alt+X goes Home');
-  await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-  check(await until(`document.querySelector('[data-place="customer"] input')?.value === 'Siruvani Motors'`), 'and the bill being typed is still there');
+  await billing();
+  check(await gridIs(8) && (await name()) === 'Siruvani Motors', 'and the bill being typed is still there');
 
-  const expected = /favicon|Failed to load resource/;
-  const errors = page.logs.filter((line) => !expected.test(line));
-  check(errors.length === 0, `no errors in the browser${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
-} catch (error) {
-  failed += 1;
-  await picture('invoice-stopped').catch(() => undefined);
-  console.log('STOPPED', error.message);
-} finally {
-  await local('up');
-  console.log(`\n${passed} passed, ${failed} failed. Pictures: ${out}`);
-  page.close();
-  process.exit(failed ? 1 : 0);
-}
+  await k.phone('/billing');
+  await k.fallback('/billing', 'Sales Invoice Entry');
+});

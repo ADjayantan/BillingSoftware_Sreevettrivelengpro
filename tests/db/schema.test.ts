@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import {
@@ -21,12 +22,15 @@ import {
   type SyncResult,
 } from './harness';
 
-/** The brief's 8 core tables plus the 3 that Sprint 2's approved decisions need. */
+/** The brief's 8 core tables, the 3 that Sprint 2's approved decisions need, and those that came later. */
 const PUBLIC_TABLES = [
   'alert_rules',
   'company_profile',
+  'customer_order_items',
+  'customer_orders',
   'customers',
   'deliveries',
+  'delivery_items',
   'expenses',
   'invoice_items',
   'invoices',
@@ -42,6 +46,15 @@ const PUBLIC_TABLES = [
 ] as const;
 
 const seqOf = (documentNo: string): number => Number(documentNo.split('/')[2]);
+
+/** 017: a challan of its own, which is what takes a DC number. */
+async function saveChallan(db: PGlite, md: MasterData, date = '2026-11-20'): Promise<{ delivery_id: string; dc_no: string }> {
+  const [saved] = await queryAs<{ delivery_id: string; dc_no: string }>(db, ACTORS.staff, 'select * from public.save_challan($1::jsonb)', [JSON.stringify({
+    client_challan_id: randomUUID(), dc_date: date, customer_id: md.tnCustomerId,
+    lines: [{ stud_item_id: md.studItemId, description: 'M12 x 150 EN8 Stud', hsn_sac: '7318', billing_unit: 'pcs', quantity: '10', unit_rate: '1.50', line_total: '15.00', ref_no: 'BY PHONE', ref_date: date }],
+  })]);
+  return saved!;
+}
 
 /** One fresh database per describe block; numbering assertions depend on isolation. */
 function useDb(withMasterData = true) {
@@ -145,14 +158,21 @@ describe('migration', () => {
       'public.login_email',
     ]);
     expect(rows.filter((r) => r.role === 'authenticated').map((r) => r.fn)).toEqual([
+      'private.bill_goods',
+      'private.challan_line_pending',
       ...helpers,
+      'private.order_line_pending',
       'private.product_code',
       'public.advance_post',
       'public.bill_in_book',
       'public.book_due',
       'public.book_months',
       'public.book_retry',
+      'public.cancel_challan',
+      'public.challans_found',
       'public.customer_balances',
+      'public.customer_orders_found',
+      'public.delete_customer_order',
       'public.drive_link_clear',
       'public.drive_link_save',
       'public.drive_link_status',
@@ -162,10 +182,13 @@ describe('migration', () => {
       'public.party_dues',
       'public.party_rates_listed',
       'public.party_rates_on',
+      'public.pending_lines',
       'public.receipt_found',
       'public.receipts_found',
       'public.record_payment',
       'public.record_receipt',
+      'public.save_challan',
+      'public.save_customer_order',
       'public.signed_in_as',
       'public.sync_invoice',
       'public.void_payment',
@@ -245,11 +268,11 @@ describe('fiscal year and document numbers', () => {
 describe('sync_invoice: crash-safe numbering', () => {
   const ctx = useDb();
 
-  it('numbers invoices and challans from 0001 in each financial year', async () => {
+  it('numbers invoices from 0001 in each financial year; a direct bill takes no challan number', async () => {
     const first = await syncInvoice(ctx.db, ACTORS.staff, intraStatePayload(ctx.md));
     const second = await syncInvoice(ctx.db, ACTORS.owner, intraStatePayload(ctx.md));
-    expect(first).toMatchObject({ invoice_no: 'INV/26-27/0001', dc_no: 'DC/26-27/0001', replayed: false });
-    expect(second).toMatchObject({ invoice_no: 'INV/26-27/0002', dc_no: 'DC/26-27/0002', replayed: false });
+    expect(first).toMatchObject({ invoice_no: 'INV/26-27/0001', dc_no: null, replayed: false });
+    expect(second).toMatchObject({ invoice_no: 'INV/26-27/0002', dc_no: null, replayed: false });
   });
 
   it('replays an already-synced bill instead of minting a second number', async () => {
@@ -266,13 +289,12 @@ describe('sync_invoice: crash-safe numbering', () => {
     const before = await syncInvoice(ctx.db, ACTORS.staff, intraStatePayload(ctx.md));
     const mismatched = intraStatePayload(ctx.md, { subtotal: '1499.00', grand_total: '1769.00' });
     expect((await pgError(syncInvoice(ctx.db, ACTORS.staff, mismatched))).code).toBe('23514');
-    // This one fails on the DC insert, after BOTH counters have moved.
+    // This one fails on the dispatch record, after the counter has moved.
     const badPlate = intraStatePayload(ctx.md, { delivery: { vehicle_no: 'tn 38 ab 1234' } });
     expect((await pgError(syncInvoice(ctx.db, ACTORS.staff, badPlate))).code).toBe('23514');
 
     const after = await syncInvoice(ctx.db, ACTORS.staff, intraStatePayload(ctx.md));
     expect(seqOf(after.invoice_no)).toBe(seqOf(before.invoice_no) + 1);
-    expect(seqOf(after.dc_no)).toBe(seqOf(before.dc_no) + 1);
   });
 
   it('hands the numbers back when the connection dies before COMMIT', async () => {
@@ -336,10 +358,8 @@ describe('sync_invoice: financial-year rollover and go-live', () => {
   it('continues the old system’s series after a mid-year cut-over', async () => {
     await withDb('2026-11-23', async (db, md) => {
       await openSeries(db, '26-27', 412, 388);
-      expect(await syncInvoice(db, ACTORS.staff, on(md, '2026-11-20'))).toMatchObject({
-        invoice_no: 'INV/26-27/0413',
-        dc_no: 'DC/26-27/0389',
-      });
+      expect((await syncInvoice(db, ACTORS.staff, on(md, '2026-11-20'))).invoice_no).toBe('INV/26-27/0413');
+      expect((await saveChallan(db, md)).dc_no).toBe('DC/26-27/0389');
       await db.exec(`update private.document_sequences set last_value = 9999 where series = 'INV'`);
       expect((await syncInvoice(db, ACTORS.staff, on(md, '2026-11-20'))).invoice_no).toBe('INV/26-27/10000');
     });
@@ -353,21 +373,22 @@ describe('sync_invoice: financial-year rollover and go-live', () => {
     });
   });
 
-  it('refuses a half-done cut-over that opened INV but not DC', async () => {
+  it('refuses a challan when a half-done cut-over opened INV but not DC', async () => {
     await withDb('2026-11-23', async (db, md) => {
       await db.exec(`insert into private.document_sequences (series, fiscal_year, last_value) values ('INV', '26-27', 412)`);
-      const err = await pgError(syncInvoice(db, ACTORS.staff, on(md, '2026-11-20')));
-      expect(err).toMatchObject({ code: '55000', message: 'DC numbering for FY 26-27 is not open' });
+      expect(await pgError(saveChallan(db, md))).toMatchObject({ code: '55000', message: 'DC numbering for FY 26-27 is not open' });
     });
   });
 
   it('stops cleanly at the 16-character GST limit', async () => {
     await withDb('2026-11-23', async (db, md) => {
-      await openSeries(db, '26-27', 999998, 999998);
+      await openSeries(db, '26-27', 999998, 9999998);
       expect((await syncInvoice(db, ACTORS.staff, on(md, '2026-11-20'))).invoice_no).toBe('INV/26-27/999999');
       expect((await pgError(syncInvoice(db, ACTORS.staff, on(md, '2026-11-20')))).code).toBe('23514');
-      const { rows } = await db.query(`select distinct last_value from private.document_sequences`);
-      expect(rows).toEqual([{ last_value: 999999 }]);
+      expect((await saveChallan(db, md)).dc_no).toBe('DC/26-27/9999999');
+      expect((await pgError(saveChallan(db, md))).code).toBe('23514');
+      const { rows } = await db.query(`select series, last_value from private.document_sequences order by 1`);
+      expect(rows).toEqual([{ series: 'DC', last_value: 9999999 }, { series: 'INV', last_value: 999999 }]);
     });
   });
 
@@ -382,8 +403,9 @@ describe('sync_invoice: financial-year rollover and go-live', () => {
 
   it('replays the challan issued with the bill, not a later one with a lower number', async () => {
     await withDb('2027-03-31', async (db, md) => {
-      await syncInvoice(db, ACTORS.staff, on(md, '2027-03-31'));
-      const payload = on(md, '2027-03-31');
+      await saveChallan(db, md, '2027-03-31');
+      const [lot] = await queryAs<{ id: string }>(db, ACTORS.staff, `insert into public.job_work_ledger (customer_id, party_dc_no, party_dc_date, material_grade, inward_weight_kg) values ($1, 'PDC-1', '2027-03-02', 'EN8', 100) returning id`, [md.tnCustomerId]);
+      const payload = { ...on(md, '2027-03-31'), bill_type: 'job_work', job_work_returns: [{ lot_id: lot!.id, returned_weight_kg: '10' }] };
       const issued = await syncInvoice(db, ACTORS.staff, payload);
       expect(issued.dc_no).toBe('DC/26-27/0002');
       // A balance dispatch on 2 April gets DC/27-28/0001.
@@ -892,7 +914,7 @@ describe('issued-invoice guard', () => {
     const other: Record<string, string> = {
       uuid: `'11111111-1111-4111-8111-111111111111'`, text: `'changed'`, integer: '77', date: `date '2026-11-01'`,
       jsonb: `'{"name":"Forged"}'`, numeric: '0.01', 'USER-DEFINED': `'job_work'`,
-      'timestamp with time zone': `'2020-01-01'`,
+      'timestamp with time zone': `'2020-01-01'`, 'timestamp without time zone': `'2020-01-01'`,
     };
     const frozen = rows.filter((r) => !editable.includes(r.col));
     expect(frozen.length).toBe(rows.length - editable.length);

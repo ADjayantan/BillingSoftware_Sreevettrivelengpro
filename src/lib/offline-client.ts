@@ -79,7 +79,7 @@ export const isReopenable = store.isReopenable;
 export const forgetMasters = (): Promise<void> => store.forgetMasters(db);
 export const unsent = async (): Promise<number> => (await db.offline_queue.where('status').anyOf('pending', 'review').count()) + (await db.drafts.count());
 
-const send = (draft: BillDraftInput) => api<{ invoice_id: string; invoice_no: string; dc_no: string }>('/api/invoices/sync', 'POST', draft);
+const send = (draft: BillDraftInput) => api<{ invoice_id: string; invoice_no: string; dc_no: string | null }>('/api/invoices/sync', 'POST', draft);
 const create = (body: CustomerBody) => api<unknown>('/api/customers', 'POST', body);
 
 let running: Promise<DrainResult> | null = null;

@@ -1,8 +1,7 @@
 // Durga's item entry on the Classic invoice: an entry row above a grid (specs/durga-invoice-plan.md, task 3).
 import { describe, expect, it } from 'vitest';
 import * as f from '@/lib/bill-form';
-import { entryKey, entryProblem, exactBill, gridLines, removeLine, shortBillNo } from '@/lib/classic-entry';
-import { SAY } from '@/lib/entry-mode';
+import { entryKey, exactBill, gridLines, removeLine, shortBillNo } from '@/lib/classic-entry';
 
 /** What the shared editor's patchLine does: change one line, keep the form's blank line last. */
 const type = (form: f.BillForm, key: number, change: Partial<f.FormLine>): f.BillForm => ({
@@ -44,22 +43,6 @@ describe('the entry row', () => {
   it('falls back to the blank line when the line asked for is gone', () => {
     const form = type(fresh(), 1, full);
     expect(entryKey(form, 99)).toBe(2);
-  });
-});
-
-describe('what the entry row still lacks before Update, in Durga’s words', () => {
-  const line = (change: Partial<f.FormLine>): f.FormLine => ({ ...f.blankLine(1, 'supply'), ...full, ...change });
-  it.each([
-    ['no item', { text: '' }, 'text', SAY.checkItem],
-    ['no quantity', { quantity: '' }, 'quantity', SAY.enterQuantity],
-    ['no rate', { rate: '' }, 'rate', SAY.enterRate],
-    ['no GST %, which a person must type', { gst: '', gstFrom: '' }, 'gst', SAY.enterGst],
-  ] as const)('%s', (_name, change, box, say) => {
-    expect(entryProblem(line(change))).toEqual({ box, say });
-  });
-
-  it('nothing when the line is complete', () => {
-    expect(entryProblem(line({}))).toBeNull();
   });
 });
 

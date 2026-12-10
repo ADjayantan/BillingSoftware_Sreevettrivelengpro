@@ -173,7 +173,7 @@ export async function plannedCount(db: PGlite, actor: Actor, countQuery: string)
 export interface SyncResult {
   invoice_id: string;
   invoice_no: string;
-  dc_no: string;
+  dc_no: string | null;
   replayed: boolean;
 }
 

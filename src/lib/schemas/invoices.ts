@@ -6,6 +6,8 @@ const TEMP_ID = /^OFFLINE-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 export const clientTempId = z.string().regex(TEMP_ID);
 
+const orNull = <T extends z.ZodType>(schema: T) => schema.nullish().transform((value) => value ?? null);
+
 const draftLine = z
   .object({
     stud_item_id: c.id.nullable(),
@@ -18,6 +20,16 @@ const draftLine = z
     weight_kg: c.decimal(6, 8).nullable().default(null),
     rate: c.rupees,
     gst_rate: c.gstRate,
+    /** Durga's Order Mode (017): a DC or an ORDER line names the pending line it comes from. */
+    order_mode: z.enum(['DIRECT', 'DC', 'ORDER']).default('DIRECT'),
+    source_id: c.id.nullable().default(null),
+    /** The buyer's own number and date of the order. */
+    ref_no: c.optionalText(40),
+    ref_date: orNull(c.isoDate),
+  })
+  .refine((line) => (line.order_mode === 'DIRECT' ? line.source_id === null : line.source_id !== null && line.stud_item_id !== null), {
+    path: ['order_mode'],
+    message: 'Pick the pending line again',
   })
   .refine((line) => line.billing_unit === 'kg' || /^\d+$/.test(line.quantity), {
     path: ['quantity'],
@@ -59,6 +71,14 @@ const transport = z.object({
   status: deliveryStatus.default('pending'),
 });
 
+/** Durga's tax box (017): % off the goods, who carries them, and the PC's clock when they were ready and when they left. */
+const taxBox = {
+  discount_percent: c.decimal(2, 2).default('0'),
+  transport: c.optionalText(80),
+  prepared_time: orNull(c.clock),
+  dispatched_time: orNull(c.clock),
+};
+
 /** What the device sends. Amounts are never taken from it: the server recomputes them. */
 export const billDraft = z
   .object({
@@ -69,7 +89,7 @@ export const billDraft = z
     due_date: c.isoDate,
     /** The buyer's order, as on the buyer's paper. */
     po_no: c.optionalText(40),
-    po_date: c.isoDate.nullish().transform((value) => value ?? null),
+    po_date: orNull(c.isoDate),
     notes: c.optionalText(1000),
     lines: z.array(draftLine).min(1, 'Add at least one line').max(497), // leaves room for charge lines
     packing: c.rupees.default('0'),
@@ -78,6 +98,7 @@ export const billDraft = z
     delivery_taxable: z.boolean().default(true),
     /** GST rate for packing/delivery when the lines carry different rates. */
     charges_gst_rate: c.gstRate.nullable().default(null),
+    ...taxBox,
     delivery: transport,
     returns: z.array(lotReturn).max(50).default([]),
     paid_now: z.object({ amount: c.rupees, mode: paymentMode }).nullable().default(null),
@@ -98,7 +119,7 @@ export const editBillInput = z
   .object({
     due_date: c.isoDate,
     po_no: c.optionalText(40),
-    po_date: c.isoDate.nullish().transform((value) => value ?? null),
+    po_date: orNull(c.isoDate),
     notes: c.optionalText(1000),
     lines: z.array(draftLine).min(1, 'Add at least one line').max(497),
     packing: c.rupees.default('0'),
@@ -106,6 +127,7 @@ export const editBillInput = z
     freight_paid_by: z.enum(['seller', 'buyer_to_pay']).default('seller'),
     delivery_taxable: z.boolean().default(true),
     charges_gst_rate: c.gstRate.nullable().default(null),
+    ...taxBox,
     expected_total_paise: z.number().int().nonnegative(),
   })
   .refine((draft) => draft.po_no !== null || draft.po_date === null, { path: ['po_no'], message: 'Type the P.O. number too' });
@@ -115,7 +137,8 @@ export type EditBillInput = z.input<typeof editBillInput>;
 export const syncResult = z.object({
   invoice_id: c.id,
   invoice_no: z.string(),
-  dc_no: z.string(),
+  /** Only a job-work bill that gives material back has one of its own (017). */
+  dc_no: z.string().nullable(),
   replayed: z.boolean(),
 });
 
@@ -155,11 +178,8 @@ export const voidInput = z.object({ reason: z.string().trim().min(3, 'Give a sho
 
 export const deliveryUpdate = transport.partial().extend({ status: deliveryStatus.optional() });
 
-/** Durga's DC screen looks for a DC number, a party code, or words of a name, bill number or P.O. */
-export const challansQuery = z.object({ q: z.string().trim().max(60).default('') });
-
 // ---- Rows -------------------------------------------------------------------
-const party = z.object({
+export const partySnapshot = z.object({
   name: z.string(),
   gstin: z.string().nullable(),
   address: z.string().nullable(),
@@ -169,7 +189,7 @@ const party = z.object({
 });
 /** Not there on a bill issued before the company had it. */
 const added = z.string().nullish().transform((value) => value ?? null);
-const supplier = z.object({
+export const supplierSnapshot = z.object({
   legal_name: z.string(),
   tagline: added,
   gstin: z.string(),
@@ -195,9 +215,12 @@ export const invoiceRow = z.object({
   due_date: z.string(),
   place_of_supply: z.string(),
   is_sez: z.boolean(),
-  customer_snapshot: party,
-  supplier_snapshot: supplier,
+  customer_snapshot: partySnapshot,
+  supplier_snapshot: supplierSnapshot,
   subtotal: z.string(),
+  /** % off the goods, and what it came to (017). */
+  discount_percent: z.string(),
+  discount_amount: z.string(),
   packing_charge: z.string(),
   delivery_charge: z.string(),
   delivery_taxable: z.boolean(),
@@ -213,6 +236,10 @@ export const invoiceRow = z.object({
   payment_status: z.enum(['unpaid', 'partial', 'paid']),
   po_no: z.string().nullable(),
   po_date: z.string().nullable(),
+  /** Durga's tax box (017): who carries the goods, and the PC's own clock, without a time zone. */
+  transport: z.string().nullable(),
+  prepared_time: z.string().nullable(),
+  dispatched_time: z.string().nullable(),
   notes: z.string().nullable(),
   cancelled_at: z.string().nullable(),
   cancellation_reason: z.string().nullable(),
@@ -231,10 +258,23 @@ export const invoiceItemRow = z.object({
   cgst_amount: z.string(),
   sgst_amount: z.string(),
   igst_amount: z.string(),
+  discount_amount: z.string(),
+  /** Durga's Order Mode (017), and the challan and the order this line came from, as they stand on it. */
+  order_mode: z.enum(['DIRECT', 'DC', 'ORDER']),
+  ref_no: z.string().nullable(),
+  ref_date: z.string().nullable(),
+  delivery_item_id: c.id.nullable(),
+  order_item_id: c.id.nullable(),
+  dc_no: z.string().nullable(),
+  dc_date: z.string().nullable(),
+  order_no: z.string().nullable(),
+  order_date: z.string().nullable(),
+  source_qty: z.string().nullable(),
 });
 export const deliveryRow = z.object({
   id: c.id,
-  dc_no: z.string(),
+  /** Null: how a bill's goods went, not a challan (017). */
+  dc_no: z.string().nullable(),
   dc_date: z.string(),
   transport_mode: transportMode,
   vehicle_no: z.string().nullable(),
@@ -288,25 +328,9 @@ export interface InvoiceDocument {
   payments: z.infer<typeof paymentRow>[];
 }
 
-/** A challan in Durga's list: the bill's number, party and state come with it. */
-export const challanRow = z.object({
-  id: c.id,
-  dc_no: z.string(),
-  dc_date: z.string(),
-  status: deliveryStatus,
-  invoice_id: c.id,
-  invoice_no: z.string(),
-  customer: z.string(),
-  cancelled: z.boolean(),
-});
-export const challansFound = z.object({ rows: z.array(challanRow) });
-export type ChallanRow = z.infer<typeof challanRow>;
-export type ChallansFound = z.infer<typeof challansFound>;
-
-/** A challan opened on Durga's DC screen: its bill's document, the party's code, and the product IDs of the bill's lines. */
-export interface ChallanDocument extends InvoiceDocument {
-  delivery: z.infer<typeof deliveryRow>;
+/** A bill found on Durga's Sales Invoice: its party's code and its lines' Item Codes too. */
+export interface FoundBill extends InvoiceDocument {
   party_code: string | null;
-  /** stud_item_id → product_no (shown as P0012). */
-  product_nos: Record<string, number>;
+  /** By stud_item_id. */
+  item_codes: Record<string, string>;
 }

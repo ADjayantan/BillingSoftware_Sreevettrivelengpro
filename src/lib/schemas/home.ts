@@ -52,11 +52,14 @@ export const foundBill = z.object({
   bill_type: z.enum(['supply', 'job_work']),
   invoice_date: z.string(),
   due_date: z.string(),
+  /** The items, before any charge, discount and tax. */
+  subtotal: z.string(),
   grand_total: z.string(),
   amount_paid: z.string(),
   payment_status: z.enum(['unpaid', 'partial', 'paid']),
   cancelled: z.boolean(),
   po_no: z.string().nullable(),
+  party_code: z.string().nullable(),
   customer: z.string(),
   phone: z.string().nullable(),
   supplier: z.string(),
@@ -82,9 +85,10 @@ export const homeFigures = z.object({
 });
 export type HomeFigures = z.infer<typeof homeFigures>;
 
+/** Goods on their way: a bill's, or a challan's made before its bill (017). One of the two numbers is there. */
 export const goodsRow = z.object({
   id: c.id,
-  dc_no: z.string(),
+  dc_no: z.string().nullable(),
   dc_date: z.string(),
   status: deliveryStatus,
   transport_mode: transportMode,
@@ -93,8 +97,8 @@ export const goodsRow = z.object({
   driver_phone: z.string().nullable(),
   lr_number: z.string().nullable(),
   delivery_address: z.string().nullable(),
-  invoice_id: c.id,
-  invoice_no: z.string(),
+  invoice_id: c.id.nullable(),
+  invoice_no: z.string().nullable(),
   customer: z.string(),
   items: z.number(),
 });

@@ -10,9 +10,28 @@ import type { Customer, JobWorkLot, StudItem } from './schemas/masters';
 
 export type BillType = 'supply' | 'job_work';
 
+/** Durga's Order Mode (017): sold as it stands, or from the party's challan or order. */
+export type OrderMode = 'DIRECT' | 'DC' | 'ORDER';
+
+/** The pending line of a challan or an order that a line of the bill is. */
+export interface LineSource {
+  id: string;
+  /** Whose it is: no other party's bill can have it. */
+  party: string;
+  /** The challan's, or the order's. */
+  no: string;
+  date: string;
+  quantity: string;
+  /** The order behind a challan's line. */
+  orderNo: string | null;
+  orderDate: string | null;
+}
+
 export interface FormLine {
   key: number;
   stud: StudItem | null;
+  /** What is in Durga's Item Code box. */
+  code: string;
   text: string;
   hsn: string;
   gst: string;
@@ -21,7 +40,14 @@ export interface FormLine {
   unit: 'pcs' | 'kg';
   quantity: string;
   rate: string;
-  /** Preserved from an existing invoice item during in-place edit when the full product row was not re-picked. */
+  mode: OrderMode;
+  source: LineSource | null;
+  /** The buyer's own number and date of the order. The date waits for the number: '' until then. */
+  refNo: string;
+  refDate: string;
+  /** Who gave the line its Order Mode and Ref No: somebody on this line, or the line above. */
+  refFrom: '' | 'hand' | 'above';
+  /** The product of a line that has not its whole row here: of a bill in the books, or of a pending line. */
   savedStudId?: string | null;
   savedPieces?: number | null;
   savedWeightKg?: string | null;
@@ -48,7 +74,7 @@ export interface BillForm {
   invoiceDate: string;
   /** Null follows the customer's credit days. */
   dueDate: string | null;
-  /** The buyer's order; its date counts only with a number. */
+  /** One P.O. number for the whole bill, as a bill from before 017 has it; since then each line has its Ref No. */
   poNo: string;
   poDate: string;
   lines: FormLine[];
@@ -64,12 +90,17 @@ export interface BillForm {
   paid: string;
   paidMode: string;
   notes: string;
+  /** Durga's tax box: % off the goods, who carries them, and when they were ready and left (null: the PC's clock at Save). */
+  discount: string;
+  carrier: string;
+  preparedAt: string | null;
+  dispatchedAt: string | null;
 }
 
 const HSN = { supply: '731815', job_work: '998873' } as const;
 
 export const blankLine = (key: number, type: BillType): FormLine => ({
-  key, stud: null, text: '', hsn: HSN[type], gst: '', gstFrom: '', unit: 'pcs', quantity: '', rate: '',
+  key, stud: null, code: '', text: '', hsn: HSN[type], gst: '', gstFrom: '', unit: 'pcs', quantity: '', rate: '', mode: 'DIRECT', source: null, refNo: '', refDate: '', refFrom: '',
 });
 
 export const blankReturn: FormReturn = { pieces: '', returned: '', scrap: '', value: '', close: false, reason: '' };
@@ -79,7 +110,7 @@ export function newBill(tempId: string, today: string, type: BillType = 'supply'
     tempId, today, type, customer: null, customerText: '', newCustomer: null, invoiceDate: today, dueDate: null, poNo: '', poDate: '', lines: [blankLine(1, type)],
     packing: '', freight: '', freightPaidBy: 'seller', deliveryTaxable: true, chargesRate: '',
     transport: { transport_mode: '', vehicle_no: '', driver_name: '', driver_phone: '', lr_number: '', delivery_address: '', status: 'pending' },
-    lots: [], returns: {}, paid: '', paidMode: 'cash', notes: '',
+    lots: [], returns: {}, paid: '', paidMode: 'cash', notes: '', discount: '', carrier: '', preparedAt: null, dispatchedAt: null,
   };
 }
 
@@ -87,8 +118,9 @@ export const isBlank = (line: FormLine): boolean => line.text.trim() === '' && l
 
 /** Nothing typed yet: not worth keeping as a draft. */
 export const isEmptyForm = (form: BillForm): boolean =>
-  form.customer === null && form.newCustomer === null && form.lines.every(isBlank) &&
-  [form.customerText, form.poNo, form.packing, form.freight, form.paid, form.notes, form.transport.vehicle_no, form.transport.driver_name, form.transport.driver_phone, form.transport.lr_number, form.transport.delivery_address].every((text) => text.trim() === '');
+  form.customer === null && form.newCustomer === null && form.preparedAt === null && form.dispatchedAt === null &&
+  form.lines.every((line) => isBlank(line) && line.code.trim() === '' && line.refNo.trim() === '') &&
+  [form.customerText, form.poNo, form.discount, form.carrier, form.packing, form.freight, form.paid, form.notes, form.transport.vehicle_no, form.transport.driver_name, form.transport.driver_phone, form.transport.lr_number, form.transport.delivery_address].every((text) => text.trim() === '');
 
 /** A draft from disk, perhaps written by an older version: complete, or null if unusable. */
 export function reviveForm(stored: unknown, today: string): BillForm | null {
@@ -97,10 +129,17 @@ export function reviveForm(stored: unknown, today: string): BillForm | null {
   if (typeof form.tempId !== 'string' || !/^OFFLINE-[0-9a-f-]{36}$/.test(form.tempId)) return null;
   if (form.type !== 'supply' && form.type !== 'job_work') return null;
   const base = newBill(form.tempId, today, form.type);
-  const lines = (Array.isArray(form.lines) ? form.lines : []).map((line, i) => ({ ...blankLine(i + 1, base.type), ...line, stud: line.stud ? revivedProduct(line.stud) : null }));
+  // Before 017 the buyer's order was typed once for the bill: now it is each line's.
+  const poNo = form.poNo?.trim() ?? '';
+  const lines = (Array.isArray(form.lines) ? form.lines : []).map((line, i): FormLine => {
+    const stud = line.stud ? revivedProduct(line.stud) : null;
+    const kept = { ...blankLine(i + 1, base.type), ...line, stud };
+    const whole = { ...kept, code: kept.code || stud?.sku_code || '' };
+    return poNo === '' || whole.refNo !== '' ? whole : { ...whole, refNo: poNo, refDate: form.poDate || today, refFrom: 'hand' };
+  });
   return {
     ...base, ...form,
-    today,
+    today, poNo: '', poDate: '',
     newCustomer: reviveCustomer(form.newCustomer),
     lines: withTrailingBlank(lines, base.type),
     transport: { ...base.transport, ...form.transport },
@@ -112,9 +151,19 @@ export function reviveForm(stored: unknown, today: string): BillForm | null {
 /** There is always one empty line to type into. */
 export function withTrailingBlank(lines: FormLine[], type: BillType): FormLine[] {
   const last = lines.at(-1);
-  if (!last || !isBlank(last)) return [...lines, gstFromAbove(blankLine(Math.max(0, ...lines.map((line) => line.key)) + 1, type), last)];
-  const kept = gstFromAbove(last, lines.at(-2));
+  if (!last || !isBlank(last)) return [...lines, fromAbove(blankLine(Math.max(0, ...lines.map((line) => line.key)) + 1, type), last)];
+  const kept = fromAbove(last, lines.at(-2));
   return kept === last ? lines : [...lines.slice(0, -1), kept];
+}
+
+const fromAbove = (line: FormLine, above: FormLine | undefined): FormLine => refFromAbove(gstFromAbove(line, above), above);
+
+/** Until somebody types there, the empty line has the Order Mode and the Ref No of the line above. */
+function refFromAbove(line: FormLine, above: FormLine | undefined): FormLine {
+  if (line.refFrom === 'hand') return line;
+  const { mode, refNo, refDate } = above ?? { mode: 'DIRECT', refNo: '', refDate: '' };
+  const refFrom = mode === 'DIRECT' && refNo === '' && refDate === '' ? '' : 'above';
+  return mode === line.mode && refNo === line.refNo && refDate === line.refDate && refFrom === line.refFrom ? line : { ...line, mode, refNo, refDate, refFrom };
 }
 
 /** Until somebody types on it, the empty line shows the GST % typed by hand on the line above. */
@@ -144,8 +193,11 @@ function filledBy(stud: StudItem, unit: 'pcs' | 'kg', type: BillType): Pick<Form
 /** On a switch, untouched lines get the new HSN/SAC, and a product's line what the product fills there. What was typed stays. */
 export function changeType(form: BillForm, type: BillType): BillForm {
   const lines = form.lines.map((line) => {
-    if (isBlank(line)) return blankLine(line.key, type);
-    if (!line.stud) return { ...line, hsn: line.hsn === HSN[form.type] ? HSN[type] : line.hsn };
+    if (isBlank(line)) return { ...blankLine(line.key, type), ...refsOf(line) };
+    if (!line.stud) {
+      const goodsGst = line.source !== null && line.gstFrom === 'product';
+      return { ...line, hsn: line.hsn === HSN[form.type] ? HSN[type] : line.hsn, ...(goodsGst ? { gst: '', gstFrom: '' as const } : {}) };
+    }
     const was = filledBy(line.stud, line.unit, form.type);
     const now = filledBy(line.stud, line.unit, type);
     const typedGst = line.gstFrom === 'hand' || line.gstFrom === 'above';
@@ -153,17 +205,23 @@ export function changeType(form: BillForm, type: BillType): BillForm {
       ...line,
       text: line.text === was.text ? now.text : line.text,
       hsn: line.hsn === was.hsn ? now.hsn : line.hsn,
-      rate: line.rate === was.rate ? now.rate : line.rate,
+      rate: line.rate === was.rate && !line.source ? now.rate : line.rate,
       ...(typedGst ? {} : { gst: now.gst, gstFrom: now.gstFrom }),
     };
   });
   return { ...form, type, returns: {}, lines: withTrailingBlank(lines, type) };
 }
 
+/** What stays of a line when its goods are taken off it. */
+const refsOf = ({ mode, refNo, refDate, refFrom }: FormLine): Pick<FormLine, 'mode' | 'refNo' | 'refDate' | 'refFrom'> => ({ mode, refNo, refDate, refFrom });
+
 /** The line without its product: what the product filled goes with it, what was typed stays. */
 function dropProduct(line: FormLine, type: BillType): FormLine {
+  // A pending line goes altogether: its quantity, unit and rate are the challan's or the order's.
+  if (line.source) return { ...blankLine(line.key, type), ...refsOf(line), text: line.text };
   const clean: FormLine = {
-    key: line.key,
+    ...blankLine(line.key, type),
+    ...refsOf(line),
     stud: line.stud,
     text: line.text,
     hsn: line.hsn,
@@ -182,8 +240,9 @@ export function pickStud(line: FormLine, stud: StudItem, type: BillType): FormLi
   const bare = dropProduct(line, type);
   const unit = stud.default_rate_per_piece === null && stud.default_rate_per_kg !== null ? 'kg' : 'pcs';
   const filled = filledBy(stud, unit, type);
-  if (!fillsLine(stud, type)) return { ...bare, stud, unit, text: filled.text };
-  return { ...bare, stud, unit, ...filled, rate: filled.rate || bare.rate };
+  const code = stud.sku_code;
+  if (!fillsLine(stud, type)) return { ...bare, stud, code, unit, text: filled.text };
+  return { ...bare, stud, code, unit, ...filled, rate: filled.rate || bare.rate };
 }
 
 /** Did one change throw away nearly all of the text? Typing over it does, editing it does not. */
@@ -198,9 +257,9 @@ function typedOver(before: string, after: string): boolean {
   return before.length > 2 && (kept <= 1 || kept * 4 < before.length);
 }
 
-/** Another item typed over a picked product must not keep its GST %, HSN and rate. */
+/** Another item typed over a picked product must not keep its GST %, HSN and rate. A pending line's words are not its own to change. */
 export const typeText = (line: FormLine, text: string, type: BillType): FormLine =>
-  ({ ...(typedOver(line.text, text) ? dropProduct(line, type) : line), text });
+  ({ ...(line.source || typedOver(line.text, text) ? dropProduct(line, type) : line), text });
 
 export function typeGst(line: FormLine, typed: string): FormLine {
   const gst = plainPercent(typed);
@@ -208,6 +267,7 @@ export function typeGst(line: FormLine, typed: string): FormLine {
 }
 
 export function changeUnit(line: FormLine, unit: 'pcs' | 'kg', type: BillType): FormLine {
+  if (line.source) return line;
   if (!line.stud || !fillsLine(line.stud, type)) return { ...line, unit };
   const next = productRate(line.stud, unit);
   // A rate per piece must not stay as the rate per kg; a price somebody typed is theirs to change.
@@ -302,6 +362,8 @@ const draftLines = (form: BillForm) =>
     return {
       stud_item_id: line.stud?.id ?? line.savedStudId ?? null, description: line.text.trim(), hsn_sac: line.hsn.trim(), billing_unit: line.unit, quantity: line.quantity.trim(),
       pieces: other.pieces, weight_kg: other.weightKg, rate: line.rate.trim(), gst_rate: line.gst.trim(),
+      ...(line.source && line.mode !== 'DIRECT' ? { order_mode: line.mode, source_id: line.source.id } : {}),
+      ...(line.refNo.trim() === '' ? {} : { ref_no: line.refNo.trim().toUpperCase(), ref_date: line.refDate || null }),
     };
   });
 
@@ -313,11 +375,20 @@ const charges = (form: BillForm) => ({
   charges_gst_rate: form.chargesRate || null,
 });
 
+/** The rest of Durga's tax box, as the bill keeps it. `now`: the PC's clock, for a time nobody typed. */
+const taxBox = (form: BillForm, now: string | null) => ({
+  discount_percent: form.discount.trim() || '0',
+  transport: form.carrier.trim(),
+  prepared_time: (form.preparedAt ?? now) || null,
+  dispatched_time: (form.dispatchedAt ?? now) || null,
+});
+
 export type LineBox = 'text' | 'quantity' | 'rate' | 'gst';
 
-function lineProblem(line: FormLine, no: number): { box: LineBox; problem: string } | null {
+function lineProblem(line: FormLine, no: number, party: string): { box: LineBox; problem: string } | null {
+  if (line.mode !== 'DIRECT' && line.source?.party !== party) return { box: 'text', problem: `Line ${no}: pick the pending line again` };
   // A typed ID that was not picked, or is nobody's, must not become the description of goods.
-  const id = line.stud ? null : typedProductNo(line.text);
+  const id = line.stud || line.savedStudId ? null : typedProductNo(line.text);
   if (id !== null) return { box: 'text', problem: `Line ${no}: press Enter to pick product ${productCode(id)}, or type the item by name` };
   const empty = (['text', 'quantity', 'rate'] as const).find((box) => line[box].trim() === '');
   if (empty) return { box: empty, problem: `Line ${no} needs a description, quantity and rate` };
@@ -336,11 +407,13 @@ export function previewBill(form: BillForm): { bill: ComposedBill } | { problem:
   if (!form.customer) return { problem: 'Pick the customer' };
   if (typed.length === 0) return { problem: 'Add a line' };
   for (const [i, line] of typed.entries()) {
-    const found = lineProblem(line, i + 1);
+    const found = lineProblem(line, i + 1, form.customer.id);
     if (found) return { problem: found.problem };
   }
+  const { discount_percent } = taxBox(form, null);
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(discount_percent)) return { problem: 'Discount is a % below 100, with at most 2 decimals' };
   try {
-    const bill = composeBill({ bill_type: form.type, lines, ...charges(form) }, form.customer);
+    const bill = composeBill({ bill_type: form.type, lines, ...charges(form), discount_percent }, form.customer);
     if (form.customer.address === null && bill.detail.amounts.taxable_value_paise >= ADDRESS_FROM_PAISE) {
       return { problem: 'A bill of ₹50,000 or more needs the customer’s address', place: 'address', bill };
     }
@@ -359,15 +432,19 @@ export function firstUnfinished(form: BillForm): Place {
   const typed = form.lines.filter((line) => !isBlank(line));
   if (typed.length === 0) return { place: 'line', key: form.lines[0]?.key ?? 1, box: 'text' };
   for (const line of typed) {
-    const found = lineProblem(line, 0);
+    const found = lineProblem(line, 0, form.customer.id);
     if (found) return { place: 'line', key: line.key, box: found.box };
   }
   const preview = previewBill(form);
   return { place: 'problem' in preview && preview.place === 'address' ? 'address' : 'packing' };
 }
 
-/** The customer of this bill; everything else typed so far stays. */
-export const takeCustomer = (form: BillForm, customer: Customer): BillForm => ({ ...form, customer, customerText: customer.name, newCustomer: null, dueDate: null });
+/** The customer of this bill. Everything else typed so far stays, but not the lines of another party's orders. */
+export function takeCustomer(form: BillForm, customer: Customer): BillForm {
+  const own = form.lines.filter(({ source }) => source === null || source.party === customer.id);
+  const lines = own.length === form.lines.length ? form.lines : withTrailingBlank(own, form.type);
+  return { ...form, customer, customerText: customer.name, newCustomer: null, dueDate: null, lines };
+}
 
 export function returnBalance(lot: JobWorkLot, entry: FormReturn): LotBalance | null {
   try {
@@ -377,12 +454,12 @@ export function returnBalance(lot: JobWorkLot, entry: FormReturn): LotBalance | 
   }
 }
 
-export function toDraft(form: BillForm, bill: ComposedBill): BillDraftInput {
+export function toDraft(form: BillForm, bill: ComposedBill, now: string | null = null): BillDraftInput {
   if (!form.customer) throw new DraftError('Pick the customer');
   return {
     client_temp_id: form.tempId, bill_type: form.type, customer_id: form.customer.id, invoice_date: form.invoiceDate, due_date: dueDateOf(form),
     po_no: form.poNo.trim(), po_date: form.poNo.trim() === '' ? null : form.poDate || null,
-    notes: form.notes, lines: draftLines(form), ...charges(form),
+    notes: form.notes, lines: draftLines(form), ...charges(form), ...taxBox(form, now),
     // The route's Zod enums re-check the select values, so plain strings are fine here.
     delivery: transportOf(form) as BillDraftInput['delivery'],
     returns:
@@ -409,6 +486,7 @@ export function toEditDraft(form: BillForm, bill: ComposedBill): EditBillInput {
     notes: form.notes,
     lines: draftLines(form),
     ...charges(form),
+    ...taxBox(form, null),
     expected_total_paise: bill.detail.amounts.grand_total_paise,
   };
 }

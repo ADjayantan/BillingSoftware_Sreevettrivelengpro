@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { browser, signIn } from './cdp.mjs';
+import { browser, signIn, sleep } from './cdp.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP = process.env.APP ?? 'http://localhost:3100';
@@ -23,32 +23,34 @@ const sql = async (query) => {
 const page = await browser(9441);
 let over = 0;
 try {
+  await page.cdp('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'all' });
   await signIn(page, APP);
+  // Home is the only page opened. The billing page's HTML does not name Durga's Sales Invoice, which comes
+  // through its door (src/lib/invoice-door.ts): so this PC's offline copy must have it by itself, or a
+  // PC offline has no screen to bill on.
+  let kept = false;
+  for (let i = 0; i < 60 && !kept; i += 1) {
+    kept = await page.run(`(async () => { const store = await caches.open('studflow-static-v1');
+      for (const file of await store.keys()) if ((await (await store.match(file)).text()).includes('cinv cord csi')) return true;
+      return false; })()`);
+    if (!kept) await sleep(500);
+  }
+  if (!kept) over += 1;
+  console.log(`${kept ? 'ok   ' : 'WRONG'} the offline copy has Durga's Sales Invoice, with only Home opened`);
+
   const [bill] = await sql(`select id from public.invoices where cancelled_at is null order by invoice_date desc, invoice_seq desc limit 1`);
   if (!bill) throw new Error('no bill to open: run fill.mjs first');
-  const routes = ['/billing', '/money', `/invoices/${bill.id}`, '/customers', '/dispatch', '/stud-master', '/rate-master', '/password', '/reports/sales-register', '/reports/payment-pending', '/home', '/login'];
+  const routes = ['/billing', '/orders', '/dispatch', '/money', `/invoices/${bill.id}`, '/customers', '/stud-master', '/rate-master', '/password', '/reports/sales-register', '/reports/payment-pending', '/home', '/login'];
   for (const route of routes) {
     // /login is measured signed out: a signed-in visit is sent on to /home.
     const html = await page.run(`fetch(${JSON.stringify(route)}, { credentials: ${JSON.stringify(route === '/login' ? 'omit' : 'same-origin')} }).then((r) => r.text())`);
     const sources = new Set([...html.matchAll(/<script\b([^>]*)>/g)].map(([, attrs]) => attrs).filter((attrs) => !/\bnoModule\b/i.test(attrs))
       .map((attrs) => /\bsrc="([^"]+)"/.exec(attrs)?.[1]).filter((src) => src?.startsWith('/_next/static/')));
     let bytes = 0;
-    const texts = [];
-    for (const src of sources) {
-      const file = readFileSync(join(ROOT, '.next', decodeURIComponent(src.replace(/^\/_next\//, '').split('?')[0])));
-      texts.push(file.toString('utf8'));
-      bytes += gzipSync(file).length;
-    }
+    for (const src of sources) bytes += gzipSync(readFileSync(join(ROOT, '.next', decodeURIComponent(src.replace(/^\/_next\//, '').split('?')[0])))).length;
     if (bytes > BUDGET) over += 1;
     const name = route.startsWith('/invoices/') ? '/invoices/[id]' : route;
     console.log(`${name}: ${sources.size} scripts, ${bytes} bytes = ${(bytes / 1024).toFixed(2)} KB of 170${bytes > BUDGET ? ' OVER' : ''}`);
-    // The offline copy keeps only the files the billing page names (public/sw.js): Durga's Sales
-    // Invoice must be one of them, or a PC offline has no screen to bill on (specs/durga-everywhere-plan.md).
-    if (route === '/billing') {
-      const named = texts.some((text) => text.includes('"cinv"'));
-      if (!named) over += 1;
-      console.log(`${named ? 'ok   ' : 'WRONG'} the billing page names Durga's Sales Invoice`);
-    }
   }
   console.log(over ? `${over} OVER` : 'ALL GOOD');
 } catch (error) {

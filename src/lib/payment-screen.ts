@@ -7,6 +7,7 @@
 import {
   NEW_MONEY, outstandingPaise, spreadMoney, sumPaise, summarizePosting, type DueItem, type MoneyPlan, type MoneySource, type PostingSummary,
 } from './billing-math';
+import { dmy } from './durga-text';
 import { seriesNumberOf, shortBillNo } from './entry-mode';
 import { decimalToPaise, formatPaise, paiseToDecimal, parseRupees } from './money';
 import { REFERENCE_NEEDED, needsReference, type PayWay } from './pay-ways';
@@ -72,7 +73,6 @@ export function paymentLookup<T extends { receipt_no: string }>(typed: string, r
   return { list: text, say: rows.length === 0 ? PAY_SAY.noPayments : null };
 }
 
-const dmy = (isoDate: string): string => `${isoDate.slice(8, 10)}-${isoDate.slice(5, 7)}-${isoDate.slice(0, 4)}`;
 const rupees = (decimal: string): string => formatPaise(decimalToPaise(decimal));
 /** Adj. Amt and Adv. Amt stay empty where a payment put nothing, as in Durga's grid. */
 const filled = (paise: number): string => (paise === 0 ? '' : formatPaise(paise));

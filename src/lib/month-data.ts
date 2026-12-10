@@ -9,11 +9,11 @@ import * as b from '@/lib/schemas/books';
 /* Everything one month's book is made of: issued snapshots and posted records, nothing else. */
 
 const INVOICE =
-  'id,invoice_no,invoice_seq,bill_type,invoice_date,due_date,place_of_supply,is_sez,customer_snapshot,subtotal::text,packing_charge::text,delivery_charge::text,cgst::text,sgst::text,igst::text,round_off::text,grand_total::text,amount_paid::text,payment_status,po_no,po_date,notes,cancelled_at,cancellation_reason';
+  'id,invoice_no,invoice_seq,bill_type,invoice_date,due_date,place_of_supply,is_sez,customer_snapshot,subtotal::text,discount_amount::text,packing_charge::text,delivery_charge::text,cgst::text,sgst::text,igst::text,round_off::text,grand_total::text,amount_paid::text,payment_status,po_no,po_date,notes,cancelled_at,cancellation_reason';
 const ITEM =
-  'id,invoice_id,line_no,stud_item_id,description,hsn_sac,material_grade,size_text,qty_pieces,total_weight_kg::text,billing_unit,unit_rate::text,tax_rate_percent::text,line_total::text,cgst_amount::text,sgst_amount::text,igst_amount::text';
+  'id,invoice_id,line_no,stud_item_id,description,hsn_sac,material_grade,size_text,qty_pieces,total_weight_kg::text,billing_unit,unit_rate::text,tax_rate_percent::text,line_total::text,cgst_amount::text,sgst_amount::text,igst_amount::text,discount_amount::text,dc_no';
 const DELIVERY =
-  'id,invoice_id,dc_no,dc_seq,dc_date,transport_mode,vehicle_no,driver_name,driver_phone,lr_number,freight_paid_by,freight_amount::text,delivery_address,status,dispatched_at,delivered_at';
+  'id,invoice_id,dc_no,dc_seq,dc_date,transport_mode,vehicle_no,driver_name,driver_phone,lr_number,freight_paid_by,freight_amount::text,delivery_address,status,dispatched_at,delivered_at,customer_snapshot,cancelled_at';
 const RETURN =
   'id,invoice_id,delivery_id,line_no,party_dc_no,party_dc_date,material_grade,goods_description,goods_hsn,pieces,returned_weight_kg::text,scrap_weight_kg::text,balance_after_kg::text,declared_value::text,reversed_at';
 const RECEIPT = 'id,receipt_no,receipt_seq,customer_id,received_on,amount::text,mode,reference,voided_at,void_reason';
@@ -47,7 +47,7 @@ export async function readMonth(db: SupabaseClient, month: string): Promise<Mont
   const parties = await readTableIn(db, 'customers', 'id,name', b.bookParty, 'id', receipts.map((receipt) => receipt.customer_id));
   // Bills of other months, for the challans of this one.
   const known = new Set(ids);
-  const others = sentNow.map((delivery) => delivery.invoice_id).filter((id) => !known.has(id));
+  const others = sentNow.flatMap(({ invoice_id }) => (invoice_id === null || known.has(invoice_id) ? [] : [invoice_id]));
   const elsewhere = await readTableIn(db, 'invoices', INVOICE, b.bookInvoice, 'id', others);
   return {
     month, company: parseRow(z.array(z.object({ legal_name: z.string() })), company)[0]?.legal_name ?? null,

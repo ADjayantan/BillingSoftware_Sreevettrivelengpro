@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { ApiError, must, parse, parseRow, route } from '@/lib/api/http';
-import { buildSyncPayload, composeBill } from '@/lib/bill-draft';
+import { buildSyncPayload, composeBill, type SendableDraft } from '@/lib/bill-draft';
 import { CUSTOMER_COLUMNS, getQuote } from '@/lib/data';
 import { triggerInvoiceArchiveAsync } from '@/lib/drive-backup';
 import { addDays, istDate } from '@/lib/india';
 import { decimalToPaise } from '@/lib/money';
 import { booksLater } from '@/lib/month-books';
 import { id } from '@/lib/schemas/common';
-import { syncResult, type BillDraft } from '@/lib/schemas/invoices';
+import { syncResult } from '@/lib/schemas/invoices';
 import { customerRow } from '@/lib/schemas/masters';
 import { quoteCode } from '@/lib/schemas/quotes';
 
@@ -53,7 +53,7 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
   const invoiceDate = quote.quote_date >= oldestAllowed && quote.quote_date <= today ? quote.quote_date : today;
   const dueDate = addDays(invoiceDate, customer.credit_days);
 
-  const draft: BillDraft = {
+  const draft: SendableDraft = {
     client_temp_id: `OFFLINE-${quote.id}`,
     bill_type: quote.bill_type,
     customer_id: quote.customer_id,

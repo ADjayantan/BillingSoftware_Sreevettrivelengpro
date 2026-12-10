@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { Sheets } from '@/components/sheets';
 import { billSheets } from '@/lib/bill-sheets';
-import { invoiceMessages, loadInvoice } from '@/lib/load-invoice';
-import { buildDocuments } from '@/lib/print-documents';
+import { invoiceMessages, loadChallan, loadInvoice } from '@/lib/load-invoice';
+import { buildChallan, buildDocuments, type PrintDocument } from '@/lib/print-documents';
 import { PrintButton } from './print-button';
 import './print.css';
 
@@ -12,6 +14,8 @@ const printQuery = z.object({
   paper: z.enum(['a4', 'a5']).catch('a4'),
   docs: z.enum(['both', 'invoice', 'dc']).catch('both'),
   copies: z.enum(['original', 'all']).catch('original'),
+  /** The id is a challan's, made before its bill (017): here, because the PC app prints pages of this address only. */
+  challan: z.literal('1').optional().catch(undefined),
 });
 
 /** Exactly one page rule per print job, matching data-paper. The drawing has its own margins. */
@@ -20,35 +24,57 @@ const PAGE_RULE = {
   a5: '@page { size: A5 portrait; margin: 0; }',
 } as const;
 
-/** Browsers name the saved PDF after the page title. */
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  return { title: (await loadInvoice(params)).invoice.invoice_no };
-}
-
-export default async function PrintPage({ params, searchParams }: {
+interface Props {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const { paper, docs, copies } = printQuery.parse(await searchParams);
-  const doc = await loadInvoice(params);
-  const choice = (change: Partial<{ paper: string; docs: string; copies: string }>, label: string, on: boolean) => (
-    <Link key={label} prefetch={false} aria-current={on ? 'true' : undefined} className={`btn ${on ? 'btn-primary' : ''}`} href={`?${new URLSearchParams({ paper, docs, copies, ...change }).toString()}`}>{label}</Link>
+}
+
+/** Browsers name the saved PDF after the page title. */
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { challan } = printQuery.parse(await searchParams);
+  return { title: challan ? (await loadChallan(params)).delivery.dc_no : (await loadInvoice(params)).invoice.invoice_no };
+}
+
+export default async function PrintPage({ params, searchParams }: Props) {
+  const asked = printQuery.parse(await searchParams);
+  const { paper, copies } = asked;
+  const address = (change: Partial<Record<'paper' | 'docs' | 'copies', string>>): string => `?${new URLSearchParams({ ...asked, ...change }).toString()}`;
+  const choice = (change: Parameters<typeof address>[0], label: string, on: boolean) => (
+    <Link key={label} prefetch={false} aria-current={on ? 'true' : undefined} className={`btn ${on ? 'btn-primary' : ''}`} href={address(change)}>{label}</Link>
   );
-  return (
+  const page = (back: ReactNode, documents: PrintDocument[], which: ReactNode, send: ReactNode) => (
     <>
       <style>{PAGE_RULE[paper]}</style>
       <nav aria-label="Print options" className="screen-only flex flex-wrap items-center gap-2 p-3">
-        <Link className="btn" href={`/invoices/${doc.invoice.id}`}>← Bill</Link>
+        {back}
         {choice({ paper: 'a4' }, 'A4', paper === 'a4')}
         {choice({ paper: 'a5' }, 'A5', paper === 'a5')}
-        {choice({ docs: 'both' }, 'Invoice + DC', docs === 'both')}
-        {choice({ docs: 'invoice' }, 'Invoice', docs === 'invoice')}
-        {choice({ docs: 'dc' }, 'DC', docs === 'dc')}
+        {which}
         {choice({ copies: copies === 'all' ? 'original' : 'all' }, 'All copies', copies === 'all')}
         <PrintButton />
-        {invoiceMessages(doc).map((draft) => <a key={draft.label} className="btn" href={draft.href} target="_blank" rel="noopener noreferrer">{draft.label}</a>)}
+        {send}
       </nav>
-      <main className="preview"><Sheets sheets={billSheets(buildDocuments(doc, { documents: docs, copies }))} paper={paper} /></main>
+      <main className="preview"><Sheets sheets={billSheets(documents)} paper={paper} /></main>
     </>
+  );
+
+  if (asked.challan) {
+    const found = await loadChallan(params);
+    // A job-work bill's own challan is drawn from its bill.
+    if (found.bill) redirect(`/invoices/${found.bill.id}/print?${new URLSearchParams({ paper, docs: 'dc', copies }).toString()}`);
+    return page(<Link className="btn" href="/dispatch">← Delivery Challan</Link>, buildChallan(found, copies), null, null);
+  }
+  const doc = await loadInvoice(params);
+  // Only a job-work bill that gives material back has a challan to print with it.
+  const docs = doc.delivery?.dc_no ? asked.docs : 'invoice';
+  return page(
+    <Link className="btn" href={`/invoices/${doc.invoice.id}`}>← Bill</Link>,
+    buildDocuments(doc, { documents: docs, copies }),
+    doc.delivery?.dc_no && [
+      choice({ docs: 'both' }, 'Invoice + DC', docs === 'both'),
+      choice({ docs: 'invoice' }, 'Invoice', docs === 'invoice'),
+      choice({ docs: 'dc' }, 'DC', docs === 'dc'),
+    ],
+    invoiceMessages(doc).map((draft) => <a key={draft.label} className="btn" href={draft.href} target="_blank" rel="noopener noreferrer">{draft.label}</a>),
   );
 }

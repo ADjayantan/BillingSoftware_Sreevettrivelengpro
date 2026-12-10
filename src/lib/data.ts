@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { ApiError, likePattern, must, parseRow } from '@/lib/api/http';
 import { weightForPieces } from '@/lib/billing-math';
-import { dcNumberOf } from '@/lib/challan-screen';
+import { seriesNumberOf } from '@/lib/entry-mode';
+import { trimZeros } from '@/lib/money';
 import { typedProductNo } from '@/lib/products';
 import { bookMonthRow, type BookMonthRow } from '@/lib/schemas/books';
 import { PAGE_SIZE } from '@/lib/schemas/common';
@@ -11,6 +12,7 @@ import * as h from '@/lib/schemas/home';
 import * as exp from '@/lib/schemas/expenses';
 import * as inv from '@/lib/schemas/invoices';
 import * as m from '@/lib/schemas/masters';
+import * as ord from '@/lib/schemas/orders';
 import * as q from '@/lib/schemas/quotes';
 import * as rt from '@/lib/schemas/rates';
 import * as r from '@/lib/schemas/receipts';
@@ -28,11 +30,16 @@ export const LOT_COLUMNS =
 export const COMPANY_COLUMNS =
   'legal_name,tagline,gstin,address,factory_address,state_code,phone,office_phone,email,bank_name,bank_branch,bank_account_no,bank_ifsc';
 const INVOICE_COLUMNS =
-  'id,invoice_no,client_temp_id,bill_type,customer_id,invoice_date,due_date,place_of_supply,is_sez,customer_snapshot,supplier_snapshot,subtotal::text,packing_charge::text,delivery_charge::text,delivery_taxable,cgst::text,sgst::text,igst::text,charges_cgst::text,charges_sgst::text,charges_igst::text,round_off::text,grand_total::text,amount_paid::text,payment_status,po_no,po_date,notes,cancelled_at,cancellation_reason';
+  'id,invoice_no,client_temp_id,bill_type,customer_id,invoice_date,due_date,place_of_supply,is_sez,customer_snapshot,supplier_snapshot,subtotal::text,discount_percent::text,discount_amount::text,packing_charge::text,delivery_charge::text,delivery_taxable,cgst::text,sgst::text,igst::text,charges_cgst::text,charges_sgst::text,charges_igst::text,round_off::text,grand_total::text,amount_paid::text,payment_status,po_no,po_date,transport,prepared_time,dispatched_time,notes,cancelled_at,cancellation_reason';
 const ITEM_COLUMNS =
-  'line_no,stud_item_id,description,hsn_sac,qty_pieces,total_weight_kg::text,billing_unit,unit_rate::text,tax_rate_percent::text,line_total::text,cgst_amount::text,sgst_amount::text,igst_amount::text';
+  'line_no,stud_item_id,description,hsn_sac,qty_pieces,total_weight_kg::text,billing_unit,unit_rate::text,tax_rate_percent::text,line_total::text,cgst_amount::text,sgst_amount::text,igst_amount::text,discount_amount::text,order_mode,ref_no,ref_date,delivery_item_id,order_item_id,dc_no,dc_date,order_no,order_date,source_qty::text';
 export const DELIVERY_COLUMNS =
   'id,dc_no,dc_date,transport_mode,vehicle_no,driver_name,driver_phone,lr_number,freight_paid_by,freight_amount::text,delivery_address,status,dispatched_at,delivered_at';
+const CHALLAN_COLUMNS = `${DELIVERY_COLUMNS},invoice_id,customer_id,customer_snapshot,supplier_snapshot,cancelled_at,cancellation_reason`;
+const ORDER_COLUMNS =
+  'id,order_no,order_date,customer_id,gross_total::text,discount_percent::text,discount_amount::text,cgst_percent::text,sgst_percent::text,igst_percent::text,cgst::text,sgst::text,igst::text,other_charges::text,round_off::text,net_amount::text';
+const GOODS_COLUMNS = 'id,stud_item_id,description,hsn_sac,billing_unit,quantity::text,unit_rate::text,line_total::text,ref_no,ref_date';
+const CHALLAN_GOODS_COLUMNS = `${GOODS_COLUMNS},order_mode,order_item_id,order_no,order_date,source_qty::text`;
 const RETURN_COLUMNS =
   'line_no,party_dc_no,party_dc_date,material_grade,goods_description,goods_hsn,pieces,returned_weight_kg::text,scrap_weight_kg::text,inward_weight_kg::text,balance_after_kg::text,declared_value::text';
 const PAYMENT_COLUMNS = 'id,receipt_id,amount::text,received_on,mode,reference,settles_invoice,from_advance,voided_at,void_reason';
@@ -152,67 +159,107 @@ export async function customerBalances(db: SupabaseClient, ask: Partial<h.Custom
 /** Challans of standing bills whose goods did not arrive yet, oldest first. */
 export const goodsToSend = async (db: SupabaseClient): Promise<h.GoodsRow[]> => parseRow(z.array(h.goodsRow), must(await db.rpc('goods_to_send')));
 
-const CHALLAN_LIST_COLUMNS = 'id,dc_no,dc_date,status,invoice_id';
-const challanListRow = inv.challanRow.pick({ id: true, dc_no: true, dc_date: true, status: true, invoice_id: true });
-const PARTY_CODE = /^[A-Z][A-Z0-9]{0,4}$/;
+// ---- Durga's Customer Order and Delivery Challan (017) ----------------------
 const NO_CHALLAN = 'Delivery challan not found';
 
-/**
- * Durga's list of challans (specs/durga-dc-plan.md): a DC number gives that challan; else the party
- * whose code it is comes first, then the bills search (name, bill number, P.O.). A challan comes
- * with its bill, one each, so the bills' order, newest first, is the challans'.
- */
-export async function findChallans(db: SupabaseClient, q: string, today: string): Promise<inv.ChallansFound> {
-  const number = dcNumberOf(q, today);
-  if (number !== null) {
-    const [challan] = parseRow(z.array(challanListRow), must(await db.from('deliveries').select(CHALLAN_LIST_COLUMNS).eq('dc_no', number).limit(1)));
-    if (challan === undefined) return { rows: [] };
-    const bills = must(await db.from('invoices').select('invoice_no,customer_snapshot,cancelled_at').eq('id', challan.invoice_id).limit(1));
-    const [bill] = parseRow(z.array(z.object({ invoice_no: z.string(), customer_snapshot: z.object({ name: z.string() }), cancelled_at: z.string().nullable() })), bills);
-    return { rows: bill ? [{ ...challan, invoice_no: bill.invoice_no, customer: bill.customer_snapshot.name, cancelled: bill.cancelled_at !== null }] : [] };
-  }
-  const code = q.trim().toUpperCase();
-  const owners = PARTY_CODE.test(code) ? must(await db.from('customers').select('id').eq('party_code', code).limit(1)) : [];
-  const [owner] = parseRow(z.array(z.object({ id: z.uuid() })), owners);
-  const [theirs, matching] = await Promise.all([owner ? findBills(db, { customer: owner.id }, today) : null, findBills(db, { q: q.trim() }, today)]);
-  const bills = [...(theirs?.rows ?? []), ...matching.rows].filter((bill, at, all) => all.findIndex((other) => other.id === bill.id) === at).slice(0, PAGE_SIZE);
-  if (bills.length === 0) return { rows: [] };
-  const challans = parseRow(z.array(challanListRow), must(await db.from('deliveries').select(CHALLAN_LIST_COLUMNS).in('invoice_id', bills.map((bill) => bill.id))));
-  const ofBill = new Map(challans.map((challan) => [challan.invoice_id, challan]));
-  return {
-    rows: bills.flatMap((bill) => {
-      const challan = ofBill.get(bill.id);
-      return challan ? [{ ...challan, invoice_no: bill.invoice_no, customer: bill.customer, cancelled: bill.cancelled }] : [];
-    }),
-  };
+/** Durga's lists: the 50 newest, by number, party or party code. A whole number, or a bare one of this year, is that one alone. */
+async function newest<T extends z.ZodType>(db: SupabaseClient, rpc: string, schema: T, q: string, number: string | null, numberOf: (row: z.output<T>) => string): Promise<z.output<T>[]> {
+  const rows = parseRow(z.array(schema), must(await db.rpc(rpc, { p_q: number ?? q, p_skip: 0, p_take: PAGE_SIZE })));
+  return number === null ? rows : rows.filter((row) => numberOf(row) === number);
+}
+export const findOrders = (db: SupabaseClient, q: string, today: string): Promise<ord.OrderRow[]> =>
+  newest(db, 'customer_orders_found', ord.orderRow, q, seriesNumberOf('ORD', q, today), (row) => row.order_no);
+export const findChallans = (db: SupabaseClient, q: string, today: string): Promise<ord.ChallanRow[]> =>
+  newest(db, 'challans_found', ord.challanRow, q, seriesNumberOf('DC', q, today), (row) => row.dc_no);
+
+/** What a party's challans or orders have left, oldest first. `except`: the challan or bill being changed. */
+export const pendingLines = async (db: SupabaseClient, { party, mode, except }: z.output<typeof ord.pendingQuery>): Promise<ord.PendingRow[]> =>
+  parseRow(z.array(ord.pendingRow), must(await db.rpc('pending_lines', { p_customer_id: party, p_mode: mode, p_except: except })));
+
+async function partyOf(db: SupabaseClient, customerId: string): Promise<rt.RateParty> {
+  return parseRow(rt.rateParty, must(await db.from('customers').select(RATE_PARTY_COLUMNS).eq('id', customerId).single()));
 }
 
-/** The bill a challan belongs to; null when there is no such challan (or it is not this person's to see). */
-async function billOfChallan(db: SupabaseClient, deliveryId: string): Promise<string | null> {
-  const [link] = parseRow(z.array(z.object({ invoice_id: z.uuid() })), must(await db.from('deliveries').select('invoice_id').eq('id', deliveryId).limit(1)));
-  return link?.invoice_id ?? null;
+/** The Item Codes of these products, by id. */
+async function itemCodes(db: SupabaseClient, ids: readonly (string | null | undefined)[]): Promise<Map<string, string>> {
+  const all = [...new Set(ids.filter((id) => typeof id === 'string'))];
+  if (all.length === 0) return new Map();
+  const rows = parseRow(z.array(z.object({ id: z.string(), sku_code: z.string() })), must(await db.from('stud_items').select('id,sku_code').in('id', all)));
+  return new Map(rows.map((row) => [row.id, row.sku_code]));
 }
 
-/** A challan on Durga's DC screen: its bill's document, the party's code, and the product IDs of the bill's lines. */
-export async function getChallan(db: SupabaseClient, deliveryId: string): Promise<inv.ChallanDocument> {
-  const invoiceId = await billOfChallan(db, deliveryId);
-  if (invoiceId === null) throw new ApiError(404, 'NOT_FOUND', NO_CHALLAN);
-  const doc = await getInvoice(db, invoiceId);
-  const { delivery } = doc;
-  if (delivery?.id !== deliveryId) throw new ApiError(404, 'NOT_FOUND', NO_CHALLAN);
-  const studIds = [...new Set(doc.items.flatMap((item) => (item.stud_item_id ? [item.stud_item_id] : [])))];
-  const [party, studs] = await Promise.all([
-    db.from('customers').select('party_code').eq('id', doc.invoice.customer_id).limit(1),
-    studIds.length === 0 ? null : db.from('stud_items').select('id,product_no').in('id', studIds),
+const goodsLine = <T extends z.output<typeof ord.goodsRow>>({ unit_rate, ...row }: T, codes: Map<string, string>) => ({
+  ...row,
+  item_code: codes.get(row.stud_item_id) ?? '',
+  quantity: trimZeros(row.quantity),
+  rate: trimZeros(unit_rate),
+});
+
+/** A Customer Order, with its party and its lines' Item Codes. */
+export async function getOrder(db: SupabaseClient, orderId: string): Promise<ord.OrderFound> {
+  const [order] = parseRow(z.array(ord.orderHead), must(await db.from('customer_orders').select(ORDER_COLUMNS).eq('id', orderId).limit(1)));
+  if (order === undefined) throw new ApiError(404, 'NOT_FOUND', 'Customer order not found');
+  const { customer_id, ...head } = order;
+  const [party, goods] = await Promise.all([
+    partyOf(db, customer_id),
+    db.from('customer_order_items').select(GOODS_COLUMNS).eq('order_id', orderId).order('line_no'),
   ]);
-  const [code] = parseRow(z.array(z.object({ party_code: z.string().nullable() })), must(party));
-  const products = studs === null ? [] : parseRow(z.array(z.object({ id: z.uuid(), product_no: z.number() })), must(studs));
-  return { ...doc, delivery, party_code: code?.party_code ?? null, product_nos: Object.fromEntries(products.map((product) => [product.id, product.product_no])) };
+  const rows = parseRow(z.array(ord.goodsRow), must(goods));
+  const codes = await itemCodes(db, rows.map((row) => row.stud_item_id));
+  return { ...head, party, lines: rows.map((row) => goodsLine(row, codes)) };
+}
+
+/** A line of a job-work bill on its challan: the bill's own, changed only there. */
+const billsGoods = (item: inv.InvoiceDocument['items'][number], codes: Map<string, string>): ord.ChallanLine => ({
+  id: null,
+  stud_item_id: item.stud_item_id ?? null,
+  item_code: codes.get(item.stud_item_id ?? '') ?? '',
+  description: item.description,
+  hsn_sac: item.hsn_sac,
+  billing_unit: item.billing_unit,
+  quantity: item.billing_unit === 'pcs' ? String(item.qty_pieces ?? 0) : trimZeros(item.total_weight_kg ?? '0'),
+  rate: trimZeros(item.unit_rate),
+  line_total: item.line_total,
+  ref_no: item.ref_no,
+  ref_date: item.ref_date,
+  order_mode: item.order_mode,
+  order_item_id: null,
+  order_no: item.order_no,
+  order_date: item.order_date,
+  source_qty: item.source_qty,
+});
+
+/** A real challan, with its party, its lines and the bill it belongs to, if it does. */
+export async function getChallan(db: SupabaseClient, deliveryId: string): Promise<ord.ChallanFound> {
+  const [challan] = parseRow(z.array(ord.challanRead), must(await db.from('deliveries').select(CHALLAN_COLUMNS).eq('id', deliveryId).limit(1)));
+  if (challan === undefined || challan.dc_no === null) throw new ApiError(404, 'NOT_FOUND', NO_CHALLAN);
+  const { invoice_id, customer_id, customer_snapshot, supplier_snapshot, cancelled_at, cancellation_reason, ...delivery } = challan;
+  if (invoice_id !== null) {
+    const { invoice, items } = await getInvoice(db, invoice_id);
+    const [party, codes] = await Promise.all([partyOf(db, invoice.customer_id), itemCodes(db, items.map((item) => item.stud_item_id))]);
+    return {
+      delivery: { ...delivery, dc_no: challan.dc_no }, party, customer_snapshot: invoice.customer_snapshot, supplier_snapshot: invoice.supplier_snapshot,
+      bill: { id: invoice.id, invoice_no: invoice.invoice_no }, cancelled: invoice.cancelled_at !== null, cancelled_at: invoice.cancelled_at, cancellation_reason: invoice.cancellation_reason,
+      lines: items.map((item) => billsGoods(item, codes)),
+    };
+  }
+  if (customer_id === null || customer_snapshot === null || supplier_snapshot === null) throw new Error('unexpected database row shape');
+  const [party, goods] = await Promise.all([
+    partyOf(db, customer_id),
+    db.from('delivery_items').select(CHALLAN_GOODS_COLUMNS).eq('delivery_id', deliveryId).order('line_no'),
+  ]);
+  const rows = parseRow(z.array(ord.challanGoodsRow), must(goods));
+  const codes = await itemCodes(db, rows.map((row) => row.stud_item_id));
+  return {
+    delivery: { ...delivery, dc_no: challan.dc_no }, party, customer_snapshot, supplier_snapshot, bill: null, cancelled: cancelled_at !== null, cancelled_at, cancellation_reason,
+    lines: rows.map((row) => ({ ...goodsLine(row, codes), source_qty: row.source_qty === null ? null : trimZeros(row.source_qty) })),
+  };
 }
 
 /** Whether a challan's bill is cancelled, when the challan is there to see. */
 export async function challanOfCancelledBill(db: SupabaseClient, deliveryId: string): Promise<boolean> {
-  const invoiceId = await billOfChallan(db, deliveryId);
+  const [link] = parseRow(z.array(z.object({ invoice_id: z.uuid().nullable() })), must(await db.from('deliveries').select('invoice_id').eq('id', deliveryId).limit(1)));
+  const invoiceId = link?.invoice_id ?? null;
   if (invoiceId === null) return false;
   const [bill] = parseRow(z.array(z.object({ cancelled_at: z.string().nullable() })), must(await db.from('invoices').select('cancelled_at').eq('id', invoiceId).limit(1)));
   return bill !== undefined && bill.cancelled_at !== null;
@@ -224,7 +271,7 @@ export async function findIssued(db: SupabaseClient, tempId: string): Promise<in
   const [found] = parseRow(z.array(z.object({ id: z.uuid(), invoice_no: z.string(), grand_total: z.string() })), rows);
   if (found === undefined) return null;
   const challans = must(await db.from('deliveries').select('dc_no').eq('invoice_id', found.id).order('created_at').limit(1));
-  const dcNo = parseRow(z.array(z.object({ dc_no: z.string() })), challans)[0]?.dc_no ?? null;
+  const dcNo = parseRow(z.array(z.object({ dc_no: z.string().nullable() })), challans)[0]?.dc_no ?? null;
   return { invoice_id: found.id, invoice_no: found.invoice_no, dc_no: dcNo, grand_total: found.grand_total };
 }
 
@@ -266,8 +313,8 @@ export async function getCompany(db: SupabaseClient): Promise<m.Company | null> 
 
 export async function getInvoice(db: SupabaseClient, invoiceId: string): Promise<inv.InvoiceDocument> {
   const rows = must(await db.from('invoices').select(INVOICE_COLUMNS).eq('id', invoiceId).limit(1));
-  const [found] = parseRow(z.array(inv.invoiceRow), rows);
-  if (found === undefined) throw new ApiError(404, 'NOT_FOUND', 'Invoice not found');
+  const [invoice] = parseRow(z.array(inv.invoiceRow), rows);
+  if (invoice === undefined) throw new ApiError(404, 'NOT_FOUND', 'Invoice not found');
   const [items, deliveries, returns, payments] = await Promise.all([
     db.from('invoice_items').select(ITEM_COLUMNS).eq('invoice_id', invoiceId).order('line_no'),
     db.from('deliveries').select(DELIVERY_COLUMNS).eq('invoice_id', invoiceId).order('created_at').limit(1),
@@ -278,12 +325,19 @@ export async function getInvoice(db: SupabaseClient, invoiceId: string): Promise
   const paid = parseRow(z.array(inv.paymentRead), must(payments));
   const numbers = await receiptNumbers(db, paid.map((payment) => payment.receipt_id));
   return {
-    invoice: found,
+    invoice,
     items: parseRow(z.array(inv.invoiceItemRow), must(items)),
     delivery: parseRow(z.array(inv.deliveryRow), must(deliveries))[0] ?? null,
     returns: parseRow(z.array(inv.returnRow), must(returns)),
     payments: paid.map(({ receipt_id, ...payment }) => ({ ...payment, receipt_no: numbers.get(receipt_id) ?? null })),
   };
+}
+
+/** A bill on Durga's Sales Invoice. */
+export async function getFoundBill(db: SupabaseClient, invoiceId: string): Promise<inv.FoundBill> {
+  const doc = await getInvoice(db, invoiceId);
+  const [party, codes] = await Promise.all([partyOf(db, doc.invoice.customer_id), itemCodes(db, doc.items.map((item) => item.stud_item_id))]);
+  return { ...doc, party_code: party.party_code, item_codes: Object.fromEntries(codes) };
 }
 
 /** The numbers of these payments (REC/<FY>/<seq>), by id. */

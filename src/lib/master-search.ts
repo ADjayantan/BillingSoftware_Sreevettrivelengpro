@@ -82,7 +82,6 @@ export interface PricedFor {
 
 /** The copy on this PC holds the products' own rates: offline, a bill takes those. */
 export async function searchStuds(q: string, party?: PricedFor | null): Promise<Option<StudItem>[]> {
-  if (q.trim() === '') return [];
   const asked = new URLSearchParams({ q, ...(party ? { party: party.id, on: party.on } : {}) });
   const rows = await cloudOrCache(`/api/stud-items?${asked.toString()}`, (engine) => engine.cachedStuds(q));
   const byId = typedProductNo(q) !== null;

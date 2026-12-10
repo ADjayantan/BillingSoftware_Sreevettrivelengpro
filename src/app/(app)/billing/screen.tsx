@@ -45,17 +45,17 @@ export function BillingScreen() {
     };
   }, []);
 
-  async function show(form: f.BillForm, error?: string): Promise<void> {
+  async function show(form: f.BillForm, words: Pick<Opened, 'error' | 'said'> = {}): Promise<void> {
     release.current();
     release.current = opened?.engine ? await opened.engine.newDraftLock(form.tempId) : () => undefined;
-    setOpened((old) => ({ turn: (old?.turn ?? 0) + 1, form, engine: old?.engine ?? null, restoredAt: null, ...(error ? { error } : {}) }));
+    setOpened((old) => ({ turn: (old?.turn ?? 0) + 1, form, engine: old?.engine ?? null, restoredAt: null, ...words }));
   }
 
   if (!opened) return <><h1 className="page-title">New bill</h1><p className="text-muted" role="status">Opening…</p></>;
   return (
     <BillSession
       key={opened.turn} opened={opened}
-      onNew={(type) => void show(mintForm(type))} onReopen={(form, error) => void show(form, error)}
+      onNew={(type, said) => void show(mintForm(type), said === undefined ? {} : { said })} onReopen={(form, error) => void show(form, { error })}
     />
   );
 }
@@ -63,12 +63,12 @@ export function BillingScreen() {
 /**
  * One bill, one editor for its whole life: an editor started again from `opened` would show the
  * bill as it was opened, and its next keystroke would save that over everything typed since.
- * Durga's Sales Invoice is part of this page (specs/durga-everywhere-plan.md): this PC's offline
- * copy keeps every file the billing page names, so her screen is here when the internet is not.
+ * Durga's Sales Invoice and all it uses come through one door (invoice-door.ts), which this PC's
+ * offline copy goes through too, so her screen is here when the internet is not.
  */
 function BillSession({ opened, onNew, onReopen }: {
   opened: Opened;
-  onNew: (type: f.BillType) => void;
+  onNew: (type: f.BillType, said?: string) => void;
   onReopen: (form: f.BillForm, error: string) => void;
 }) {
   const s = useBillEditor(opened, onNew);

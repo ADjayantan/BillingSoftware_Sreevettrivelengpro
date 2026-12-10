@@ -70,3 +70,9 @@ const page: Cursor<HTMLElement> = {
 export function focusLater(find: () => HTMLElement | null | undefined, then: (target: HTMLElement) => void = () => undefined): void {
   focusWith(page, find, then);
 }
+
+/** The cursor to the first of these on the page; what a box holds is chosen, so typing goes over it. */
+export const cursorTo = (selector: string): void =>
+  focusLater(() => document.querySelector<HTMLElement>(selector), (target) => {
+    if (target instanceof HTMLInputElement && target.type !== 'date') target.select();
+  });

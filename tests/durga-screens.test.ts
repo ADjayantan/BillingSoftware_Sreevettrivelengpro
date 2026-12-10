@@ -1,7 +1,6 @@
 // Durga's screens on every device (specs/durga-everywhere-plan.md, owner 8 Dec 2026: "remove the new
-// look"). The billing page carries Durga's Sales Invoice itself: this PC's offline copy keeps every
-// file the billing page names, and takes away what it does not, so a screen loaded later could be
-// gone when the internet is.
+// look"). Each loads when it is opened. Her Sales Invoice also has to be there when the internet is not: the
+// frame of every page loads it before it asks for this device's offline copy (tests/offline-copy.test.ts).
 import { readdirSync, readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -10,17 +9,26 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string): string => readFileSync(file, 'utf8');
 
 /** The pages that are one Durga screen each, and her eight reports. */
-const SCREENS = ['customers', 'dispatch', 'money', 'stud-master', 'rate-master'];
+const SCREENS = ['customers', 'dispatch', 'money', 'stud-master', 'rate-master', 'orders'];
 const REPORTS = ['sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master'];
 
 describe('the billing page', () => {
-  it("carries Durga's Sales Invoice itself, so the offline copy keeps it", () => {
-    const screen = read('src/app/(app)/billing/screen.tsx');
-    expect(screen).toContain("import ClassicInvoice from './classic-invoice'");
-    for (const gone of ['lazy(', '@/lib/device-look', 'LoadOrElse']) expect(screen, gone).not.toContain(gone);
-    // The word alone: the page still calls useBillEditor, Durga's invoice's state.
-    expect(screen).not.toMatch(/\bBillEditor\b/);
-    expect(read('src/app/(app)/billing/classic-invoice.tsx')).not.toMatch(/from '\.\/screen'/);
+  it("loads Durga's Sales Invoice by one door, which the frame of every page opens before the offline copy is made", () => {
+    // Two places that load it could be given two files by the build: the copy would keep one of them, and the
+    // page without internet would ask for the other.
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => /\.tsx?$/.test(file));
+    expect(files.filter((file) => /billing\/screen'/.test(read(`src/${file}`)))).toEqual(['lib/invoice-door.ts']);
+    expect(files.filter((file) => file.startsWith('app/(app)/billing/') && /'\.\/screen'/.test(read(`src/${file}`)))).toEqual([]);
+    expect(read('src/lib/invoice-door.ts')).toContain("import('@/app/(app)/billing/screen')");
+    expect(read('src/app/(app)/billing/view.tsx')).toContain('loadInvoice()');
+    expect(read('src/components/offline-bar.tsx')).toContain('startServiceWorker(loadInvoice)');
+  });
+
+  it('is static, with nothing drawn on the server', () => {
+    const page = read('src/app/(app)/billing/page.tsx');
+    expect(page).toContain("export const dynamic = 'error'");
+    expect(read('src/app/(app)/billing/view.tsx')).toContain('@/components/load-screen');
+    for (const gone of ['@/lib/device-look', 'createClient', '@/lib/data']) expect(page, gone).not.toContain(gone);
   });
 
   it('keeps nothing that only the new look used', () => {
@@ -49,7 +57,7 @@ describe('the other Durga screens', () => {
       for (const gone of ['@/lib/device-look', 'look-new-only']) expect(text, `${view}: ${gone}`).not.toContain(gone);
     }
     const pages = [...SCREENS.map((dir) => `src/app/(app)/${dir}/page.tsx`), ...REPORTS.map((name) => `src/app/(app)/reports/${name}/page.tsx`)];
-    expect(pages).toHaveLength(13);
+    expect(pages).toHaveLength(14);
     for (const page of pages) {
       const text = read(page);
       for (const gone of ['createClient', '@/lib/data', 'PageHead']) expect(text, `${page}: ${gone}`).not.toContain(gone);

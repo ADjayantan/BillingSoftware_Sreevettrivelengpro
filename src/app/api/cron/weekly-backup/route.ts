@@ -18,13 +18,13 @@ import { sendTelegramAlert } from '@/lib/telegram';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
+/** Columns added by a later migration stand after the older ones, which keep their places in the CSV. */
 const BACKUP_TABLES: ReadonlyArray<{
   name: string;
   columns: readonly string[];
 }> = [
   {
     name: 'customers',
-    // Durga's Party Master (012) added the code and the contacts: after the older columns, which keep their places.
     columns: [
       'id', 'name', 'gstin', 'phone', 'state_code', 'is_sez', 'credit_days', 'address', 'opening_balance', 'is_active', 'created_at', 'updated_at',
       'party_code', 'mobile', 'email', 'contact_person', 'contact_mobile', 'gst_date',
@@ -54,16 +54,38 @@ const BACKUP_TABLES: ReadonlyArray<{
       'delivery_charge', 'delivery_taxable', 'cgst', 'sgst', 'igst', 'charges_cgst', 'charges_sgst', 'charges_igst',
       'round_off', 'grand_total', 'amount_paid', 'payment_status', 'due_date', 'pdf_drive_url', 'drive_sync_pending',
       'drive_file_id', 'dc_drive_url', 'dc_drive_file_id', 'notes', 'po_no', 'po_date', 'cancelled_at', 'cancellation_reason', 'created_by',
-      'created_at', 'updated_at',
+      'created_at', 'updated_at', 'discount_percent', 'discount_amount', 'transport', 'prepared_time', 'dispatched_time',
     ],
   },
   {
     name: 'invoice_items',
-    columns: ['id', 'invoice_id', 'line_no', 'stud_item_id', 'description', 'hsn_sac', 'qty_pieces', 'total_weight_kg', 'billing_unit', 'unit_rate', 'tax_rate_percent', 'line_total', 'cgst_amount', 'sgst_amount', 'igst_amount', 'material_grade', 'size_text', 'created_at'],
+    columns: [
+      'id', 'invoice_id', 'line_no', 'stud_item_id', 'description', 'hsn_sac', 'qty_pieces', 'total_weight_kg', 'billing_unit', 'unit_rate', 'tax_rate_percent', 'line_total', 'cgst_amount', 'sgst_amount', 'igst_amount', 'material_grade', 'size_text', 'created_at',
+      'discount_amount', 'order_mode', 'ref_no', 'ref_date', 'delivery_item_id', 'order_item_id', 'dc_no', 'dc_date', 'order_no', 'order_date', 'source_qty',
+    ],
   },
   {
     name: 'deliveries',
-    columns: ['id', 'invoice_id', 'dc_no', 'fiscal_year', 'dc_seq', 'dc_date', 'transport_mode', 'vehicle_no', 'driver_name', 'driver_phone', 'lr_number', 'freight_paid_by', 'freight_amount', 'delivery_address', 'status', 'proof_drive_url', 'proof_drive_file_id', 'dispatched_at', 'delivered_at', 'created_at', 'updated_at'],
+    columns: [
+      'id', 'invoice_id', 'dc_no', 'fiscal_year', 'dc_seq', 'dc_date', 'transport_mode', 'vehicle_no', 'driver_name', 'driver_phone', 'lr_number', 'freight_paid_by', 'freight_amount', 'delivery_address', 'status', 'proof_drive_url', 'proof_drive_file_id', 'dispatched_at', 'delivered_at', 'created_at', 'updated_at',
+      'customer_id', 'customer_snapshot', 'supplier_snapshot', 'client_challan_id', 'sync_fingerprint', 'cancelled_at', 'cancellation_reason', 'created_by',
+    ],
+  },
+  {
+    // The goods of a challan made before its bill, and Durga's Customer Order (017).
+    name: 'delivery_items',
+    columns: ['id', 'delivery_id', 'line_no', 'stud_item_id', 'description', 'hsn_sac', 'billing_unit', 'quantity', 'unit_rate', 'line_total', 'ref_no', 'ref_date', 'order_mode', 'order_item_id', 'order_no', 'order_date', 'source_qty', 'created_at', 'updated_at'],
+  },
+  {
+    name: 'customer_orders',
+    columns: [
+      'id', 'order_no', 'fiscal_year', 'order_seq', 'client_order_id', 'sync_fingerprint', 'order_date', 'customer_id', 'gross_total', 'discount_percent', 'discount_amount',
+      'cgst_percent', 'sgst_percent', 'igst_percent', 'cgst', 'sgst', 'igst', 'other_charges', 'round_off', 'net_amount', 'created_by', 'created_at', 'updated_at',
+    ],
+  },
+  {
+    name: 'customer_order_items',
+    columns: ['id', 'order_id', 'line_no', 'stud_item_id', 'description', 'hsn_sac', 'billing_unit', 'quantity', 'unit_rate', 'line_total', 'ref_no', 'ref_date', 'created_at', 'updated_at'],
   },
   {
     name: 'job_work_ledger',

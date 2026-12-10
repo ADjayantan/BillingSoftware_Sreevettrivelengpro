@@ -50,7 +50,7 @@ function isDbError(error: unknown): error is DbError {
 
 /** How the sentences our own SQL functions raise begin. */
 const OWN_SENTENCES =
-  /^((sync_invoice|record_payment|void_payment|record_receipt|advance_post|void_receipt): |Invoice |Lot |Delivery challan |Freight |Record receipts |A metal rate |(INV|DC) numbering |Opening Balance )/;
+  /^((sync_invoice|record_payment|void_payment|record_receipt|advance_post|void_receipt|save_customer_order|delete_customer_order|save_challan|cancel_challan): |Invoice |Lot |Delivery challan |Freight |Record receipts |A metal rate |(INV|DC) numbering |Opening Balance )/;
 
 /** An allowlist: Postgres' own messages name tables, columns and policies, and never go out. */
 function safeMessage(error: DbError, fallback: string): string {

@@ -10,7 +10,7 @@ import { Typeahead } from '@/components/typeahead';
 import { api, type ApiResult } from '@/lib/api-client';
 import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
-import { formFromInvoice } from '@/lib/bill-reopen';
+import { direct, formFromInvoice } from '@/lib/bill-reopen';
 import { formatDate, formatTime, istDate } from '@/lib/india';
 import { searchStuds } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, paiseToDecimal, rupeesInWords } from '@/lib/money';
@@ -134,12 +134,13 @@ export function CancelBill({ invoiceId }: { invoiceId: string }) {
 export function EditBill({ doc }: { doc: InvoiceDocument }) {
   const box = useRef<HTMLDialogElement>(null);
   const { busy, error, send } = useSend();
-  const [form, setForm] = useState<f.BillForm>(() => formFromInvoice(doc));
+  // Durga's Order Mode is chosen on the Sales Invoice only: a line typed here is sold as it stands.
+  const [form, setForm] = useState<f.BillForm>(() => direct(formFromInvoice(doc)));
   const [chargesOpen, setChargesOpen] = useState<boolean>(() => doc.invoice.packing_charge !== '0.00' || doc.invoice.delivery_charge !== '0.00');
   const [localError, setLocalError] = useState<string | null>(null);
 
   function open(): void {
-    const fresh = formFromInvoice(doc);
+    const fresh = direct(formFromInvoice(doc));
     setForm(fresh);
     setChargesOpen(fresh.packing !== '' || fresh.freight !== '');
     setLocalError(null);
@@ -147,13 +148,15 @@ export function EditBill({ doc }: { doc: InvoiceDocument }) {
   }
 
   const patch = (change: Partial<f.BillForm>): void => setForm((old) => ({ ...old, ...change }));
-  const patchLine = (key: number, change: (line: f.FormLine) => f.FormLine): void =>
-    setForm((old) => ({ ...old, lines: f.withTrailingBlank(old.lines.map((line) => (line.key === key ? change(line) : line)), old.type) }));
+  const changeLines = (change: (lines: f.FormLine[]) => f.FormLine[]): void => setForm((old) => direct({ ...old, lines: f.withTrailingBlank(change(old.lines), old.type) }));
+  const patchLine = (key: number, change: (line: f.FormLine) => f.FormLine): void => changeLines((lines) => lines.map((line) => (line.key === key ? change(line) : line)));
 
   const preview = f.previewBill(form);
   const bill = preview.bill ?? null;
   const amounts = bill?.detail.amounts ?? null;
   const typedLines = form.lines.filter((line) => !f.isBlank(line));
+  /** Since 017 the buyer's order is each line's Ref No, and the bill's P.O. No. is those. */
+  const refs = [...new Set(typedLines.map((line) => line.refNo).filter((ref) => ref !== ''))];
   const mixedRates = distinctRates(typedLines.filter((line) => line.gst !== '').map((line) => ({ gst_rate: line.gst })));
   const buyerPays = form.freightPaidBy === 'buyer_to_pay';
 
@@ -231,7 +234,7 @@ export function EditBill({ doc }: { doc: InvoiceDocument }) {
                   </div>
                   <div className="col-start-6 row-start-1 sm:col-start-8">
                     {blank ? null : (
-                      <button type="button" aria-label={`Remove edit line ${i + 1}`} className="grid min-h-11.5 w-full cursor-pointer place-items-center rounded-lg text-muted hover:bg-warn-bg hover:text-warn" onClick={() => setForm((old) => ({ ...old, lines: f.withTrailingBlank(old.lines.filter((other_) => other_.key !== line.key), old.type) }))}>✕</button>
+                      <button type="button" aria-label={`Remove edit line ${i + 1}`} className="grid min-h-11.5 w-full cursor-pointer place-items-center rounded-lg text-muted hover:bg-warn-bg hover:text-warn" onClick={() => changeLines((lines) => lines.filter((other) => other.key !== line.key))}>✕</button>
                     )}
                   </div>
                 </div>
@@ -268,7 +271,9 @@ export function EditBill({ doc }: { doc: InvoiceDocument }) {
 
           <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
             <Field label="Due date"><input className="field" type="date" required min={form.invoiceDate} value={f.dueDateOf(form)} onChange={(event) => patch({ dueDate: event.target.value || null })} /></Field>
-            <Field label="P.O. No."><input className="field" maxLength={40} placeholder="If there is one" value={form.poNo} onChange={(event) => patch({ poNo: event.target.value })} /></Field>
+            <Field label="P.O. No.">
+              {refs.length > 0 ? <output className="field flex items-center">{refs.join(', ')}</output> : <input className="field" maxLength={40} placeholder="If there is one" value={form.poNo} onChange={(event) => patch({ poNo: event.target.value })} />}
+            </Field>
             <Field label="Note on bill"><input className="field" maxLength={1000} value={form.notes} onChange={(event) => patch({ notes: event.target.value })} /></Field>
           </div>
 
@@ -345,7 +350,7 @@ export function Dispatch({ delivery, cancelled }: { delivery: NonNullable<Invoic
           <button type="button" className="btn w-full" disabled={busy} onClick={() => void send(api(`/api/deliveries/${delivery.id}`, 'PATCH', { status: next[0] }))}>Mark: {next[1].toLowerCase()}</button>
         </div>
       ) : null}
-      <Box title={`Goods · ${delivery.dc_no}`} box={box}>
+      <Box title={delivery.dc_no ? `Goods · ${delivery.dc_no}` : 'Goods'} box={box}>
         <form
           className="grid gap-3 sm:grid-cols-2" aria-label="Goods" onKeyDown={enterAdvances}
           onSubmit={(event) => {

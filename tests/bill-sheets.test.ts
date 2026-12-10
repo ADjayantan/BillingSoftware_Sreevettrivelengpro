@@ -105,11 +105,29 @@ const HARD: Record<string, PrintDocument> = {
     facts: [...invoice().facts, { label: 'Transport', value: 'Self-collection' }, { label: 'Vehicle', value: 'TN38AB1234' }, { label: 'Driver', value: `${long('Kumaravel', 80)} · 98765 00000` }, { label: 'LR No', value: 'X'.repeat(40) }],
   }),
   'long references': invoice({ refs: [{ label: 'DC No.', value: 'DC/26-27/000001', date: '25.11.26' }, { label: 'P. O. No.', value: '4500012345/AMENDMENT-2/LINE-00010/XYZ-0001', date: '20.11.26' }], number: 'INV/26-27/000001' }),
+  'the orders of a whole month': invoice({
+    refs: [{ label: 'DC No.', value: 'As below', date: '' }, { label: 'P. O. No.', value: long('PO/26-27/1187,', 199), date: '' }],
+    notes: [{ label: 'DC No.', value: Array.from({ length: 60 }, (_, i) => `DC/26-27/${String(100 + i).padStart(4, '0')} dt 18.11.26`).join(', ') }],
+  }),
+  'one P.O. number of 200 letters': invoice({ refs: [invoice().refs[0]!, { label: 'P. O. No.', value: 'X'.repeat(200), date: '20.11.26' }] }),
+  'a discount, and all that Durga says under a bill': invoice({
+    sums: [sum('SUB TOTAL', '17,000.00'), sum('Discount', '-99,99,99,999.99', '99.99%'), sum('Taxable value', '17,000.00'), sum('CGST', '1,530.00', '9%'), sum('SGST', '1,530.00', '9%'), sum('IGST', null), sum('R. Off', '0.00')],
+    facts: [
+      ...invoice().facts, { label: 'Transport', value: long('KPN Parcel Service', 80) }, { label: 'Vehicle', value: 'TN38AB1234' }, { label: 'Driver', value: 'Kumar · 98765 00000' }, { label: 'LR No', value: 'LR/7' },
+      { label: 'Freight, payable by buyer', value: '₹1,23,456.00' }, { label: 'Prepared', value: '23 Nov 2026, 12:05 AM' }, { label: 'Dispatched', value: '23 Nov 2026, 5:30 PM' },
+    ],
+  }),
   'no bank, no GSTIN, no phone': invoice({ bank: [], to: { ...invoice().to, gstin: 'Unregistered', phone: '', address: '' }, issuer: { name: 'A', tagline: '', addresses: ['B'], contact: [], gstin: '33AAECS2468R1ZS' } }),
   Tamil: invoice({ to: { ...invoice().to, name: 'ஸ்ரீ முருகன் பொறியியல்', address: 'கோயம்புத்தூர்' }, items: [item(1, { description: 'குண்டூசி & studs “M12” × 80 mm · ½' })], notes: [{ label: 'Note', value: 'அவசரம்' }] }),
   challan: challan(),
   'a challan of 45 lines': challan({ items: items(45, { third: '1,000 PCS', thirdNote: '', amount: null }) }),
   'a challan the buyer pays the driver of': challan({ rows: [{ label: 'Value', value: 'As per invoice INV/26-27/0001' }, { label: 'Payable directly by buyer · Freight', value: '₹1,23,456.00' }] }),
+  'a challan before its bill': challan({
+    refs: [{ label: 'P. O. No.', value: 'PO-7, PO-9', date: '' }], heads: { ...challan().heads, amount: 'VALUE', split: true },
+    items: items(5, { third: '1,000 PCS', thirdNote: '', fourth: '', amount: '1,500.00' }), rows: [{ label: 'Total pieces', value: '1,500' }, { label: 'Total kg', value: '25.5' }],
+    total: { label: 'VALUE OF GOODS', amount: '4,698.00' }, words: { label: 'Value of goods, Rupees', value: 'Four Thousand Six Hundred Ninety-Eight Only' },
+  }),
+  'a challan with no rows beside it': challan({ rows: [] }),
   'a valued job-work return': challan({
     subtitle: 'JOB-WORK RETURN', to: { ...challan().to, role: 'Principal / deliver to,' }, heads: { ...challan().heads, amount: 'VALUE', split: true },
     refs: [...challan().refs, { label: 'Party DC', value: 'KF/101', date: '18.11.26' }],

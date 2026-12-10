@@ -117,9 +117,11 @@ interface Ref {
   value: string;
   date: string;
   width: number;
-  /** Too long to stand beside its date. */
-  own: boolean;
+  /** Too long to stand beside its date: below it, in these. */
+  lines: string[];
 }
+const REF_STEP = 2.3;
+const refHeight = ({ lines }: Ref): number => 3.1 + (lines.length > 0 ? 2.7 + (lines.length - 1) * REF_STEP : 0);
 
 function parties(pen: Pen, doc: PrintDocument, top: number): number {
   const { to } = doc;
@@ -135,13 +137,14 @@ function parties(pen: Pen, doc: PrintDocument, top: number): number {
 
   const refs: Ref[] = doc.refs.map((ref) => {
     const width = textWidth(ref.label, 'regular', 1.85);
-    return { ...ref, width, own: textWidth(ref.value, 'regular', 1.85) > (88.2 - 66.5 - width) * 1.15 };
+    const beside = textWidth(ref.value, 'regular', 1.85) <= (88.2 - 66.5 - width) * 1.15;
+    return { ...ref, width, lines: beside ? [] : wrap(ref.value, 'regular', 1.85, WIDE - 0.9 - NUMBERS_LEFT - 0.9) };
   });
   const gstinHeight = 5.6;
   const titleHeight = doc.subtitle ? 6.5 : 4.7;
   const numbers = 8.7;
   const numbersTop = top + gstinHeight + 0.3 + titleHeight + 0.4;
-  const refsHeight = refs.reduce((sum, ref) => sum + (ref.own ? 5.8 : 3.1), 0);
+  const refsHeight = refs.reduce((sum, ref) => sum + refHeight(ref), 0);
   const bottom = Math.max(top + ruled(Math.max(4, lines.length)) + 0.5 + partyHeight, numbersTop + numbers + refsHeight + 1.1);
 
   // Left: the customer.
@@ -186,16 +189,13 @@ function parties(pen: Pen, doc: PrintDocument, top: number): number {
     const dateLeft = right - 7.9;
     const valueLeft = left + ref.width + 0.8;
     pen.text(ref.label, left, y + 2.4, { size: 1.85, ink: 'ink' });
-    if (!ref.own) pen.text(ref.value, valueLeft, y + 2.4, { size: 1.85, max: dateLeft - 2.9 - valueLeft });
+    if (ref.lines.length === 0) pen.text(ref.value, valueLeft, y + 2.4, { size: 1.85, max: dateLeft - 2.9 - valueLeft });
     pen.line(valueLeft - 0.2, y + 3, dateLeft - 2.6, y + 3, { weight: 0.16, dotted: true });
     pen.text('dt', dateLeft - 2.2, y + 2.4, { size: 1.85, ink: 'ink' });
     pen.text(ref.date, dateLeft + 0.2, y + 2.4, { size: 1.85, max: 7.6 });
     pen.line(dateLeft, y + 3, right, y + 3, { weight: 0.16, dotted: true });
-    y += 3.1;
-    if (ref.own) {
-      pen.text(ref.value, left, y + 2.1, { size: 1.85, max: right - left });
-      y += 2.7;
-    }
+    for (const [i, line] of ref.lines.entries()) pen.text(line, left, y + 3.1 + 2.1 + i * REF_STEP, { size: 1.85 });
+    y += refHeight(ref);
   }
   return bottom;
 }

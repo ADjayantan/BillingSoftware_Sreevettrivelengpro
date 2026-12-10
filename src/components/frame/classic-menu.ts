@@ -55,7 +55,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
       // The owner, 1 Dec 2026: purchases stay in Expenses & Suppliers.
       { label: 'Purchase Entry', key: 'R', href: '/expenses' },
       { label: 'Payment Entry', key: 'P', href: '/money' },
-      { label: 'Customer Order', key: 'O', href: '/quotes' },
+      { label: 'Customer Order', key: 'O', href: '/orders' },
       { label: 'Delivery Challan', key: 'D', href: '/dispatch' },
       { label: 'Job Work', key: 'J', href: '/job-work' },
     ],

@@ -1,7 +1,7 @@
 /**
  * Durga's Sales Register, Sales Report and DC Register (specs/durga-report-plan.md): a row a bill, a
- * line of goods, a challan. Supply and job-work bills are one series. A cancelled bill is listed and
- * never counted. Pure.
+ * line of goods, a challan. Supply and job-work bills are one series. A cancelled bill or challan is
+ * listed and never counted. Pure.
  */
 import { sumKg, sumPaise } from './billing-math';
 import { decimalToPaise, formatPaise, rateText } from './money';
@@ -13,7 +13,7 @@ import {
 } from './report-rows';
 import { REPORTS } from './report-words';
 import type { StudItem } from './schemas/masters';
-import type { ReportBill, ReportChallan, ReportLine, ReportParty } from './schemas/reports';
+import type { ReportBill, ReportBilled, ReportChallan, ReportLine, ReportParty, ReportSent } from './schemas/reports';
 
 /** Durga's Report For as the builders take it: by number, by date, or a group a party. */
 export type BillsBy = 'number' | 'date' | 'party';
@@ -30,9 +30,9 @@ const REGISTER = [
   figure('Taxable', 10.5), figure('CGST', 8.5), figure('SGST', 8.5), figure('IGST', 8.5), figure('R.Off', 5), figure('Net Amount', 10),
 ];
 
-/** Taxable (the value before tax: subtotal, packing and delivery), CGST, SGST, IGST, R.Off, Net Amount. */
+/** Taxable (the value before tax: subtotal less the discount, packing and delivery), CGST, SGST, IGST, R.Off, Net Amount. */
 const registerFigures = (bill: ReportBill): number[] => [
-  sumPaise([bill.subtotal, bill.packing_charge, bill.delivery_charge].map(decimalToPaise)),
+  sumPaise([bill.subtotal, `-${bill.discount_amount}`, bill.packing_charge, bill.delivery_charge].map(decimalToPaise)),
   ...[bill.cgst, bill.sgst, bill.igst, bill.round_off, bill.grand_total].map(decimalToPaise),
 ];
 
@@ -112,50 +112,88 @@ export function salesReport({ head, bills, lines, parties, products, by }: {
   const rows = groups
     ? groups.flatMap(({ key, entries }) => [group(heading(key, entries[0])), ...entries.map(row), sums(entries, 'total')])
     : sold.map(row);
-  return finish(REPORTS['sales-report'].title, head, GOODS, rows, sums(sold, 'grand'), [`Lines: ${sold.length}. Charge lines and cancelled bills are left out.`]);
+  const discount = sumPaise(sold.map(({ line }) => decimalToPaise(line.discount_amount)));
+  return finish(REPORTS['sales-report'].title, head, GOODS, rows, sums(sold, 'grand'), [
+    `Lines: ${sold.length}. Charge lines and cancelled bills are left out.`,
+    ...(discount > 0 ? [`Discount of these lines, not taken off above: ${formatPaise(discount)}`] : []),
+  ]);
 }
 
 // ---- DC Register ---------------------------------------------------------------------------------
 const CHALLANS = [
-  text('S.No', 4), text('DC No', 11.5), text('Date', 8.5), text('Code', 5), text('Party Name', 20, true), text('Invoice No', 11.5),
+  text('S.No', 4), text('DC No', 11.5), text('Date', 8.5), text('Code', 5), text('Party Name', 20, true), text('Invoice No', 11.5, true),
   text('Vehicle', 10.5), text('Transport', 10), figure('Pieces', 8), figure('Kg', 11),
 ];
 
-export function dcRegister({ head, challans, bills, lines, parties, by }: {
-  head: ReportHead; challans: readonly ReportChallan[]; bills: readonly ReportBill[]; lines: readonly ReportLine[]; parties: readonly ReportParty[]; by: BillsBy;
+/** A challan as the register says it. */
+interface Sent extends ReportChallan {
+  party: string;
+  name: string;
+  /** The bills its goods are on. */
+  invoices: string;
+  gone: boolean;
+  pieces: number[];
+  kg: string[];
+}
+
+export function dcRegister({ head, challans, bills, lines, goods, billed, parties, by }: {
+  head: ReportHead;
+  challans: readonly ReportChallan[];
+  /** The bills of job-work challans with their lines; and the bills that have the goods of the others. */
+  bills: readonly ReportBill[];
+  lines: readonly ReportLine[];
+  /** The goods of challans made before their bills, and the bill lines made of them. */
+  goods: readonly ReportSent[];
+  billed: readonly ReportBilled[];
+  parties: readonly ReportParty[];
+  by: BillsBy;
 }): ReportDoc {
   const who = partiesOf(parties);
   const billOf = new Map(bills.map((bill) => [bill.id, bill]));
-  const goodsOf = bucket(lines, (line) => (CHARGE_LINES.has(line.description) ? null : line.invoice_id));
-  const counts = (list: readonly ReportChallan[]): ReportLine[] => list.flatMap((challan) => goodsOf.get(challan.invoice_id) ?? []);
-  const gone = (challan: ReportChallan): boolean => (billOf.get(challan.invoice_id)?.cancelled_at ?? null) !== null;
-  const sorted = [...challans].sort(by === 'number'
+  const linesOf = bucket(lines, (line) => (CHARGE_LINES.has(line.description) ? null : line.invoice_id));
+  const goodsOf = bucket(goods, (line) => line.delivery_id);
+  const billedOf = bucket(billed, (line) => line.delivery_item_id);
+  const sent = (challan: ReportChallan): Sent => {
+    if (challan.invoice_id !== null) {
+      const bill = billOf.get(challan.invoice_id);
+      const returned = linesOf.get(challan.invoice_id) ?? [];
+      return {
+        ...challan, party: bill?.customer_id ?? '', name: bill?.customer_snapshot.name ?? '', invoices: bill?.invoice_no ?? '', gone: bill !== undefined && !live(bill),
+        pieces: pieces(returned), kg: weights(returned),
+      };
+    }
+    const own = goodsOf.get(challan.id) ?? [];
+    const on = own.flatMap((line) => billedOf.get(line.id) ?? []).flatMap((line) => billOf.get(line.invoice_id) ?? []).filter(live).sort(byNumber);
+    return {
+      ...challan, party: challan.customer_id ?? '', name: challan.customer_snapshot?.name ?? '', invoices: [...new Set(on.map((bill) => bill.invoice_no))].join(', '),
+      gone: challan.cancelled_at !== null,
+      pieces: own.flatMap((line) => (line.billing_unit === 'pcs' ? [Number(line.quantity)] : [])), kg: own.flatMap((line) => (line.billing_unit === 'kg' ? [line.quantity] : [])),
+    };
+  };
+  const sorted = challans.map(sent).sort(by === 'number'
     ? compareBy((challan) => challan.fiscal_year, (challan) => challan.dc_seq)
     : compareBy((challan) => challan.dc_date, (challan) => challan.fiscal_year, (challan) => challan.dc_seq));
   let n = 0;
-  const row = (challan: ReportChallan): ReportRow => {
+  const row = (challan: Sent): ReportRow => {
     n += 1;
-    const bill = billOf.get(challan.invoice_id);
     const cells = [
-      String(n), challan.dc_no, durgaDate(challan.dc_date), who.code(bill?.customer_id ?? ''), bill?.customer_snapshot.name ?? '', bill?.invoice_no ?? '',
+      String(n), challan.dc_no, durgaDate(challan.dc_date), who.code(challan.party), challan.name, challan.invoices,
       challan.vehicle_no ?? '', TRANSPORT_MODES[challan.transport_mode],
     ];
-    if (gone(challan)) return { cells: [...cells, ...blank(2)], mark: 'CANCELLED' };
-    const goods = counts([challan]);
-    const [many, kg] = [pieces(goods), weights(goods)];
-    return { cells: [...cells, many.length > 0 ? count(sumPaise(many)) : '', kg.length > 0 ? kilos(sumKg(kg)) : ''] };
+    if (challan.gone) return { cells: [...cells, ...blank(2)], mark: 'CANCELLED' };
+    return { cells: [...cells, challan.pieces.length > 0 ? count(sumPaise(challan.pieces)) : '', challan.kg.length > 0 ? kilos(sumKg(challan.kg)) : ''] };
   };
-  const sums = (list: readonly ReportChallan[], tone: 'total' | 'grand'): ReportRow => {
-    const goods = counts(list.filter((challan) => !gone(challan)));
-    return sumRow(CHALLANS.length, { at: 4, text: TOTAL[tone] }, 8, [count(sumPaise(pieces(goods))), kilos(sumKg(weights(goods)))], tone);
+  const sums = (list: readonly Sent[], tone: 'total' | 'grand'): ReportRow => {
+    const went = list.filter((challan) => !challan.gone);
+    return sumRow(CHALLANS.length, { at: 4, text: TOTAL[tone] }, 8, [count(sumPaise(went.flatMap((challan) => challan.pieces))), kilos(sumKg(went.flatMap((challan) => challan.kg)))], tone);
   };
   const rows = by === 'party'
-    ? grouped(sorted, (challan) => billOf.get(challan.invoice_id)?.customer_id ?? '', who.order).flatMap(({ key, entries }) => [
-      group(who.heading(key, billOf.get(entries[0]?.invoice_id ?? '')?.customer_snapshot.name ?? '')), ...entries.map(row), sums(entries, 'total'),
+    ? grouped(sorted, (challan) => challan.party, who.order).flatMap(({ key, entries }) => [
+      group(who.heading(key, entries[0]?.name ?? '')), ...entries.map(row), sums(entries, 'total'),
     ])
     : sorted.map(row);
-  const cancelled = sorted.filter(gone).length;
+  const cancelled = sorted.filter((challan) => challan.gone).length;
   return finish(REPORTS['dc-register'].title, head, CHALLANS, rows, sums(sorted, 'grand'), [
-    notCounted('Challans', sorted.length - cancelled, cancelled, 'Challans of cancelled bills, not counted'),
+    notCounted('Challans', sorted.length - cancelled, cancelled, 'Cancelled, not counted'),
   ]);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateInvoiceDetail } from '@/lib/billing-math';
-import { addDays, daysBetween, formatDate, formatPhone, isMobile, istDate, isValidGstin, shortDate } from '@/lib/india';
+import { addDays, daysBetween, formatDate, formatPhone, isMobile, istClock, istDate, isValidGstin, shortDate } from '@/lib/india';
 import { decimalToPaise, formatInr, paiseToDecimal, parseRupees, rupeesInWords, trimZeros } from '@/lib/money';
 import { parsePublicEnv } from '@/lib/schemas/public-env';
 import { invoiceSummaryText, reminderStage, reminderText, whatsappDrafts, whatsappLink } from '@/lib/whatsapp';
@@ -38,6 +38,8 @@ describe('India facts', () => {
   it('uses IST calendar dates', () => {
     expect(istDate(new Date('2027-03-31T18:29:59Z'))).toBe('2027-03-31');
     expect(istDate(new Date('2027-03-31T18:30:00Z'))).toBe('2027-04-01');
+    expect(istClock(new Date('2027-03-31T18:29:59Z'))).toBe('2027-03-31T23:59');
+    expect(istClock(new Date('2027-03-31T18:30:00Z'))).toBe('2027-04-01T00:00');
     expect(addDays('2028-02-28', 2)).toBe('2028-03-01');
     expect(daysBetween('2026-11-20', '2026-12-05')).toBe(15);
     expect(formatDate('2026-11-03')).toBe('3 Nov 2026');

@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { distinctRates } from '@/lib/bill-draft';
 import * as f from '@/lib/bill-form';
 import { SAY } from '@/lib/entry-mode';
-import type { InvoiceDocument } from '@/lib/schemas/invoices';
+import type { FoundBill } from '@/lib/schemas/invoices';
 import type { Outcome, Read } from './found-bill-work';
 
 type Work = typeof import('./found-bill-work');
@@ -21,7 +20,7 @@ const NO_WORK: Outcome = { ok: false, say: SAY.needsInternet };
  */
 export function useFoundBill() {
   /** The bill as read, with its boxes as issued: Edit left without Update goes back to them. */
-  const [shown, setShown] = useState<{ doc: InvoiceDocument; issued: f.BillForm } | null>(null);
+  const [shown, setShown] = useState<{ doc: FoundBill; issued: f.BillForm } | null>(null);
   const [form, setFormState] = useState<f.BillForm | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,15 +100,10 @@ export function useFoundBill() {
     setForm((old) => ({ ...old, lines: f.withTrailingBlank(old.lines.map((line) => (line.key === key ? change(line) : line)), old.type) }));
 
   const preview = form ? f.previewBill(form) : null;
-  const bill = preview?.bill ?? null;
-  const amounts = bill?.detail.amounts ?? null;
-  const typedLines = form ? form.lines.filter((line) => !f.isBlank(line)) : [];
-  const mixedRates = distinctRates(typedLines.filter((line) => line.gst !== '').map((line) => ({ gst_rate: line.gst })));
-  const buyerPays = form?.freightPaidBy === 'buyer_to_pay';
 
   return {
     doc: shown?.doc ?? null, form, editing, busy, open, find, update, cancel, close, edit: () => setEditing(true), stopEditing,
-    setForm, patch, patchLine, preview, bill, amounts, typedLines, mixedRates, buyerPays,
+    setForm, patch, patchLine, preview, bill: preview?.bill ?? null,
   };
 }
 

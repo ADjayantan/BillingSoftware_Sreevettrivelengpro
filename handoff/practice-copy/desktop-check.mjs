@@ -131,7 +131,12 @@ try {
   const book = await arrives((name) => /^Billing_\d{4}-\d{2}\.xlsx$/.test(name));
   check('the monthly Excel downloads from the site', book !== null, book ?? 'nothing arrived');
 
-  await page.go(`${APP}/billing`, live(`document.querySelector('button[aria-label="Speak the bill"]')`));
+  // The mic is behind the small button of the tax box.
+  await page.go(`${APP}/billing`, live(`document.querySelector('.csi-totax')`));
+  await gesture(`document.querySelector('.csi-totax').click(); true`);
+  await until(live(`document.querySelector('.csi-more')`));
+  await gesture(`document.querySelector('.csi-more').click(); true`);
+  await until(live(`document.querySelector('button[aria-label="Speak the bill"]')`));
   await gesture(`document.querySelector('button[aria-label="Speak the bill"]').click(); true`);
   await until(`[...document.querySelectorAll('[role=status]')].some((e) => e.textContent.includes('Voice works'))`);
   const micSaid = await page.run(`[...document.querySelectorAll('[role=status]')].map((e) => e.textContent).filter(Boolean).join(' | ')`);

@@ -152,15 +152,17 @@ async function rangeReport(db: SupabaseClient, name: ReportName, form: RangeForm
       if (option.details === 'date') picked = { rows: await read.challans(db, between('dc_date', form.from, form.to)), scope: dated(option.label, form.from, form.to) };
       else if (option.list === 'challans') picked = yearly(fromTo(name, form, option, await yearChallans(db, year), challanChoice));
       else picked = { rows: await yearChallans(db, year), scope: '' };
-      let bills = await read.billsIn(db, picked.rows.map((challan) => challan.invoice_id));
+      const goods = await read.sentOn(db, picked.rows.flatMap((challan) => (challan.invoice_id === null ? [challan.id] : [])));
+      const billed = await read.billedFrom(db, goods.map((line) => line.id));
+      const bills = await read.billsIn(db, [...picked.rows.flatMap((challan) => challan.invoice_id ?? []), ...billed.map((line) => line.invoice_id)]);
       if (isParties(option)) {
         const { ids, scope } = pickParties();
-        bills = bills.filter((bill) => ids.has(bill.customer_id));
-        const kept = new Set(bills.map((bill) => bill.id));
-        picked = { rows: picked.rows.filter((challan) => kept.has(challan.invoice_id)), scope };
+        const buyer = new Map(bills.map((bill) => [bill.id, bill.customer_id]));
+        picked = { rows: picked.rows.filter((challan) => ids.has(challan.customer_id ?? buyer.get(challan.invoice_id ?? '') ?? '')), scope };
       }
-      const lines = await read.linesOf(db, bills.filter(live).map((bill) => bill.id));
-      return dcRegister({ head: head(picked.scope), challans: picked.rows, bills, lines, parties: order, by: billsBy(option) });
+      const own = new Set(picked.rows.map((challan) => challan.invoice_id));
+      const lines = await read.linesOf(db, bills.filter((bill) => live(bill) && own.has(bill.id)).map((bill) => bill.id));
+      return dcRegister({ head: head(picked.scope), challans: picked.rows, bills, lines, goods, billed, parties: order, by: billsBy(option) });
     }
     case 'payment-register': {
       const by = PAYMENTS_BY[option.label] ?? 'number';

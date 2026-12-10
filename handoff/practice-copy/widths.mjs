@@ -64,7 +64,7 @@ try {
   await page.size(1366, 768);
   await signIn(page);
   const bill = (await page.run(`fetch('/api/invoices').then((r) => r.json())`)).data.rows[3]?.id;
-  const pages = [['home', '/home'], ['bills', '/invoices'], ['bill', `/invoices/${bill}`], ['money', '/money'], ['dispatch', '/dispatch'], ['customers', '/customers'], ['products', '/stud-master'], ['find', '/find?q=engineering'], ['rates', '/rates'], ['books', '/books'], ['jobwork', '/job-work'], ['company', '/company'], ['more', '/more'], ['password', '/password'], ['billing', '/billing']];
+  const pages = [['home', '/home'], ['bills', '/invoices'], ['bill', `/invoices/${bill}`], ['money', '/money'], ['orders', '/orders'], ['dispatch', '/dispatch'], ['customers', '/customers'], ['products', '/stud-master'], ['find', '/find?q=engineering'], ['rates', '/rates'], ['books', '/books'], ['jobwork', '/job-work'], ['company', '/company'], ['more', '/more'], ['password', '/password'], ['billing', '/billing']];
   await page.go(`${APP}/home`, `!!document.querySelector('.classic-bar')`);
   const at1366 = await barHeight();
   for (const width of WIDTHS.length ? WIDTHS : [...PHONES, 900, 1024, 1093, 1280, 1366, 1536]) {

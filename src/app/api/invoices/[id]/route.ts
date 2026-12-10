@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { ApiError, body, must, parse, parseRow, route } from '@/lib/api/http';
 import { buildSyncPayload, composeBill } from '@/lib/bill-draft';
-import { getInvoice } from '@/lib/data';
+import { getFoundBill, getInvoice } from '@/lib/data';
 import { triggerInvoiceArchiveAsync } from '@/lib/drive-backup';
 import { formatInr } from '@/lib/money';
 import { booksLater } from '@/lib/month-books';
@@ -21,7 +21,7 @@ function filesLater(supabase: SupabaseClient, invoiceId: string): void {
   });
 }
 
-export const GET = route<{ id: string }>(async ({ supabase, params }) => getInvoice(supabase, parse(id, params.id)));
+export const GET = route<{ id: string }>(async ({ supabase, params }) => getFoundBill(supabase, parse(id, params.id)));
 
 export const PUT = route<{ id: string }>(async ({ request, supabase, params }) => {
   const invoiceId = parse(id, params.id);
@@ -45,6 +45,7 @@ export const PUT = route<{ id: string }>(async ({ request, supabase, params }) =
       freight_paid_by: input.freight_paid_by,
       delivery_taxable: input.delivery_taxable,
       charges_gst_rate: input.charges_gst_rate,
+      discount_percent: input.discount_percent,
     },
     { state_code: invoice.place_of_supply, is_sez: invoice.is_sez },
   );
@@ -68,6 +69,10 @@ export const PUT = route<{ id: string }>(async ({ request, supabase, params }) =
     freight_paid_by: input.freight_paid_by,
     delivery_taxable: input.delivery_taxable,
     charges_gst_rate: input.charges_gst_rate,
+    discount_percent: input.discount_percent,
+    transport: input.transport,
+    prepared_time: input.prepared_time,
+    dispatched_time: input.dispatched_time,
     delivery: {
       transport_mode: delivery?.transport_mode ?? 'own_vehicle',
       vehicle_no: delivery?.vehicle_no ?? null,

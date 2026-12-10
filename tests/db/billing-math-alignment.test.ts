@@ -12,13 +12,15 @@ function rupees(paise: number): string {
 }
 
 function toPayload(md: MasterData, input: InvoiceInput): Payload {
-  const { amounts, lines, charges } = calculateInvoiceDetail(input);
+  const { amounts, lines, charges, discount_paise } = calculateInvoiceDetail(input);
   const billed = input.freight_paid_by === 'seller';
   return intraStatePayload(md, {
     bill_type: input.bill_type,
     customer_id: input.state_code === '33' ? md.tnCustomerId : md.kaCustomerId,
     due_date: '2027-01-31',
     subtotal: rupees(amounts.subtotal_paise),
+    discount_percent: input.discount_percent ?? '0',
+    discount_amount: rupees(discount_paise),
     packing_charge: rupees(billed ? input.packing_charge_paise : 0),
     delivery_charge: rupees(billed ? input.delivery_charge_paise : 0),
     delivery_taxable: input.delivery_taxable,
@@ -41,6 +43,7 @@ function toPayload(md: MasterData, input: InvoiceInput): Payload {
       unit_rate: rupees(line.unit_rate_paise),
       tax_rate_percent: line.tax_rate_percent,
       line_total: rupees(lines[i]!.line_total_paise),
+      discount_amount: rupees(lines[i]!.discount_paise),
       cgst_amount: rupees(lines[i]!.cgst_paise),
       sgst_amount: rupees(lines[i]!.sgst_paise),
       igst_amount: rupees(lines[i]!.igst_paise),
@@ -114,6 +117,15 @@ describe('billing-math.ts and sync_invoice agree to the paisa', () => {
 
   it('accepts and stores 400 generated bills unchanged', async () => {
     for (let seed = 1; seed <= 400; seed += 1) await syncAndCompare(randomInvoice(seed), `seed ${seed}`);
+  }, 120_000);
+
+  it('accepts and stores 200 generated bills with a discount, some with a charge as a line', async () => {
+    for (let seed = 1001; seed <= 1200; seed += 1) {
+      const input = randomInvoice(seed);
+      const r = random(seed + 5_000);
+      const lines = input.lines.map((line, i) => (i > 0 && i === input.lines.length - 1 && r(3) === 0 ? { ...line, charge: true } : line));
+      await syncAndCompare({ ...input, lines, discount_percent: `${r(100)}.${r(100).toString().padStart(2, '0')}` }, `seed ${seed}`);
+    }
   }, 120_000);
 
   const base: InvoiceInput = {

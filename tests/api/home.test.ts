@@ -80,7 +80,9 @@ describe('the reads of Home', () => {
     const { findReceipts, goodsToSend, homeFigures } = await import('@/lib/data');
     expect(await homeFigures(client(), TODAY)).toMatchObject({ today: { bills: 1, total: '1770.00' }, overdue: { bills: 1, total: '1000.00', oldest: '2026-11-02' }, to_send: 52 });
     expect(await findReceipts(client(), {})).toMatchObject({ receipts: 1, total: '770.00', page: 1, hasMore: false, rows: [{ amount: '770.00', customer: 'Murugan Engineering Works' }] });
-    expect(await goodsToSend(client())).toHaveLength(52);
+    const goods = await goodsToSend(client());
+    expect(goods).toHaveLength(52);
+    expect(goods[0]).toMatchObject({ invoice_no: 'INV/26-27/0001', dc_no: null, customer: 'Murugan Engineering Works', items: 1 }); // a bill of goods has no challan of its own
     actor = ACTORS.stranger;
     await expect(homeFigures(client(), TODAY)).rejects.toMatchObject({ code: '42501' });
     actor = ACTORS.staff;

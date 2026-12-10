@@ -447,13 +447,13 @@ try {
   await enter();
   check(await showing(studId) && (await value('code')) === 'MS-M12-75', 'Find still opens it');
   await page.go(`${APP}/billing`, `document.querySelector('.cinv')`);
-  await mouse('[data-entry-box="text"] input');
+  await mouse('.cord .cge-desc input');
   await type('M12 X 75');
   await sleep(900); // the search has answered
-  check(!(await page.run(`[...document.querySelectorAll('[data-entry-box="text"] [role="option"]')].some((o) => o.textContent.includes('MS Stud M12 X 75'))`)), 'a DE-ACTIVE item is not offered on a bill');
-  await page.run(`document.querySelector('[data-entry-box="text"] input').select()`);
+  check(!(await page.run(`[...document.querySelectorAll('.cord .cge-desc [role="option"]')].some((o) => o.textContent.includes('MS Stud M12 X 75'))`)), 'a DE-ACTIVE item is not offered on a bill');
+  await page.run(`document.querySelector('.cord .cge-desc input').select()`);
   await type('SS 304');
-  check(await until(`[...document.querySelectorAll('[data-entry-box="text"] [role="option"]')].some((o) => o.textContent.includes('SS 304 Stud'))`), 'an item in use still is');
+  check(await until(`[...document.querySelectorAll('.cord .cge-desc [role="option"]')].some((o) => o.textContent.includes('SS 304 Stud'))`), 'an item in use still is');
   await page.go(`${APP}/stud-master`, `document.querySelector('.citem')`);
   await alt('f');
   await type('ms-m12-75');

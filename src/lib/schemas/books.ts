@@ -14,6 +14,7 @@ export const bookInvoice = z.object({
   is_sez: z.boolean(),
   customer_snapshot: z.looseObject({ name: z.string(), gstin: z.string().nullable(), phone: z.string().nullable(), address: z.string().nullable() }),
   subtotal: z.string(),
+  discount_amount: z.string(),
   packing_charge: z.string(),
   delivery_charge: z.string(),
   cgst: z.string(),
@@ -49,14 +50,19 @@ export const bookItem = z.object({
   cgst_amount: z.string(),
   sgst_amount: z.string(),
   igst_amount: z.string(),
+  discount_amount: z.string(),
+  /** The challan these goods went out on before they were billed (017). */
+  dc_no: z.string().nullable(),
 });
 export type BookItem = z.infer<typeof bookItem>;
 
 export const bookDelivery = z.object({
   id: c.id,
-  invoice_id: c.id,
-  dc_no: z.string(),
-  dc_seq: z.number(),
+  /** Null: a challan made on its own, before any bill (017). */
+  invoice_id: c.id.nullable(),
+  /** Null: how the goods of a bill without a challan went. */
+  dc_no: z.string().nullable(),
+  dc_seq: z.number().nullable(),
   dc_date: z.string(),
   transport_mode: transportMode,
   vehicle_no: z.string().nullable(),
@@ -69,6 +75,9 @@ export const bookDelivery = z.object({
   status: deliveryStatus,
   dispatched_at: z.string().nullable(),
   delivered_at: z.string().nullable(),
+  /** A challan of its own has its own party, and is cancelled by itself; a bill's goes by its bill. */
+  customer_snapshot: z.looseObject({ name: z.string() }).nullable(),
+  cancelled_at: z.string().nullable(),
 });
 export type BookDelivery = z.infer<typeof bookDelivery>;
 

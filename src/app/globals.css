@@ -559,7 +559,8 @@ body {
   }
   /* A bill shown, not open for change (Find, or a box GST keeps): readable, plainly not for typing. */
   .cinv-left .cfield:disabled,
-  .cinv-left .field:disabled {
+  .cinv-left .field:disabled,
+  .cord-foot .cfield:disabled {
     @apply bg-[#f0f0f0] text-[#1a1a1a] opacity-100;
     -webkit-text-fill-color: #1a1a1a;
   }
@@ -573,20 +574,8 @@ body {
   .cwarn {
     @apply mt-1;
   }
-  .cai {
-    @apply rounded-[15px] bg-[#fffef5];
-  }
-  /* Grows to a second line rather than letting its words out (Transport: "Vehicle, driver, LR, note"). */
   .csmall {
     @apply min-h-8 cursor-pointer border border-[#7a7a7a] bg-[#e1e1e1] px-3 py-1 text-[14px] leading-tight text-black hover:bg-[#e5f1fb] disabled:cursor-default disabled:opacity-50;
-  }
-  .centry {
-    @apply grid items-end gap-1.5;
-    grid-template-columns: 80px minmax(0, 1fr) 86px 60px 86px 76px 62px 76px;
-  }
-  /* An input is about 20 letters wide unless told: in these cells it ran under its neighbour. */
-  .centry .cfield {
-    @apply w-full;
   }
   .cinv select.cfield {
     @apply px-1;
@@ -598,11 +587,12 @@ body {
     @apply h-8 cursor-pointer border border-[#8a8a8a] bg-[#c0ffc0] px-2.5 text-[16px] text-[#c000c0];
     font-family: 'Times New Roman', serif;
   }
-  /* A fixed size, taller on a taller screen: a 1366 × 768 laptop keeps the whole bill in view,
-     NET AMOUNT included (classic-invoice-check.mjs bills seven lines and looks). */
-  .cgrid {
-    @apply mt-2 overflow-auto border border-[#8a8a8a] bg-[#ababab];
-    height: clamp(150px, calc(100dvh - 620px), 420px);
+  .cupdate:focus {
+    @apply border-[#900] text-white outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .cupdate:disabled {
+    @apply cursor-default opacity-50;
   }
   .ctable {
     @apply w-full border-collapse bg-white text-[14.5px];
@@ -620,7 +610,7 @@ body {
   .ctable tbody tr {
     @apply cursor-default outline-none;
   }
-  /* Both weigh as much as .ctable tbody tr:focus td, more than a row's own grey (.cbills tr.cgone td): a
+  /* Both weigh as much as .ctable tbody tr:focus td, more than a row's own grey (.cord-list tr.cgone td): a
      chosen cancelled bill or challan must read white on the blue, not grey (1.2 : 1). */
   .ctable tbody tr[aria-selected='true'] td,
   .ctable tbody tr:focus td {
@@ -634,10 +624,6 @@ body {
   }
   .ctinywarn {
     @apply text-[12.5px] text-[#b00000];
-  }
-  .ctaxgrid {
-    @apply grid items-start gap-3.5;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) 300px;
   }
   .ckv {
     @apply grid items-center gap-x-2 gap-y-1.5;
@@ -670,9 +656,6 @@ body {
   .cnet output {
     @apply flex h-[44px] min-w-0 flex-1 items-center justify-end border border-[#b070b0] px-2 text-[22px] font-bold whitespace-nowrap text-[#006400];
     background: var(--durga-net);
-  }
-  .ctransport {
-    @apply mt-3 grid gap-2 border-t border-[#d8c3a0] pt-2;
   }
   /* Durga's button column: green, the one with the focus red. */
   .cbtns {
@@ -720,28 +703,6 @@ body {
   }
   .cparties-find {
     @apply bg-[#f0f0f0] p-1.5;
-  }
-  /* The bills list (step 2b): while a bill is looked for it shows at every Classic width, as the
-     new bill under it is not being typed; once a bill is open it follows the party list's rule. */
-  .cinv[data-finding] {
-    grid-template-columns: minmax(0, 1fr) 104px 262px;
-  }
-  .cinv[data-finding] .cbills {
-    display: flex;
-  }
-  /* Four columns in 262 px: the amount of a lakh bill (1,85,555.00) must show whole. */
-  .cbills .ctable {
-    @apply text-[13.5px];
-  }
-  .cbills .ctable th,
-  .cbills .ctable td {
-    @apply px-1;
-  }
-  .cbills .cname {
-    @apply max-w-[70px] overflow-hidden text-ellipsis;
-  }
-  .cbills tr.cgone td {
-    @apply text-[#6a6a6a] line-through;
   }
   .cparties .cfield {
     @apply w-full;
@@ -820,93 +781,426 @@ body {
     @apply m-1.5;
   }
 
-  /* ---- Durga's Delivery Challan (specs/durga-dc-plan.md, task 3): the head green, the goods cyan,
-     the dispatch peach, and its list of challans at every Classic width (a challan is found more
-     than anything else here). */
-  .cdc {
-    grid-template-columns: minmax(0, 1fr) 104px 262px;
+  /* ---- Durga's drop-down boxes (a find box with her arrow), in her capitals. */
+  .cdrop {
+    @apply min-w-0;
   }
-  .cdc .cdc-list {
-    display: flex;
+  .cdrop .field {
+    @apply w-full pr-5 uppercase;
   }
-  .cdc-head {
+  .cdrop > .relative::after {
+    @apply pointer-events-none absolute top-[14px] right-[7px];
+    border: 4px solid transparent;
+    border-top: 5px solid #444;
+    content: '';
+  }
+  .cdrop > .relative:has(:disabled)::after {
+    display: none;
+  }
+  .cdrop [role='option'] {
+    @apply uppercase;
+  }
+  .cdrop-code {
+    @apply w-[8.5rem] shrink-0;
+  }
+  .cdrop-name {
+    @apply flex-1;
+  }
+  /* Durga's aqua buttons: Tax, and an item's own Update and Delete over the column's. */
+  .caqua {
+    @apply h-8 cursor-pointer border border-[#3a8a8a] bg-[#00ffff] px-2 text-[16px] text-[#0000ff];
+    font-family: 'Times New Roman', serif;
+  }
+  .caqua:focus {
+    @apply border-[#900] text-white outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .caqua:disabled {
+    @apply cursor-default opacity-50;
+  }
+  .cbtn-item {
+    @apply border-[#3a8a8a] bg-[#00ffff] text-[16px] text-[#0000ff];
+    font-family: 'Times New Roman', serif;
+  }
+  .cbtn-item:focus {
+    @apply text-white;
+  }
+
+  /* ---- Durga's Customer Order (specs/durga-order-plan.md, task 4): the head peach, the items yellow with
+     magenta words, and at the bottom one place for the saved orders and Tax Details. As Payment Entry,
+     the screen fills the window less the menu bar, the page's margins and the status bar; the items
+     take what the rest leaves and scroll inside (size-contained), never less than 9 rem. */
+  @media screen {
+    html[data-look='classic'] .page:has(.cord) {
+      padding-bottom: 1.5rem;
+    }
+  }
+  .cord {
+    grid-template-rows: minmax(min-content, 1fr) 10rem;
+    min-height: calc(100dvh - 136px);
+    row-gap: 12px;
+  }
+  .cord > .cinv-left {
+    @apply content-stretch;
+    grid-column: 1;
+    grid-row: 1;
+    grid-template-rows: auto minmax(min-content, 1fr);
+  }
+  .cord > .cbtns {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .cord > .cord-foot {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .cord > .cparties {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    contain: size;
+  }
+  .cord-lab {
+    @apply w-[8.4rem] shrink-0;
+  }
+  .cord-date {
+    @apply ml-auto flex items-center gap-2;
+  }
+  .cord-party {
+    @apply flex-nowrap;
+  }
+  .cord-items {
+    @apply grid;
+    grid-template-rows: auto minmax(9rem, 1fr) auto;
+  }
+  .cord:not(.cdc, .csi) .chead-cap {
+    @apply text-[15px] font-bold text-[#e000e0];
+    font-family: 'Modern No. 20', 'Century', serif;
+  }
+  .cord-entry {
+    @apply grid items-end gap-1.5;
+    grid-template-columns: 146px 150px minmax(0, 1fr) 112px 112px;
+  }
+  .cord-entry .cfield {
+    @apply w-full;
+  }
+  .cge-ref {
+    grid-area: 1 / 1;
+  }
+  .cord-entry .cge-refdate {
+    grid-area: 2 / 1;
+  }
+  /* An empty Ref Date is an empty box: its "dd-mm-yyyy" shows only with the cursor in it. */
+  .cnodate:not(:focus)::-webkit-datetime-edit {
+    opacity: 0;
+  }
+  .cge-code {
+    grid-area: 1 / 2;
+  }
+  .cge-desc {
+    grid-area: 2 / 2 / auto / 5;
+  }
+  .cge-qty {
+    grid-area: 1 / 4;
+  }
+  .cge-rate {
+    grid-area: 1 / 5;
+  }
+  .cge-tax {
+    grid-area: 2 / 5;
+  }
+  .cord-grid {
+    @apply relative mt-2 border border-[#8a8a8a] bg-[#ababab];
+  }
+  .cord-scroll {
+    @apply absolute inset-0 overflow-auto;
+  }
+  .cord-scroll td:nth-child(2) {
+    @apply min-w-36 whitespace-normal;
+  }
+  .cord-items .cfoot {
+    @apply min-h-[26px];
+  }
+  .cord-list {
+    @apply overflow-auto border border-[#8a8a8a] bg-[#ababab];
+    contain: size;
+  }
+  .cord-list tr.cgone td {
+    @apply text-[#6a6a6a] line-through;
+  }
+  .cord-tax {
+    @apply grid gap-x-3.5 pt-3.5;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .cord-terms {
+    @apply grid content-center items-center gap-x-2 gap-y-2;
+    grid-template-columns: 7.2rem 62px minmax(0, 1fr);
+    grid-template-rows: repeat(3, 36px);
+  }
+  .cord-terms .cfield {
+    @apply w-full;
+  }
+  .cord-wide {
+    grid-column: 2 / 4;
+  }
+  .cord-taxes {
+    @apply text-[14.5px] text-[#0000ff];
+    grid-template-columns: 5rem 62px minmax(0, 1fr);
+  }
+  .cord-net {
+    grid-template-columns: 7.4rem minmax(0, 1fr);
+  }
+  .cord-net b {
+    @apply text-[17px] font-black whitespace-nowrap text-[#008000];
+    font-family: 'Algerian', 'Copperplate Gothic Bold', 'Segoe UI', serif;
+  }
+  .cnetbox {
+    @apply flex h-[42px] min-w-0 items-center justify-end border border-[#b070b0] px-2 text-[21px] font-bold whitespace-nowrap text-[#006400];
+    background: var(--durga-net);
+  }
+
+  /* ---- Durga's Delivery Challan (specs/durga-order-plan.md, task 5): laid out as her Customer Order; the
+     head green, the items cyan with blue words, and Pending Details green over the grid. */
+  .cdc .chead {
     @apply border-[#7fb07f];
     background: var(--durga-green-box);
   }
-  .cdc-items {
+  .cdc .cinvno,
+  .cdc .cinvno-in {
+    @apply border-[#b08a5a] bg-[#ffe0c0];
+  }
+  .cdc .cord-items {
     @apply border-[#6cc] bg-[#c0ffff];
   }
-  .cdc-items .ccap,
-  .cdc-send .ccap {
+  .cdc .cord-entry {
+    grid-template-columns: 96px 128px 150px 108px 108px minmax(0, 1fr) 88px;
+  }
+  .cde-mode {
+    grid-area: 1 / 1;
+  }
+  :is(.cdc, .csi) .cge-ref {
+    grid-area: 1 / 2;
+  }
+  :is(.cdc, .csi) .cord-entry .cge-refdate {
+    grid-area: 2 / 2;
+  }
+  :is(.cdc, .csi) .cge-code {
+    grid-area: 1 / 3;
+  }
+  :is(.cdc, .csi) .cge-desc {
+    grid-area: 2 / 3 / auto / 6;
+  }
+  .cde-unit {
+    grid-area: 1 / 6;
+  }
+  .cde-hsn {
+    grid-area: 2 / 6 / auto / 8;
+  }
+  .cde-fact {
+    @apply flex h-8 items-center gap-1.5 text-[15px] font-bold whitespace-nowrap text-[#c00000];
+    font-family: 'Times New Roman', serif;
+  }
+  .cde-fact output {
+    @apply text-[#0000ff];
+  }
+  .cfinish {
+    @apply h-8 cursor-pointer border border-[#8a8a3a] bg-[#ffff00] text-[16px] text-[#0000ff];
+    grid-area: 1 / 7;
+    font-family: 'Times New Roman', serif;
+  }
+  .cfinish:focus {
+    @apply border-[#900] text-white outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .cfinish:disabled {
+    @apply cursor-default opacity-50;
+  }
+  :is(.cdc, .csi) .cord-scroll .ctable th,
+  :is(.cdc, .csi) .cord-scroll .ctable td {
+    @apply px-1 text-[13.5px];
+  }
+  .cdc .cord-list .ctable {
+    @apply w-auto min-w-[38rem];
+  }
+  .cpend {
+    @apply absolute border border-[#00b070] bg-[#00fa9a] px-1 pt-3.5 pb-1;
+    inset: 34px 10px 8px 24px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  }
+  .cpend .ccap {
     color: #0000ff;
   }
-  .cdc-send {
+  .cpend-scroll {
+    @apply h-full overflow-auto bg-[#ababab];
+  }
+  .cpend-scroll .ctable th,
+  .cpend-scroll .ctable td {
+    @apply px-1 text-[13.5px];
+  }
+  .cpend-scroll .ctable th {
+    @apply whitespace-nowrap;
+  }
+  .cpend-scroll .cnote {
+    @apply mt-0 bg-white py-1;
+  }
+  /* StudFlow's own, in the list's place: how the goods go and where they are. */
+  .cdd {
+    @apply pt-3.5;
     background: var(--durga-head);
   }
-  .cdc-top {
-    @apply gap-x-5;
+  .cdd-grid {
+    @apply grid gap-x-2.5;
+    grid-template-columns: 10.5rem 9rem minmax(0, 1fr) 9rem minmax(0, 1fr);
   }
-  .cdc-pair {
-    @apply flex shrink-0 items-center gap-2;
+  .cdd-box {
+    @apply grid gap-0.5 text-[13.5px];
   }
-  .cdc-date {
-    @apply w-[9.5rem];
-  }
-  .cdc-code {
-    @apply w-[5.5rem] shrink-0 text-center font-bold;
-  }
-  .cdc-party {
-    @apply flex-1;
-  }
-  .cdc-to {
-    overflow-wrap: anywhere;
-  }
-  /* The bill's number, a way to the bill: a link, not a box to type in. */
-  .cdc-bill {
-    @apply bg-white font-semibold underline;
-    font-family: inherit;
-  }
-  /* Taller on a taller screen. From 1280 px wide the whole page fits the window with a challan shown
-     (1366 × 768: four lines, more by scrolling here): taller, the cursor on Where it is scrolled the
-     head under the menu bar (classic-dc-check.mjs measures). Narrower, the head and Where it is take
-     a second line, and the page scrolls a little rather than the goods losing rows. */
-  .cdc-grid {
-    @apply mt-2 overflow-auto border border-[#8a8a8a] bg-[#ababab];
-    height: clamp(120px, calc(100dvh - 600px), 460px);
-  }
-  /* The description wraps, so Qty to HSN stay in view at 1024 px. */
-  .cdc-grid .cdc-desc {
-    @apply min-w-32 whitespace-normal;
-    overflow-wrap: anywhere;
-  }
-  .cdc-send-grid {
-    @apply grid items-center gap-x-2.5 gap-y-[7px];
-    grid-template-columns: 7rem minmax(0, 1fr) 7rem minmax(0, 1fr);
-  }
-  .cdc-send-grid .cfield {
+  .cdd-box .cfield {
     @apply w-full;
   }
-  .cdc-out {
-    @apply flex items-center bg-[#f0f0f0] text-[#1a1a1a];
+  .cdd .crow {
+    @apply mt-3;
   }
-  .cdc-where {
-    @apply mt-2.5;
-  }
-  .cdc-steps {
+  .cdd-steps {
     @apply flex flex-wrap gap-x-[18px] gap-y-1.5 border border-[#6c6] px-3 py-1 text-[15px];
     background: var(--durga-state);
   }
-  .cdc-steps label {
-    @apply flex cursor-pointer items-center gap-1.5 whitespace-nowrap;
+  .cdd-steps label {
+    @apply flex items-center gap-1.5 whitespace-nowrap;
   }
-  .cdc-steps label:has(:disabled) {
-    @apply cursor-default;
-  }
-  .cdc-steps label:has(:checked) {
+  .cdd-steps label:has(:checked) {
     @apply font-bold;
   }
-  .cdc-steps input {
+  .cdd-steps input {
     @apply size-4;
+  }
+
+  /* ---- Durga's Sales Invoice (specs/durga-order-plan.md, task 6): laid out as her Customer Order, the words over
+     the boxes blue, and at the bottom her Tax Details as tall as they need, or her saved bills. */
+  .csi {
+    grid-template-rows: minmax(min-content, 1fr) auto;
+  }
+  .csi > .cord-list {
+    @apply h-[10.5rem];
+  }
+  .csi .cord-entry {
+    grid-template-columns: 84px 122px minmax(96px, 1fr) 80px 80px 142px 74px 64px;
+  }
+  .csi .chead-cap {
+    @apply whitespace-nowrap;
+  }
+  /* Fifteen columns: a row is one line and the grid scrolls sideways, as Durga's. */
+  .csi .cord-scroll .ctable {
+    @apply w-max min-w-full;
+  }
+  .csi .cord-scroll th {
+    @apply whitespace-nowrap;
+  }
+  .csi .cord-scroll td:nth-child(2) {
+    @apply max-w-80;
+  }
+  .csi .cde-fact {
+    @apply gap-1;
+  }
+  .csi .cde-fact .cfield {
+    @apply px-1 text-[15px] font-normal;
+    font-family: var(--font-sans);
+  }
+  /* Words that are not a product's are printed as they are typed. */
+  .csi .cge-desc .field {
+    text-transform: none;
+  }
+  .csi-unit {
+    grid-area: 1 / 6;
+  }
+  .csi-hsn {
+    grid-area: 2 / 6;
+  }
+  .csi-put {
+    grid-area: 1 / 7;
+  }
+  .csi-drop {
+    grid-area: 2 / 7;
+  }
+  .csi-rate {
+    @apply h-8 cursor-pointer border border-[#5a3f9a] bg-[#7b57c8] text-[15px] text-white;
+    grid-area: 1 / 8;
+    font-family: Tahoma, 'Segoe UI', sans-serif;
+  }
+  .csi-rate:focus {
+    @apply border-[#900] outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .csi-rate:disabled {
+    @apply cursor-default opacity-50;
+  }
+  .csi-totax {
+    grid-area: 2 / 8;
+  }
+  .csi .cpend {
+    @apply border-[#c9c37a] bg-[#ffffc0];
+  }
+  /* Durga's Rate Generation, at the right over the grid. */
+  .crategen {
+    @apply absolute top-1 right-1.5 z-10 w-[286px] border border-[#3aa03a] bg-[#98fb98] px-3 pt-4 pb-2.5 text-[15.5px] text-[#0000ff];
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+    font-family: 'Times New Roman', serif;
+  }
+  .crategen-x {
+    @apply absolute top-0.5 right-2 cursor-pointer px-1 font-black text-[#c00000];
+    font-family: 'Segoe UI', sans-serif;
+  }
+  .crategen-grid {
+    @apply grid items-center gap-x-1 gap-y-1.5;
+    grid-template-columns: 64px 62px 42px minmax(0, 1fr);
+  }
+  .crategen-grid b {
+    @apply font-normal text-[#c00000];
+  }
+  .crategen-grid .cfield {
+    @apply w-full;
+  }
+  .crategen-modify {
+    @apply h-8 cursor-pointer border border-[#3a8a3a] bg-[#98fb98] text-[#0000ff];
+  }
+  .crategen-modify:focus {
+    @apply border-[#900] text-white outline-none;
+    background: var(--durga-btn-focus);
+  }
+  .csi-more {
+    @apply absolute -top-3 right-2.5 h-[22px] cursor-pointer border border-[#b9a98f] bg-[#fff8ee] px-2.5 text-[13px] text-[#333] hover:bg-white;
+  }
+  .csi-taxgrid {
+    @apply grid items-start gap-4;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.3fr) minmax(270px, 1fr);
+  }
+  .csi-taxgrid .cfield {
+    @apply w-full;
+  }
+  .csi-disc {
+    @apply grid gap-1.5;
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .csi-mid .cstate {
+    @apply col-span-2 mt-0 justify-center justify-self-stretch text-[17px];
+    font-family: 'Times New Roman', serif;
+  }
+  .csi .cgst {
+    grid-template-columns: 78px 60px minmax(0, 1fr);
+  }
+  /* StudFlow's own, under Durga's boxes. */
+  .csi-extras {
+    @apply mt-3 grid items-end gap-x-3 gap-y-2 border-t border-[#d8c3a0] pt-2;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .csi-extras .field {
+    @apply w-full;
+  }
+  .csi-paid {
+    @apply grid gap-1.5;
+    grid-template-columns: minmax(0, 1fr) 84px;
+  }
+  .csi-tick {
+    @apply flex h-8 items-center gap-2;
   }
 
   /* ---- Durga's Payment Entry (specs/durga-payment-plan.md, task 5): the head peach, the posting yellow

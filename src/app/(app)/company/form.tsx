@@ -1,12 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Field, Notice } from '@/components/field';
 import { api } from '@/lib/api-client';
 import { keepCompanyName } from '@/lib/company-name';
+import type { GstFacts } from '@/lib/gst-check';
 import type { Company } from '@/lib/schemas/masters';
+import { GstFill } from './gst-fill';
 
 interface Box {
   name: keyof Company;
@@ -43,6 +45,15 @@ export function CompanyForm({ company }: { company: Company | null }) {
     company ? null : { tone: 'warn', text: 'Fill this in before the first bill.' },
   );
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+
+  /** What the GST office says, into the boxes as if it were typed; the owner looks at them and saves. */
+  function fill({ gstin, name, address }: GstFacts): void {
+    for (const [box, words] of Object.entries({ gstin, legal_name: name, address } satisfies Partial<Company>)) {
+      const field = form.current?.elements.namedItem(box);
+      if (words !== '' && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) field.value = words;
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -66,13 +77,16 @@ export function CompanyForm({ company }: { company: Company | null }) {
   };
 
   return (
-    <form onSubmit={(event) => void save(event)} onKeyDown={enterAdvances} className="card grid gap-3 sm:grid-cols-2" aria-label="Company details">
-      <h2 className="card-title sm:col-span-2">Top of the bill</h2>
-      {HEAD.map(box)}
-      <h2 className="card-title mt-2 sm:col-span-2">Bank on the bill</h2>
-      {BANK.map(box)}
-      {message ? <div className="sm:col-span-2"><Notice tone={message.tone}>{message.text}</Notice></div> : null}
-      <button className="btn btn-primary w-fit" type="submit" disabled={busy}>Save company</button>
-    </form>
+    <>
+      <GstFill onFound={fill} />
+      <form ref={form} onSubmit={(event) => void save(event)} onKeyDown={enterAdvances} className="card grid gap-3 sm:grid-cols-2" aria-label="Company details">
+        <h2 className="card-title sm:col-span-2">Top of the bill</h2>
+        {HEAD.map(box)}
+        <h2 className="card-title mt-2 sm:col-span-2">Bank on the bill</h2>
+        {BANK.map(box)}
+        {message ? <div className="sm:col-span-2"><Notice tone={message.tone}>{message.text}</Notice></div> : null}
+        <button className="btn btn-primary w-fit" type="submit" disabled={busy}>Save company</button>
+      </form>
+    </>
   );
 }

@@ -9,12 +9,15 @@ import { enterAdvances, focusNext } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
 import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
+import { addParty, verifyAndAdd, type GstAdded } from '@/lib/gst-add';
+import { GST_SAY, gstProblem } from '@/lib/gst-check';
 import { GST_STATES } from '@/lib/india';
 import {
   blankParty, isBlankParty, PARTY_SAY, partyBody, partyFound, partyFromCustomer, partyLookup, partyProblem, partySaved,
   phonesToCheck, refusedBox, samePhoneAsk, samePhoneParty, type PartyBox, type PartyForm,
 } from '@/lib/party-form';
 import type { Customer } from '@/lib/schemas/masters';
+import { GstBar } from './gst-bar';
 
 /** A page of GET /api/customers. */
 interface Found {
@@ -61,9 +64,13 @@ export default function ClassicParty() {
   const [listQuery, setListQuery] = useState('');
   /** Raised after a save or delete, so the list shows it. */
   const [listTurn, setListTurn] = useState(0);
-  const [say, setSay] = useState<string | null>(null);
+  /** What the screen says, at its foot or beside Verify & Add at its top; one thing at a time. */
+  const [said, setSaid] = useState<{ words: string; place: 'top' | 'foot' } | null>(null);
+  const setSay = (words: string | null, place: 'top' | 'foot' = 'foot'): void => setSaid(words === null ? null : { words, place });
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<{ text: string; yes: () => void; no?: () => void } | null>(null);
+  /** The GST No in Verify & Add (specs/gst-verify.md). */
+  const [gstNo, setGstNo] = useState('');
 
   const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || isBlankParty(form) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while a party is being looked for. */
@@ -107,13 +114,13 @@ export default function ClassicParty() {
     leaveTyped(() => toStart());
   }
 
-  function showParty(party: Customer, words: string): void {
+  function showParty(party: Customer, words: string, place: 'top' | 'foot' = 'foot'): void {
     setShown(party);
     setForm(partyFromCustomer(party));
     setEditing(false);
     setFinding(false);
     setFindText('');
-    setSay(words);
+    setSay(words, place);
     // Edit next, as in Durga.
     focus('[data-alt="e"]');
   }
@@ -211,6 +218,50 @@ export default function ClassicParty() {
     showParty(reply.data, PARTY_SAY.modified);
   }
 
+  /** Verify & Add: the business of the GST No becomes a party, whatever the screen shows but one being changed. */
+  function verify(): void {
+    if (busy) return;
+    if (editing) return setSay(SAY.finishEdit, 'top');
+    const problem = gstProblem(gstNo);
+    if (problem) {
+      setSay(problem, 'top');
+      return focus('#p-verify');
+    }
+    const id = crypto.randomUUID();
+    leaveTyped(() => void byGst(id, () => verifyAndAdd(gstNo, id)));
+  }
+
+  async function byGst(id: string, work: () => Promise<GstAdded>): Promise<void> {
+    setBusy(true);
+    setSay(GST_SAY.checking, 'top');
+    const got = await work();
+    setBusy(false);
+    if (got.to === 'gst') {
+      setSay(got.say, 'top');
+      return focus('#p-verify');
+    }
+    if (got.to === 'party') {
+      setGstNo('');
+      if (got.added) setListTurn((turn) => turn + 1);
+      return showParty(got.party, got.say, 'top');
+    }
+    // Its details in the boxes: a new party, not saved yet.
+    toStart();
+    setForm(got.form);
+    if (got.to === 'form') {
+      setSay(got.say, 'top');
+      return focusBox(got.box ?? 'name');
+    }
+    setQuestion({
+      text: got.text,
+      yes: () => {
+        setQuestion(null);
+        void byGst(id, () => addParty(got.form, id, got.like));
+      },
+      no: () => focusBox('name'),
+    });
+  }
+
   function askDelete(): void {
     const party = shown;
     if (!party) return;
@@ -278,6 +329,7 @@ export default function ClassicParty() {
         else if (mode === 'edit') void checkThen(update);
       }}
     >
+      <GstBar gstin={gstNo} onGstin={setGstNo} onVerify={verify} busy={busy} say={said?.place === 'top' ? said.words : null} />
       <div className="cinv-left">
         <section className="cbox chead" aria-label="Party">
           <div className="cpm-row">
@@ -371,7 +423,7 @@ export default function ClassicParty() {
 
         <div className="cfoot">
           <span className="cdelhint">Code {code === '' ? 'on Save' : code}</span>
-          {say ? <span role="status" className="csay">{say}</span> : null}
+          {said?.place === 'foot' ? <span role="status" className="csay">{said.words}</span> : null}
         </div>
       </div>
 

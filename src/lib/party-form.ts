@@ -3,6 +3,7 @@
  * Save and Durga's words, spelling corrected. The checks are written out here, as client screens
  * import only the types of the Zod schemas; the routes' customerInput stays the last word. Pure.
  */
+import type { GstFacts } from './gst-check';
 import { isValidGstin } from './india';
 import type { Customer } from './schemas/masters';
 
@@ -24,7 +25,8 @@ export const PARTY_SAY = {
   clearAsk: 'Clear this party? It has not been saved.',
 } as const;
 
-const named = (party: Customer): string => `${party.party_code ? `${party.party_code} ` : ''}${party.name}`;
+/** 'K001 Kongu Pump Works' */
+export const named = (party: Customer): string => `${party.party_code ? `${party.party_code} ` : ''}${party.name}`;
 
 export const partySaved = (code: string): string => `Party Code Successfully Saved. And the Party Code is : ${code}`;
 export const partyFound = (party: Customer): string => `Found ${named(party)}. Press Edit to change it`;
@@ -95,6 +97,9 @@ export function partyFromCustomer(party: Customer): PartyForm {
     opening: party.opening_balance, sez: party.is_sez,
   };
 }
+
+/** A new party with what the GST office says of its GST No (Verify & Add, specs/gst-verify.md). */
+export const partyFromGst = ({ name, address, state, gstin, since, sez }: GstFacts): PartyForm => ({ ...blankParty(), name, address, state, gstin, gstDate: since, sez });
 
 /** What POST and PUT /api/customers take. An empty box is sent empty (cleared); an empty code asks the database for one. */
 export function partyBody(form: PartyForm): Record<string, unknown> {

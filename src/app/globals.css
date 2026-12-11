@@ -716,6 +716,21 @@ body {
   .cparty .cpm-list {
     display: flex;
   }
+  /* Verify & Add (specs/gst-verify.md): one line over the whole Party Master, green as its GST No's box. */
+  .cver {
+    @apply flex items-center gap-2.5 border-[#7fb07f] py-2;
+    grid-column: 1 / -1;
+    background: var(--durga-green-box);
+  }
+  .cver .cfield {
+    @apply w-[13rem] shrink-0 uppercase;
+  }
+  .cver-btn {
+    @apply w-auto shrink-0 px-3.5 whitespace-nowrap;
+  }
+  .cver .cnote {
+    @apply mt-0;
+  }
   .cpm-row {
     @apply mt-1.5 grid items-center gap-x-2.5 first-of-type:mt-0;
     grid-template-columns: 8.5rem minmax(0, 1fr);
@@ -733,7 +748,7 @@ body {
   }
   /* After .cfield, whose height is one line. */
   .cpm-address {
-    @apply h-16 w-full resize-y py-1.5 leading-snug;
+    @apply h-20 w-full resize-y py-1.5 leading-snug;
   }
   .creg {
     @apply border-[#7fb07f];

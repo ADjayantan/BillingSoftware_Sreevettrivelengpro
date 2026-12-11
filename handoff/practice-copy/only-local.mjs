@@ -1,11 +1,13 @@
 // Loaded into the try-out app (NODE_OPTIONS=--import): any connection that would leave this PC is refused.
 import net from 'node:net';
 
-// The pretend Google Drive of local-check.mjs, instead of the real one.
+// The pretend Google Drive and GST service of local-check.mjs, instead of the real ones.
 const GOOGLE = new Set(['oauth2.googleapis.com', 'www.googleapis.com']);
+const GST = 'www.gstinapi.in';
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+  if (url.hostname === GST) return realFetch(`http://127.0.0.1:54323${url.pathname}${url.search}`, init);
   if (!GOOGLE.has(url.hostname)) return realFetch(input, init);
   const headers = new Headers(init?.headers);
   headers.set('x-google-host', url.hostname);

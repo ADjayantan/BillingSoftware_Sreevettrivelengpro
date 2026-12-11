@@ -40,6 +40,8 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
   src/lib/invoice-door.ts   the one door to the Sales Invoice's code, as offline.ts is the offline engine's
   src/lib/password-form.ts  Durga's Password Change: its words and the password's length rule (pure);
                             signed-in.ts: who is signed in (016)
+  src/lib/gst-check.ts      Verify & Add: a GST No checked through our own route; gst-add.ts: the party made of it;
+                            gst-lookup.ts: the GST service itself (server-only)
   src/lib/supabase/         server.ts (cookie session → RLS), client.ts (browser), admin.ts (secret key, cron/admin only)
   src/lib/offline-db.ts     Dexie tables + atomic moves; offline-sync.ts (queue), master-cache.ts (copy),
                             offline-client.ts (browser wiring). Load ONLY through offline.ts (lazy)
@@ -55,7 +57,7 @@ Crash-proof cloud billing & dispatch PWA for a stud-threading / job-work unit in
 
 ## Security boundaries (non-negotiable)
 - Allowed `NEXT_PUBLIC_*` vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (publishable/anon — safe only because RLS is on), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`. **Nothing else.**
-- Server-only secrets: `SUPABASE_SECRET_KEY` (service role), `GEMINI_API_KEY_PRIMARY`, `GEMINI_API_KEY_FALLBACK`, `TELEGRAM_BOT_TOKEN`, `GOOGLE_DRIVE_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`.
+- Server-only secrets: `SUPABASE_SECRET_KEY` (service role), `GEMINI_API_KEY_PRIMARY`, `GEMINI_API_KEY_FALLBACK`, `TELEGRAM_BOT_TOKEN`, `GOOGLE_DRIVE_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`, `GSTIN_API_KEY`.
 - Every module that reads a secret starts with `import 'server-only'`. Client components never import from such modules or receive their objects as props.
 - User-facing routes use the cookie-session Supabase client so RLS applies. The secret key is used only by cron/admin code, and by the sign-in's user-name lookup (`login-names.ts`: the one function `login_email`, nothing else).
 - Zod `safeParse` on every route-handler input (body, params, search params), every external response (Gemini, Telegram, Drive, rate source) and every Dexie record before sync. Failures → 4xx with `{ error: { code, message } }`; never leak stack traces, SQL or keys.
@@ -195,6 +197,12 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - The discount is one % on the goods, worked out in `billing-math.ts` and shared over their lines; packing and delivery get none. `line_total` stays quantity × rate: the taxable value is `line_total - discount_amount`, everywhere (print, GSTR-1, the month book, reports).
 - A challan made alone prints at `/invoices/<its id>/print?challan=1`: the installed PC app prints only such addresses.
 - Order and challan share `goods-boxes.tsx` and `use-goods-screen.ts`; the invoice is `use-invoice.ts` (how it works), `invoice-head.tsx`, `invoice-items.tsx`, `invoice-tax.tsx`, `rate-generation.tsx`. Words: `ENTRY_SAY` (`goods-entry.ts`), `BILL_SAY` (`classic-entry.ts`). What StudFlow's bill has and Durga's has not stays behind the one small button of the tax box.
+
+## Verify & Add by GST No (no migration, `specs/gst-verify.md`, 11 Dec 2026)
+- The line over the Party Master (GST No, Verify & Add, Alt+V) makes a party of a business at one press; the Company page's fills our own name, address and GSTIN into the boxes and saves nothing.
+- The facts come from gstinapi.in (`gst-lookup.ts`, key `GSTIN_API_KEY`), only through `POST /api/gst-check`, signed-in people only: each check that finds a business costs a credit. So what can be known without it is asked first: the check letter, a party that has the number.
+- Its trouble is ours to say (`GST_SAY`), as 404, 409 or 424: never 502 to 504, which `api-client.ts` reads as our own cloud being down. No GST No (a PAN is inside) and no key in the logs.
+- Only an Active number is added. Saved as the counter saves (`id` and `different_from`): one GST No is one party, a like name is asked about.
 
 ## Offline rules (Sprint 3A)
 - `/billing` stays **static with no data** (`dynamic = 'error'`): it is the offline shell, and the proxy lets a PC with a session cookie open it while the cloud is down. Data comes from `/api` (RLS) or Dexie.

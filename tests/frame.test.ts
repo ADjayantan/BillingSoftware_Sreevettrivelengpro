@@ -123,7 +123,9 @@ describe('the software speaks easy English', () => {
     // Durga's Password Change (specs/durga-password-plan.md).
     .concat(['src/lib/password-form.ts'])
     // Durga's Customer Order (specs/durga-order-plan.md).
-    .concat(['src/lib/order-form.ts']);
+    .concat(['src/lib/order-form.ts'])
+    // Verify & Add by GST No (specs/gst-verify.md).
+    .concat(['src/lib/gst-check.ts', 'src/lib/gst-add.ts']);
 
   it('in every file that says something', () => {
     expect(spoken.length).toBeGreaterThan(45);

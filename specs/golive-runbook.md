@@ -102,6 +102,7 @@ $open_series$;
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser and server. Use this environment's project URL and publishable key. |
 | `SUPABASE_SECRET_KEY`, `CRON_SECRET` | Server jobs only. Use the Supabase secret key and a separate, randomly generated cron secret of at least 32 random bytes. |
 | `GEMINI_API_KEY` | Task A server only. Use one key for the approved Gemini Flash model. Update the release's older primary/fallback variable names and tests to this single-key contract. |
+| `GSTIN_API_KEY` | Verify & Add on the Party Master and the Company page (`specs/gst-verify.md`): a key of gstinapi.in. Optional. |
 | `TELEGRAM_BOT_TOKEN` | Server sender. For per-grade recipients, the existing DB column is `alert_rules.telegram_chat_id`. For the owner's reminder digest, Task A must also configure an explicit recipient, e.g. server setting `TELEGRAM_OWNER_CHAT_ID`. |
 | `GOOGLE_DRIVE_ROOT_FOLDER_ID`, proposed `GOOGLE_DRIVE_SHARED_DRIVE_ID`, `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON` | Task B server uploader. The root is a **folder ID** inside a Shared Drive. These proposed service-account settings replace the release template's OAuth client/refresh-token entries. Store the credential as a sensitive secret and parse it server-side. |
 

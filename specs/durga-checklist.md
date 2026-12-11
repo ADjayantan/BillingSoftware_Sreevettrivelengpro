@@ -16,7 +16,7 @@ The owner, 10 Dec 2026 (in Tamil): check once more; **everything is to be as in 
 |---|---|---|
 | **Master** | | |
 | Item Master | ◐ | Short Description, Item Group and the Group button (Group Master), Purchase Unit, Stk Unit, Convt, Location, Open Stock, Stock Date, Min and Max Stock, Re-Order Level and Qty, Print |
-| Party Master | ◐ | Street/Place, Post Office, PIN, Taluk, District (one Address box instead) and the address filled from the PIN; Type; Fax; Web Site; the GST web box; Print |
+| Party Master | ◐ | Street/Place, Post Office, PIN, Taluk, District (one Address box instead) and the address filled from the PIN; Type; Fax; Web Site; Print. (Her GST web box: **Verify & Add** stands at the top instead, `gst-verify.md`) |
 | Rate Master | ✓ | Store Unit is NOS or KGS |
 | Pin Code Master | ✗ | |
 | Company | ◐ | StudFlow's own page; Code, Area/City, Phone 2, Fax, Website, Opening Date, GST Date, the two logos |

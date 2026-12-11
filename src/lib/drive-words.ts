@@ -9,13 +9,19 @@ import { formatDate, istDate } from '@/lib/india';
 export type DriveState = 'button' | 'settings' | 'off';
 
 /** The one word /api/drive/* sends back to the Company page. */
-export type DriveWord = 'connected' | 'denied' | 'expired' | 'failed' | 'forbidden' | 'not-ready';
+export type DriveWord = 'connected' | 'denied' | 'expired' | 'failed' | 'forbidden' | 'not-ready'
+  | 'client-rejected' | 'sign-in-failed' | 'no-refresh' | 'folder-failed' | 'save-failed';
 
 export const DRIVE_WORDS: Readonly<Record<DriveWord, { text: string; good: boolean }>> = {
   connected: { text: 'Google Drive is connected. New bills go there now.', good: true },
   denied: { text: 'Not connected: Google was told no. Press Connect Google Drive to try again.', good: false },
   expired: { text: 'That took too long, or came from another tab. Press Connect Google Drive again.', good: false },
   failed: { text: 'Google did not answer as it should. Try again in a minute.', good: false },
+  'client-rejected': { text: 'Google did not accept StudFlow\'s sign-in settings. Tell the person who set up StudFlow.', good: false },
+  'sign-in-failed': { text: 'Google sign-in could not be completed. Press Connect again to start a new sign-in.', good: false },
+  'no-refresh': { text: 'Google did not give lasting permission. Press Connect again and allow StudFlow to keep copying its files.', good: false },
+  'folder-failed': { text: 'Google sign-in worked, but StudFlow could not open its folder in Drive. The new connection was not saved.', good: false },
+  'save-failed': { text: 'Google sign-in worked, but StudFlow could not save the new connection. Press Connect again to retry.', good: false },
   forbidden: { text: 'Only the owner can connect Google Drive.', good: false },
   'not-ready': { text: 'This server is not ready for it yet: a setting is missing. Tell the person who set up StudFlow.', good: false },
 };

@@ -143,9 +143,11 @@ describe("Google's answers", () => {
   });
 
   it.each([
-    ['a refusal', { status: 400, body: { error: 'invalid_grant' } }, 'failed'],
-    ['no lasting permission', { body: { access_token: 'access-1', expires_in: 3599 } }, 'failed'],
-    ['an odd reply', { body: ['not', 'an', 'object'] }, 'failed'],
+    ['a refused client', { status: 401, body: { error: 'invalid_client', error_description: 'secret-1' } }, 'client-rejected'],
+    ['a refused code', { status: 400, body: { error: 'invalid_grant' } }, 'sign-in-failed'],
+    ['no lasting permission', { body: { access_token: 'access-1', expires_in: 3599 } }, 'no-refresh'],
+    ['an odd reply', { body: ['not', 'an', 'object'] }, 'sign-in-failed'],
+    ['an unknown error containing private text', { status: 400, body: { error: 'secret-1', error_description: 'access-1' } }, 'sign-in-failed'],
     ['another permission than its own files', { body: { access_token: 'a', refresh_token: TOKEN, scope: 'openid email' } }, 'denied'],
   ])('takes no %s', async (_name, answer, code) => {
     const google = fakeFetch([answer]);
@@ -153,6 +155,7 @@ describe("Google's answers", () => {
     expect(error).toBeInstanceOf(DriveLinkError);
     expect((error as DriveLinkError).code).toBe(code);
     expect((error as Error).message).not.toContain('secret-1');
+    expect((error as Error).message).not.toContain('access-1');
   });
 
   it('uses the vault folder when it is there, else makes it', async () => {
@@ -170,7 +173,8 @@ describe("Google's answers", () => {
     expect(JSON.parse(String(made.calls[1]?.init?.body))).toEqual({ name: 'Company_Billing_Vault', mimeType: 'application/vnd.google-apps.folder' });
 
     await expect(findOrMakeVault('access-1', fakeFetch([{ body: { files: [{ id: '../x' }] } }]).fetch)).rejects.toBeInstanceOf(DriveLinkError);
-    await expect(findOrMakeVault('access-1', fakeFetch([{ status: 403, body: {} }]).fetch)).rejects.toBeInstanceOf(DriveLinkError);
+    await expect(findOrMakeVault('access-1', fakeFetch([{ status: 403, body: {} }]).fetch)).rejects.toMatchObject({ code: 'folder-failed' });
+    await expect(findOrMakeVault('access-1', fakeFetch([{ body: { files: [] } }, { status: 403, body: {} }]).fetch)).rejects.toMatchObject({ code: 'folder-failed' });
   });
 
   it('names the account when Google says it, else nothing', async () => {

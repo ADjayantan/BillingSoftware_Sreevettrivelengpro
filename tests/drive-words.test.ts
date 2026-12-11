@@ -11,7 +11,7 @@ describe('the word Google Drive sends back', () => {
   });
 
   it('has a sentence for each, good only when it worked', () => {
-    expect(Object.keys(DRIVE_WORDS).sort()).toEqual(['connected', 'denied', 'expired', 'failed', 'forbidden', 'not-ready']);
+    expect(Object.keys(DRIVE_WORDS).sort()).toEqual(['client-rejected', 'connected', 'denied', 'expired', 'failed', 'folder-failed', 'forbidden', 'no-refresh', 'not-ready', 'save-failed', 'sign-in-failed']);
     expect(DRIVE_WORDS.connected).toEqual({ text: 'Google Drive is connected. New bills go there now.', good: true });
     expect(Object.entries(DRIVE_WORDS).filter(([, said]) => said.good).map(([word]) => word)).toEqual(['connected']);
   });

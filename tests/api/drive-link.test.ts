@@ -178,8 +178,37 @@ describe('Connect Google Drive', () => {
     const before = await stored();
     const { state, cookie } = await start();
     answers = [{ status: 400, body: { error: 'invalid_grant', error_description: 'web-secret was wrong' } }];
-    expect(landing(await back(`code=c&state=${state}`, cookie))).toBe('/company?drive=failed');
+    expect(landing(await back(`code=c&state=${state}`, cookie))).toBe('/company?drive=sign-in-failed');
     expect(await stored()).toEqual(before);
+  });
+
+  it.each([
+    ['client-rejected', [{ status: 401, body: { error: 'invalid_client', error_description: 'web-secret' } }]],
+    ['no-refresh', [{ body: { access_token: 'access-1' } }]],
+    ['folder-failed', [grant(FIRST)[0]!, { status: 403, body: { error: { message: 'access-1' } } }]],
+  ])('names %s without exposing Google details or replacing the old link', async (word, reply) => {
+    const before = await stored();
+    const { state, cookie } = await start();
+    answers = reply;
+    const response = await back(`code=c&state=${state}`, cookie);
+    expect(landing(response)).toBe(`/company?drive=${word}`);
+    expect(response.headers.get('location')).not.toMatch(/web-secret|access-1/);
+    expect(await stored()).toEqual(before);
+  });
+
+  it('identifies a save failure, keeps the old link and revokes the unsaved permission', async () => {
+    const before = await stored();
+    const { state, cookie } = await start();
+    answers = [...grant(FIRST), { body: {} }];
+    await db.exec('alter table private.drive_link add constraint test_refuse_new_link check (false) not valid');
+    try {
+      expect(landing(await back(`code=c&state=${state}`, cookie))).toBe('/company?drive=save-failed');
+      expect(await stored()).toEqual(before);
+      const revoke = asked.find((one) => one.url === 'https://oauth2.googleapis.com/revoke');
+      expect(new URLSearchParams(revoke?.body).get('token')).toBe(FIRST);
+    } finally {
+      await db.exec('alter table private.drive_link drop constraint test_refuse_new_link');
+    }
   });
 });
 

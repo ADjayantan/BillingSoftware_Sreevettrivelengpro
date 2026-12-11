@@ -2,6 +2,7 @@ import 'server-only';
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import type { DriveWord } from '@/lib/drive-words';
 
 /**
  * The Google Drive sign-in made with the Company page's button (specs/drive-button.md): the
@@ -24,7 +25,7 @@ const PATIENCE_MS = 10_000;
 const folderId = /^[A-Za-z0-9_-]{8,128}$/;
 
 /** What the owner is told, in one word; never Google's own text, which may carry a secret. */
-export type DriveLinkCode = 'denied' | 'failed' | 'expired' | 'forbidden' | 'not-ready';
+export type DriveLinkCode = Exclude<DriveWord, 'connected'>;
 
 export class DriveLinkError extends Error {
   constructor(readonly code: DriveLinkCode) {
@@ -149,7 +150,7 @@ export function connectCheck(input: { cookie: string | undefined; state: string 
 
 const tokenReply = z.object({
   access_token: z.string().min(1).max(4096),
-  refresh_token: z.string().min(1).max(2048),
+  refresh_token: z.string().min(1).max(2048).optional(),
   scope: z.string().max(4096).optional(),
 });
 
@@ -171,10 +172,16 @@ export async function exchangeCode(
     }).toString(),
     signal: AbortSignal.timeout(PATIENCE_MS),
   }).catch(() => null);
-  if (!response?.ok) throw new DriveLinkError('failed');
+  if (!response?.ok) {
+    // Only these fixed words may leave this boundary. Google's other fields can contain secrets.
+    const refused = z.object({ error: z.string() }).safeParse(await response?.json().catch(() => null));
+    const clientRejected = refused.success && ['invalid_client', 'unauthorized_client'].includes(refused.data.error);
+    throw new DriveLinkError(clientRejected ? 'client-rejected' : 'sign-in-failed');
+  }
   const reply = tokenReply.safeParse(await response.json().catch(() => null));
-  if (!reply.success) throw new DriveLinkError('failed');
+  if (!reply.success) throw new DriveLinkError('sign-in-failed');
   if (reply.data.scope !== undefined && !reply.data.scope.split(' ').includes(DRIVE_FILE_SCOPE)) throw new DriveLinkError('denied');
+  if (!reply.data.refresh_token) throw new DriveLinkError('no-refresh');
   return { accessToken: reply.data.access_token, refreshToken: reply.data.refresh_token };
 }
 
@@ -189,9 +196,9 @@ export async function findOrMakeVault(accessToken: string, fetchImpl: typeof fet
     headers,
     signal: AbortSignal.timeout(PATIENCE_MS),
   }).catch(() => null);
-  if (!found?.ok) throw new DriveLinkError('failed');
+  if (!found?.ok) throw new DriveLinkError('folder-failed');
   const list = fileList.safeParse(await found.json().catch(() => null));
-  if (!list.success) throw new DriveLinkError('failed');
+  if (!list.success) throw new DriveLinkError('folder-failed');
   let id = list.data.files[0]?.id;
   if (id === undefined) {
     const made = await fetchImpl(`${FILES_URL}?fields=id`, {
@@ -200,12 +207,12 @@ export async function findOrMakeVault(accessToken: string, fetchImpl: typeof fet
       body: JSON.stringify({ name: VAULT_NAME, mimeType: FOLDER_MIME }),
       signal: AbortSignal.timeout(PATIENCE_MS),
     }).catch(() => null);
-    if (!made?.ok) throw new DriveLinkError('failed');
+    if (!made?.ok) throw new DriveLinkError('folder-failed');
     const file = madeFile.safeParse(await made.json().catch(() => null));
-    if (!file.success) throw new DriveLinkError('failed');
+    if (!file.success) throw new DriveLinkError('folder-failed');
     id = file.data.id;
   }
-  if (!folderId.test(id)) throw new DriveLinkError('failed');
+  if (!folderId.test(id)) throw new DriveLinkError('folder-failed');
   return id;
 }
 

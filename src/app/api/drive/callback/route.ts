@@ -47,7 +47,7 @@ export async function GET(request: Request): Promise<Response> {
     });
     if (error) {
       await revokeToken(tokens.refreshToken); // not kept, so not left alive at Google either
-      return driveLanding(request.url, 'failed');
+      return driveLanding(request.url, 'save-failed');
     }
     // The permission it replaced ends at Google too.
     const before = typeof replaced === 'string' ? unseal(replaced, key, 'token') : null;

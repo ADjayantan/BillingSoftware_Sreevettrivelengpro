@@ -199,7 +199,7 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - Order and challan share `goods-boxes.tsx` and `use-goods-screen.ts`; the invoice is `use-invoice.ts` (how it works), `invoice-head.tsx`, `invoice-items.tsx`, `invoice-tax.tsx`, `rate-generation.tsx`. Words: `ENTRY_SAY` (`goods-entry.ts`), `BILL_SAY` (`classic-entry.ts`). What StudFlow's bill has and Durga's has not stays behind the one small button of the tax box.
 
 ## Verify & Add by GST No (no migration, `specs/gst-verify.md`, 11 Dec 2026)
-- The line over the Party Master (GST No, Verify & Add, Alt+V) makes a party of a business at one press; the Company page's fills our own name, address and GSTIN into the boxes and saves nothing.
+- The line over the Party Master (GST No, **Verify** Alt+V, then **Add** Alt+A) checks a business first and adds it only if wanted; the Company page's checks our own GST No first, and **Add** fills name, address and GSTIN into the boxes without saving.
 - The facts come from gstinapi.in (`gst-lookup.ts`, key `GSTIN_API_KEY`), only through `POST /api/gst-check`, signed-in people only: each check that finds a business costs a credit. So what can be known without it is asked first: the check letter, a party that has the number.
 - Its trouble is ours to say (`GST_SAY`), as 404, 409 or 424: never 502 to 504, which `api-client.ts` reads as our own cloud being down. No GST No (a PAN is inside) and no key in the logs.
 - Only an Active number is added. Saved as the counter saves (`id` and `different_from`): one GST No is one party, a like name is asked about.

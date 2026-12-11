@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GstBar } from '@/app/(app)/customers/gst-bar';
 import type { ApiResult } from '@/lib/api-client';
-import { addParty, verifyAndAdd } from '@/lib/gst-add';
+import { addParty, addVerifiedParty, verifiedPartySay, verifyForParty } from '@/lib/gst-add';
 import { GST_SAY, gstProblem, verifyGst, type GstFacts } from '@/lib/gst-check';
 import { NO_PARTY_DETAILS } from '@/lib/party-details';
 import { partyFromGst } from '@/lib/party-form';
@@ -40,25 +40,34 @@ function cloud(...answers: ApiResult<never>[]) {
 
 describe('the line over the Party Master', () => {
   const draw = (over: Partial<Parameters<typeof GstBar>[0]> = {}): string =>
-    renderToStaticMarkup(createElement(GstBar, { gstin: '', onGstin: () => undefined, onVerify: () => undefined, busy: false, say: null, ...over }));
+    renderToStaticMarkup(createElement(GstBar, { gstin: '', onGstin: () => undefined, onVerify: () => undefined, onAdd: () => undefined, canAdd: false, busy: false, say: null, ...over }));
 
-  it('has the GST No and the button with its Alt letter, and says what it is for', () => {
+  it('has GST No, Verify (Alt+V) and Add (disabled until verified), and says what it is for', () => {
     const html = draw();
     expect(html).toMatch(/<label[^>]*for="p-verify"[^>]*>GST No<\/label>/);
-    expect(html).toContain('<u>V</u>erify &amp; Add');
+    expect(html).toContain('<u>V</u>erify');
+    expect(html).toContain('<u>A</u>dd');
     expect(html).toContain('data-alt="v"'); // the menu bar leaves the letter alone
-    expect(html).toContain('come by themselves');
+    expect(html).not.toContain('data-alt="a"');
+    expect(html).toContain('Verify checks it first');
+  });
+
+  it('opens Add (Alt+A) once a GST No is verified Active', () => {
+    const html = draw({ gstin: GSTIN, canAdd: true, say: verifiedPartySay(facts()) });
+    expect(html).toContain('data-alt="v"');
+    expect(html).toContain('data-alt="a"');
+    expect(html).toContain('KAVERI PUMP INDUSTRIES (Coimbatore - 641004). Press Add to save');
   });
 
   it('says what came of a check in its place', () => {
     const html = draw({ gstin: GSTIN, say: GST_SAY.notFound });
     expect(html).toContain(GST_SAY.notFound);
     expect(html).toContain('role="status"');
-    expect(html).not.toContain('come by themselves');
+    expect(html).not.toContain('Verify checks it first');
   });
 
   it('cannot be pressed twice while it checks', () => {
-    const html = draw({ gstin: GSTIN, busy: true, say: GST_SAY.checking });
+    const html = draw({ gstin: GSTIN, canAdd: true, busy: true, say: GST_SAY.checking });
     expect(html).toMatch(/<button[^>]*disabled=""/);
     expect(html).toMatch(/<input[^>]*readOnly=""/i);
     expect(html).not.toContain('data-alt');
@@ -119,38 +128,51 @@ describe('the party of a checked GST No', () => {
   });
 });
 
-describe('Verify & Add in the Party Master', () => {
+describe('Verify, then Add in the Party Master', () => {
   const none = ok({ rows: [], hasMore: false });
 
-  it('checks the number and saves the party, which the Party Master then shows', async () => {
+  it('Verify checks the number and shows who holds it without saving; Add then saves the party with no second check', async () => {
+    const first = cloud(none, ok(facts()));
+    const checked = await verifyForParty('33aaafk0000a1zp', first.call);
+    expect(checked).toEqual({
+      to: 'verified',
+      facts: facts(),
+      say: 'GST No is Active: KAVERI PUMP INDUSTRIES (Coimbatore - 641004). Press Add to save',
+    });
+    expect(first.left()).toBe(0);
+    expect(first.asked.map(({ path, method }) => `${method} ${path}`)).toEqual([`GET /api/customers?q=${GSTIN}`, 'POST /api/gst-check']);
+
+    if (checked.to !== 'verified') throw new Error('it was to verify');
     const saved = party();
-    const { call, asked, left } = cloud(none, ok(facts()), ok(saved));
-    expect(await verifyAndAdd('33aaafk0000a1zp', ID, call)).toEqual({ to: 'party', party: saved, added: true, say: 'GST No is Active. Party Code Successfully Saved. And the Party Code is : K001' });
-    expect(left()).toBe(0);
-    expect(asked.map(({ path, method }) => `${method} ${path}`)).toEqual([`GET /api/customers?q=${GSTIN}`, 'POST /api/gst-check', 'POST /api/customers']);
+    const second = cloud(ok(saved));
+    expect(await addVerifiedParty(checked.facts, ID, second.call)).toEqual({
+      to: 'party', party: saved, added: true, say: 'GST No is Active. Party Code Successfully Saved. And the Party Code is : K001',
+    });
+    expect(second.left()).toBe(0);
+    expect(second.asked.map(({ path, method }) => `${method} ${path}`)).toEqual(['POST /api/customers']);
     // What our route takes: the boxes of the Party Master, under an id of its own (a reply lost on the way makes no second party).
-    expect(asked[2]?.json).toMatchObject({ id: ID, different_from: [] });
-    expect(customerInput.parse(asked[2]?.json)).toMatchObject({ name: 'KAVERI PUMP INDUSTRIES', gstin: GSTIN, state_code: '33', address: '12/3, Sample Nagar\nCoimbatore - 641004', gst_date: '2018-07-01', party_code: null });
+    expect(second.asked[0]?.json).toMatchObject({ id: ID, different_from: [] });
+    expect(customerInput.parse(second.asked[0]?.json)).toMatchObject({ name: 'KAVERI PUMP INDUSTRIES', gstin: GSTIN, state_code: '33', address: '12/3, Sample Nagar\nCoimbatore - 641004', gst_date: '2018-07-01', party_code: null });
   });
 
-  it('shows the party that has this GST No already, and spends no check on it', async () => {
+  it('shows the party that has this GST No already on Verify, and spends no check on it', async () => {
     const here = party();
     // The list finds by a part too: only the party with this very number counts.
     const { call, asked } = cloud(ok({ rows: [party({ id: ID, gstin: null, name: `Old ${GSTIN}` }), here], hasMore: false }));
-    expect(await verifyAndAdd(GSTIN, ID, call)).toEqual({ to: 'party', party: here, added: false, say: 'This GST No is already in the Party Master: K001 KAVERI PUMP INDUSTRIES' });
+    expect(await verifyForParty(GSTIN, call)).toEqual({ to: 'party', party: here, say: 'This GST No is already in the Party Master: K001 KAVERI PUMP INDUSTRIES' });
     expect(asked).toHaveLength(1);
   });
 
-  it('shows it too when another device was quicker', async () => {
+  it('shows it too when another device was quicker before Add', async () => {
     const here = party({ party_code: 'K009' });
-    const { call } = cloud(none, ok(facts()), no(409, 'CUSTOMER_EXISTS', 'This GSTIN is already KAVERI PUMP INDUSTRIES', { existing: here, same_name: true }));
-    expect(await verifyAndAdd(GSTIN, ID, call)).toEqual({ to: 'party', party: here, added: false, say: 'This GST No is already in the Party Master: K009 KAVERI PUMP INDUSTRIES' });
+    const { call } = cloud(no(409, 'CUSTOMER_EXISTS', 'This GSTIN is already KAVERI PUMP INDUSTRIES', { existing: here, same_name: true }));
+    expect(await addVerifiedParty(facts(), ID, call)).toEqual({ to: 'party', party: here, added: false, say: 'This GST No is already in the Party Master: K009 KAVERI PUMP INDUSTRIES' });
   });
 
-  it('asks before it adds a party beside one with a name like it, then adds it as another', async () => {
+  it('asks on Add before saving beside a party with a name like it, then adds it as another', async () => {
     const like = party({ id: '00000000-0000-4000-8000-000000000002', name: 'Kaveri Pumps', gstin: null, party_code: 'K002' });
-    const first = cloud(none, ok(facts()), no(409, 'CUSTOMER_SIMILAR', 'Is it one of these customers?', { candidates: [like] }));
-    const asked = await verifyAndAdd(GSTIN, ID, first.call);
+    const first = cloud(no(409, 'CUSTOMER_SIMILAR', 'Is it one of these customers?', { candidates: [like] }));
+    const asked = await addVerifiedParty(facts(), ID, first.call);
     expect(asked).toEqual({ to: 'ask', form: partyFromGst(facts()), like: [like.id], text: 'A party with a name like this already Found: K002 Kaveri Pumps. Save it anyway?' });
     if (asked.to !== 'ask') throw new Error('it was to ask');
 
@@ -165,24 +187,26 @@ describe('Verify & Add in the Party Master', () => {
     expect(await addParty(partyFromGst(facts()), ID, ['one'], call)).toMatchObject({ to: 'ask', like: ['one', like.id] });
   });
 
-  it('fills the boxes and waits when the office gave no address', async () => {
-    const { call, asked } = cloud(none, ok(facts({ address: '' })));
-    expect(await verifyAndAdd(GSTIN, ID, call)).toEqual({ to: 'form', form: partyFromGst(facts({ address: '' })), box: 'address', say: 'GST No is Active. Enter Street/Place Name' });
-    expect(asked).toHaveLength(2);
+  it('fills the boxes and waits on Add when the office gave no address', async () => {
+    const { call, asked } = cloud();
+    expect(await addVerifiedParty(facts({ address: '' }), ID, call)).toEqual({
+      to: 'form', form: partyFromGst(facts({ address: '' })), box: 'address', say: 'GST No is Active. Enter Street/Place Name',
+    });
+    expect(asked).toHaveLength(0);
   });
 
-  it('fills the boxes and says why when the party could not be saved', async () => {
-    const lost = cloud(none, ok(facts()), OFFLINE);
-    expect(await verifyAndAdd(GSTIN, ID, lost.call)).toEqual({ to: 'form', form: partyFromGst(facts()), box: null, say: 'The Party Master needs the internet' });
-    const refused = cloud(none, ok(facts()), no(422, 'RULE_BROKEN', 'A GST-registered customer needs an address'));
-    expect(await verifyAndAdd(GSTIN, ID, refused.call)).toMatchObject({ to: 'form', box: 'address', say: 'A GST-registered customer needs an address' });
+  it('fills the boxes and says why when the party could not be saved on Add', async () => {
+    const lost = cloud(OFFLINE);
+    expect(await addVerifiedParty(facts(), ID, lost.call)).toEqual({ to: 'form', form: partyFromGst(facts()), box: null, say: 'The Party Master needs the internet' });
+    const refused = cloud(no(422, 'RULE_BROKEN', 'A GST-registered customer needs an address'));
+    expect(await addVerifiedParty(facts(), ID, refused.call)).toMatchObject({ to: 'form', box: 'address', say: 'A GST-registered customer needs an address' });
   });
 
-  it('changes nothing and goes back to the GST No when it could not be checked', async () => {
-    expect(await verifyAndAdd('', ID, cloud().call)).toEqual({ to: 'gst', say: GST_SAY.empty });
-    expect(await verifyAndAdd('33AAAFK0000A1ZQ', ID, cloud().call)).toEqual({ to: 'gst', say: GST_SAY.notValid });
-    expect(await verifyAndAdd(GSTIN, ID, cloud(OFFLINE).call)).toEqual({ to: 'gst', say: 'The Party Master needs the internet' });
-    expect(await verifyAndAdd(GSTIN, ID, cloud(none, no(424, 'GST_SILENT', GST_SAY.silent)).call)).toEqual({ to: 'gst', say: GST_SAY.silent });
-    expect(await verifyAndAdd(GSTIN, ID, cloud(none, ok(facts({ status: 'Cancelled' }))).call)).toEqual({ to: 'gst', say: 'This GST No is Cancelled. It is not added' });
+  it('changes nothing and goes back to the GST No when Verify could not check it', async () => {
+    expect(await verifyForParty('', cloud().call)).toEqual({ to: 'gst', say: GST_SAY.empty });
+    expect(await verifyForParty('33AAAFK0000A1ZQ', cloud().call)).toEqual({ to: 'gst', say: GST_SAY.notValid });
+    expect(await verifyForParty(GSTIN, cloud(OFFLINE).call)).toEqual({ to: 'gst', say: 'The Party Master needs the internet' });
+    expect(await verifyForParty(GSTIN, cloud(none, no(424, 'GST_SILENT', GST_SAY.silent)).call)).toEqual({ to: 'gst', say: GST_SAY.silent });
+    expect(await verifyForParty(GSTIN, cloud(none, ok(facts({ status: 'Cancelled' }))).call)).toEqual({ to: 'gst', say: 'This GST No is Cancelled. It is not added' });
   });
 });

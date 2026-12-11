@@ -6,8 +6,8 @@ The owner, 11 Dec 2026 (in Tamil): when another company's GST number is typed, i
 
 ## What it does
 
-- **Party Master** (`/customers`): a green line over the whole screen: GST No, **Verify & Add** (Alt+V, or Enter in the box). One press: the number is checked, and a new party is saved with the office's name, address, state, GST Date and (for an SEZ unit) its tick. The database gives the code. The screen then shows the party, the cursor on Edit, for the phone number and the rest.
-- **Company** (`/company`): the same at the top, for our own number. It fills Company name, Office address and GSTIN in the boxes and **saves nothing**: what stands on every bill is looked at first, then Save company.
+- **Party Master** (`/customers`): a green line over the whole screen: GST No, **Verify** (Alt+V, or Enter in the box) and **Add** (Alt+A, disabled until the number in the box is verified Active). **Verify** checks the number and shows the business's name and place at the top without saving anything; if wanted, **Add** saves the new party with the office's name, address, state, GST Date and (for an SEZ unit) its tick, spending no second check. The database gives the code. The screen then shows the party, the cursor on Edit, for the phone number and the rest.
+- **Company** (`/company`): the same two buttons (**Verify**, then **Add**) at the top, for our own number. **Verify** checks the GST No and shows the name and address first; **Add** fills Company name, Office address and GSTIN in the boxes below and **saves nothing**: what stands on every bill is looked at first, then Save company.
 - Durga's own Party Master had "GST Checking", which opened the GST website in a box. This stands in its place.
 
 ## Decisions

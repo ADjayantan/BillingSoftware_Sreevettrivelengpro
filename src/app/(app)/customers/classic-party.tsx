@@ -9,8 +9,8 @@ import { enterAdvances, focusNext } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
 import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
-import { addParty, verifyAndAdd, type GstAdded } from '@/lib/gst-add';
-import { GST_SAY, gstProblem } from '@/lib/gst-check';
+import { addParty, addVerifiedParty, verifyForParty, type GstAdded } from '@/lib/gst-add';
+import { GST_SAY, gstProblem, type GstFacts } from '@/lib/gst-check';
 import { GST_STATES } from '@/lib/india';
 import {
   blankParty, isBlankParty, PARTY_SAY, partyBody, partyFound, partyFromCustomer, partyLookup, partyProblem, partySaved,
@@ -69,8 +69,15 @@ export default function ClassicParty() {
   const setSay = (words: string | null, place: 'top' | 'foot' = 'foot'): void => setSaid(words === null ? null : { words, place });
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<{ text: string; yes: () => void; no?: () => void } | null>(null);
-  /** The GST No in Verify & Add (specs/gst-verify.md). */
+  /** The GST No in Verify & Add (specs/gst-verify.md), and the active record Verify just checked. */
   const [gstNo, setGstNo] = useState('');
+  const [verified, setVerified] = useState<GstFacts | null>(null);
+  const canAdd = verified !== null && verified.gstin === gstNo && !editing;
+
+  function changeGstNo(next: string): void {
+    setGstNo(next);
+    if (verified && verified.gstin !== next) setVerified(null);
+  }
 
   const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || isBlankParty(form) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while a party is being looked for. */
@@ -92,6 +99,7 @@ export default function ClassicParty() {
     setEditing(false);
     setFinding(false);
     setFindText('');
+    setVerified(null);
     setForm(blankParty());
     setSay(words);
     focusBox('name');
@@ -218,34 +226,63 @@ export default function ClassicParty() {
     showParty(reply.data, PARTY_SAY.modified);
   }
 
-  /** Verify & Add: the business of the GST No becomes a party, whatever the screen shows but one being changed. */
+  /** Step 1 (Verify): checks who holds the GST No and shows it; nothing is added until Add is pressed. */
   function verify(): void {
     if (busy) return;
     if (editing) return setSay(SAY.finishEdit, 'top');
+    if (verified && verified.gstin === gstNo) return focus('#p-verify');
     const problem = gstProblem(gstNo);
     if (problem) {
+      setVerified(null);
       setSay(problem, 'top');
       return focus('#p-verify');
     }
-    const id = crypto.randomUUID();
-    leaveTyped(() => void byGst(id, () => verifyAndAdd(gstNo, id)));
+    void checkGst(gstNo);
   }
 
-  async function byGst(id: string, work: () => Promise<GstAdded>): Promise<void> {
+  async function checkGst(typed: string): Promise<void> {
     setBusy(true);
+    setVerified(null);
     setSay(GST_SAY.checking, 'top');
-    const got = await work();
+    const got = await verifyForParty(typed);
     setBusy(false);
     if (got.to === 'gst') {
       setSay(got.say, 'top');
       return focus('#p-verify');
     }
     if (got.to === 'party') {
+      return leaveTyped(() => {
+        setGstNo('');
+        showParty(got.party, got.say, 'top');
+      });
+    }
+    setVerified(got.facts);
+    setSay(got.say, 'top');
+    focus('.cver [data-alt="a"]');
+  }
+
+  /** Step 2 (Add): saves the verified business as a party, spending no second check. */
+  function addFromGst(): void {
+    if (busy || !verified || verified.gstin !== gstNo) return;
+    if (editing) return setSay(SAY.finishEdit, 'top');
+    const facts = verified;
+    const id = crypto.randomUUID();
+    leaveTyped(() => void byGst(id, () => addVerifiedParty(facts, id)));
+  }
+
+  async function byGst(id: string, work: () => Promise<GstAdded>): Promise<void> {
+    setBusy(true);
+    setVerified(null);
+    setSay(GST_SAY.checking, 'top');
+    const got = await work();
+    setBusy(false);
+    if (got.to === 'party') {
       setGstNo('');
       if (got.added) setListTurn((turn) => turn + 1);
       return showParty(got.party, got.say, 'top');
     }
     // Its details in the boxes: a new party, not saved yet.
+    setGstNo('');
     toStart();
     setForm(got.form);
     if (got.to === 'form') {
@@ -329,7 +366,7 @@ export default function ClassicParty() {
         else if (mode === 'edit') void checkThen(update);
       }}
     >
-      <GstBar gstin={gstNo} onGstin={setGstNo} onVerify={verify} busy={busy} say={said?.place === 'top' ? said.words : null} />
+      <GstBar gstin={gstNo} onGstin={changeGstNo} onVerify={verify} onAdd={addFromGst} canAdd={canAdd} busy={busy} say={said?.place === 'top' ? said.words : null} />
       <div className="cinv-left">
         <section className="cbox chead" aria-label="Party">
           <div className="cpm-row">

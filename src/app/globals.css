@@ -731,6 +731,10 @@ body {
   .cver .cnote {
     @apply mt-0;
   }
+  .cver .csay,
+  .cver .cnote {
+    @apply min-w-0 truncate;
+  }
   .cpm-row {
     @apply mt-1.5 grid items-center gap-x-2.5 first-of-type:mt-0;
     grid-template-columns: 8.5rem minmax(0, 1fr);

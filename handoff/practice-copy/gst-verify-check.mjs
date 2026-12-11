@@ -68,12 +68,18 @@ const foot = () => page.run(`document.querySelector('.cparty .cfoot .csay')?.tex
 const question = () => page.run(`document.querySelector('dialog.cdialog[open] p')?.textContent ?? ''`);
 const working = () => page.run(`[...document.querySelectorAll('.cparty .cbtns button')].filter((b) => !b.disabled).map((b) => b.textContent.trim())`);
 const boxes = async (...names) => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await value(name)])));
-/** A GST No into the empty box, however it is written, and Enter. */
+/** A GST No into the box, however it is written, and Enter (Step 1: Verify). */
 const verify = async (gstin) => {
-  if ((await at()) !== 'p-verify') await alt('v');
+  await mouse('#p-verify');
   await page.run(`document.querySelector('#p-verify').select()`);
   await type(gstin);
   await enter();
+};
+/** Verify, then press Add once the check is Active. */
+const verifyAndAdd = async (gstin) => {
+  await verify(gstin);
+  await until(`document.querySelector('.cver [data-alt="a"]') && document.activeElement?.dataset.alt === 'a'`);
+  await alt('a');
 };
 const START = ['New', 'Find', 'Cancel', 'Exit'];
 const NEW = ['Save', 'Cancel', 'Exit'];
@@ -112,7 +118,8 @@ try {
   check(await until(`document.activeElement?.id === 'p-name'`), 'the cursor still starts on Name');
   check(eq(await working(), START), `Start, as before: ${(await working()).join(', ')}`);
   check(await page.run(`document.querySelector('.cparty').firstElementChild.classList.contains('cver')`), 'Verify & Add is the first line of the screen');
-  check(await page.run(`document.querySelector('.cver').innerText.replace(/\\s+/g, ' ').trim()`) === "GST No Verify & Add Type a GST No: the party's name and address come by themselves", `it says what it is for: ${await page.run(`document.querySelector('.cver').innerText.replace(/\\s+/g, ' ').trim()`)}`);
+  check(await page.run(`document.querySelector('.cver').innerText.replace(/\\s+/g, ' ').trim()`) === 'GST No Verify Add Type a GST No: Verify checks it first, then Add saves the party', `it says what it is for: ${await page.run(`document.querySelector('.cver').innerText.replace(/\\s+/g, ' ').trim()`)}`);
+  check(await page.run(`document.querySelectorAll('.cver button')[1].disabled`), 'Add is grey until a GST No is verified');
   await until(`document.querySelectorAll('.cpm-list tbody tr').length >= 8`);
   await picture('gst-start-1366');
 
@@ -125,9 +132,13 @@ try {
   check((await top()) === 'This GST No is not valid: check each character' && (await at()) === 'p-verify', `a slip in one character: ${await top()}`);
   check(eq(await asked(), []) && eq(await working(), START), 'nobody was asked, nothing changed');
 
-  // ---- A party from its GST No alone
+  // ---- Step 1 (Verify) checks without saving; Step 2 (Add) saves if wanted, spending no second check
   await verify(' 33 AAAFK 0000 A1ZP ');
-  check(await until(`document.querySelector('.cver .csay')?.textContent.startsWith(${JSON.stringify(SAVED)})`), `pasted with spaces, Enter: ${await top()}`);
+  check(await saying('GST No is Active: KAVERI PUMP INDUSTRIES (Coimbatore - 641004). Press Add to save'), `Verify shows who holds it: ${await top()}`);
+  check((await parties(KAVERI)).length === 0 && eq(await working(), START) && (await value('name')) === '', 'nothing saved or filled yet while deciding');
+  check((await at()) === 'alt-a' && await page.run(`!document.querySelectorAll('.cver button')[1].disabled`), 'Add is ready and focused');
+  await enter();
+  check(await until(`document.querySelector('.cver .csay')?.textContent.startsWith(${JSON.stringify(SAVED)})`), `Enter on Add saves the party: ${await top()}`);
   const code = (await top()).split(' : ').pop();
   check(/^K\d{3}$/.test(code), `the database gave its code: ${code}`);
   check(eq(await boxes('code', 'name', 'address', 'state', 'gstin', 'gstDate', 'creditDays', 'opening', 'phone'), {
@@ -150,7 +161,7 @@ try {
   await type(KAVERI);
   await mouse('.cver-btn');
   check(await saying(`This GST No is already in the Party Master: ${code} KAVERI PUMP INDUSTRIES`), `the same GST No again: ${await top()}`);
-  check((await value('name')) === 'KAVERI PUMP INDUSTRIES' && (await parties(KAVERI)).length === 1 && eq(await asked(), [KAVERI]), 'its party is shown; there is one; no check was spent');
+  check((await value('name')) === 'KAVERI PUMP INDUSTRIES' && (await parties(KAVERI)).length === 1 && eq(await asked(), [KAVERI]) && await page.run(`document.querySelectorAll('.cver button')[1].disabled`), 'its party is shown; Add stays off; no check was spent');
 
   // ---- While a party is being changed
   await alt('e');
@@ -159,11 +170,16 @@ try {
   await alt('c');
   check(await until(`document.querySelector('.cparty .cfoot .csay')?.textContent.startsWith('Found ')`) && (await top()) === '', 'Cancel: the screen speaks at its foot again');
 
-  // ---- From a party shown: another state, an SEZ unit
+  // ---- From a party shown: Verify without adding, then Verify & Add another state and an SEZ unit
   await verify('29AAACB0000C1ZP');
+  check(await saying('GST No is Active: BENGALURU SAMPLE VALVES PRIVATE LIMITED (Bengaluru - 560058). Press Add to save'), `Karnataka verified first: ${await top()}`);
+  await page.run(`document.querySelector('#p-verify').focus()`);
+  await press('Backspace', 'Backspace', 8);
+  check(await page.run(`document.querySelectorAll('.cver button')[1].disabled`) && (await parties('29AAACB0000C1ZP')).length === 0, 'changing the GST No turns Add off again; nothing was added');
+  await verifyAndAdd('29AAACB0000C1ZP');
   check(await until(`document.querySelector('.cver .csay')?.textContent.startsWith(${JSON.stringify(SAVED)})`) && (await value('state')) === '29' && (await value('name')) === 'BENGALURU SAMPLE VALVES PRIVATE LIMITED', `from a party shown, one of Karnataka: ${await value('state')} ${await value('name')}`);
   check((await value('address')) === 'Plot 45, 2nd Cross, Sample Industrial Area\nPeenya\nBengaluru - 560058' || (await value('address')).endsWith('Bengaluru - 560058'), `its address: ${JSON.stringify(await value('address'))}`);
-  await verify('33AAACZ0000D1ZA');
+  await verifyAndAdd('33AAACZ0000D1ZA');
   check(await until(`document.querySelector('.cparty [data-box="name"]')?.value === 'SAMPLE ZONE EXPORTS PRIVATE LIMITED' && document.querySelector('.cver .csay')?.textContent.startsWith(${JSON.stringify(SAVED)})`) && await page.run(`document.querySelector('.cpm-check input').checked`), 'an SEZ unit: its tick is on (IGST)');
 
   // ---- Not added: a closed business, a number nobody has
@@ -175,8 +191,8 @@ try {
   await verify('33AAAPN0000G1ZP');
   check(await saying('No business has this GST No'), `a number nobody has: ${await top()}`);
 
-  // ---- The office gives no address: the boxes wait for it
-  await verify('33AAAPA0000H1Z0');
+  // ---- The office gives no address: Verify checks, Add puts it in the boxes to wait for Address
+  await verifyAndAdd('33AAAPA0000H1Z0');
   check(await saying('GST No is Active. Enter Street/Place Name'), `no address: ${await top()}`);
   check(await until(`document.activeElement?.dataset.box === 'address'`) && (await value('name')) === 'NO ADDRESS TRADERS' && eq(await working(), NEW), `its name is in, the cursor on Address, not saved yet: ${(await working()).join(', ')}`);
   await type('12, Typed Street, Coimbatore');
@@ -184,9 +200,9 @@ try {
   check(await until(`document.querySelector('.cparty .cfoot .csay')?.textContent.startsWith('Party Code Successfully Saved')`) && (await top()) === '', `typed and saved as any party: ${await foot()}`);
   check((await parties('33AAAPA0000H1Z0'))[0]?.address === '12, Typed Street, Coimbatore', 'the cloud has it');
 
-  // ---- A name like another party's: asked, No, then Yes
+  // ---- A name like another party's: asked on Add, No, then Yes
   await alt('c');
-  await verify('33AAAFM0000J1Z4');
+  await verifyAndAdd('33AAAFM0000J1Z4');
   const [kongu] = await parties('Kongu Pump Works');
   const like = `A party with a name like this already Found: ${kongu.party_code} Kongu Pump Works. Save it anyway?`;
   check(await until(`document.querySelector('dialog.cdialog[open] p')?.textContent === ${JSON.stringify(like)}`), `a name like another's: ${await question()}`);
@@ -195,8 +211,10 @@ try {
   check((await question()) === like, 'Alt+V waits while a question is open');
   await press('n', 'KeyN', 78);
   check(await until(`!document.querySelector('dialog.cdialog[open]')`) && (await value('name')) === 'KONGU PUMP WORKS PVT LTD' && eq(await working(), NEW) && (await parties('33AAAFM0000J1Z4')).length === 0, 'No: its details stay in the boxes, not saved');
-  await alt('v');
-  check((await question()) === 'Clear this party? It has not been saved.', `again: the party not saved is asked about first (${await question()})`);
+  await verify('33AAAFM0000J1Z4');
+  await until(`document.querySelector('.cver [data-alt="a"]')`);
+  await alt('a');
+  check((await question()) === 'Clear this party? It has not been saved.', `Add over an unsaved party asks first (${await question()})`);
   await press('y', 'KeyY', 89);
   check(await until(`document.querySelector('dialog.cdialog[open] p')?.textContent === ${JSON.stringify(like)}`), 'Yes: the name is asked about again');
   await press('y', 'KeyY', 89);
@@ -208,6 +226,7 @@ try {
   await until(`document.activeElement?.id === 'p-name'`);
   await type('Half typed');
   await verify(KAVERI);
+  await until(`document.querySelector('dialog.cdialog[open] p')`);
   check((await question()) === 'Clear this party? It has not been saved.', `a party half typed: ${await question()}`);
   await press('n', 'KeyN', 78);
   check(await until(`!document.querySelector('dialog.cdialog[open]')`) && (await value('name')) === 'Half typed', 'No: it stays');
@@ -259,8 +278,12 @@ try {
   check(await until(`document.querySelector('section[aria-label="Verify & Add"] [role]')?.textContent === 'Our own GST No starts with 33 (Tamil Nadu)'`), `a number of another state: ${await told()}`);
   check((await asked()).length === before, 'and nobody was asked');
   const phone = await box('phone');
+  const prevName = await box('legal_name');
   await own('33aaafo0000k1z0');
-  check(await until(`document.querySelector('section[aria-label="Verify & Add"] [role]')?.textContent === 'GST No is Active. Check the boxes below, then press Save company'`), `our own number: ${await told()}`);
+  check(await until(`document.querySelector('section[aria-label="Verify & Add"] [role]')?.textContent.startsWith('GST No is Active: SAMPLE ENGINEERING PRODUCTS')`), `Company Verify shows record first: ${await told()}`);
+  check((await box('legal_name')) === prevName, 'Company boxes are untouched before Add');
+  await page.run(`[...document.querySelectorAll('section[aria-label="Verify & Add"] button')].find((b) => b.textContent === 'Add').click()`);
+  check(await until(`document.querySelector('section[aria-label="Verify & Add"] [role]')?.textContent === 'Added to the boxes below. Check them, then press Save company'`), `Company Add fills the boxes: ${await told()}`);
   check((await box('legal_name')) === 'SAMPLE ENGINEERING PRODUCTS' && (await box('gstin')) === '33AAAFO0000K1Z0' && (await box('address')) === '5/67, Sample Thottam, Chinnavedampatti\nCoimbatore - 641049' && (await box('phone')) === phone, `the name, the address and the GSTIN are in their boxes, the rest as it was: ${JSON.stringify([await box('legal_name'), await box('address')])}`);
   check(eq((await api('/api/company')).data, company), 'nothing is saved yet');
   await picture('gst-company-1366');

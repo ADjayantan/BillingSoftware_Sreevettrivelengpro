@@ -8,7 +8,7 @@ import { cleanGstin } from './customer-form';
 import { GST_STATES, isValidGstin } from './india';
 
 export const GST_SAY = {
-  hint: "Type a GST No: the party's name and address come by themselves",
+  hint: 'Type a GST No: Verify checks it first, then Add saves the party',
   empty: 'Type the GST No',
   notValid: 'This GST No is not valid: check each character',
   checking: 'Checking the GST No…',
@@ -22,9 +22,9 @@ export const GST_SAY = {
   keyRefused: 'The GST check does not take our key. Tell the owner',
   usedUp: 'The GST checks are used up. Tell the owner: more can be bought on gstinapi.in',
   // The Company page.
-  companyHint: 'Type your own GST No: the name and the address come into the boxes below',
+  companyHint: 'Type your own GST No: Verify checks it first, then Add fills the boxes below',
   ownState: 'Our own GST No starts with 33 (Tamil Nadu)',
-  companyFilled: 'GST No is Active. Check the boxes below, then press Save company',
+  companyFilled: 'Added to the boxes below. Check them, then press Save company',
 } as const;
 
 /** What the GST office says of a business: the answer of POST /api/gst-check. */

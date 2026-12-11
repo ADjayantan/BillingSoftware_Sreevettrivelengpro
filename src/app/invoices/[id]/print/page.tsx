@@ -1,19 +1,25 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { Sheets } from '@/components/sheets';
 import { billSheets } from '@/lib/bill-sheets';
 import { invoiceMessages, loadChallan, loadInvoice } from '@/lib/load-invoice';
 import { buildChallan, buildDocuments, type PrintDocument } from '@/lib/print-documents';
+import { ApiError } from '@/lib/api/http';
+import { batchFormPath, COPY_TYPES } from '@/lib/print-batch-form';
+import { printBatch } from '@/lib/print-batch';
+import { createClient } from '@/lib/supabase/server';
 import { PrintButton } from './print-button';
 import './print.css';
 
 const printQuery = z.object({
   paper: z.enum(['a4', 'a5']).catch('a4'),
   docs: z.enum(['both', 'invoice', 'dc']).catch('both'),
-  copies: z.enum(['original', 'all']).catch('original'),
+  copies: z.enum(COPY_TYPES).catch('original'),
+  batchTo: z.uuid().optional(),
+  auto: z.literal('1').optional().catch(undefined),
   /** The id is a challan's, made before its bill (017): here, because the PC app prints pages of this address only. */
   challan: z.literal('1').optional().catch(undefined),
 });
@@ -31,14 +37,23 @@ interface Props {
 
 /** Browsers name the saved PDF after the page title. */
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const { challan } = printQuery.parse(await searchParams);
+  const parsed = printQuery.safeParse(await searchParams);
+  if (!parsed.success) return { title: 'Print' };
+  const { challan, batchTo } = parsed.data;
+  if (batchTo) return { title: challan ? 'Delivery Challans' : 'Sales Invoices' };
   return { title: challan ? (await loadChallan(params)).delivery.dc_no : (await loadInvoice(params)).invoice.invoice_no };
 }
 
 export default async function PrintPage({ params, searchParams }: Props) {
-  const asked = printQuery.parse(await searchParams);
+  const parsed = printQuery.safeParse(await searchParams);
+  if (!parsed.success) notFound();
+  const asked = parsed.data;
   const { paper, copies } = asked;
-  const address = (change: Partial<Record<'paper' | 'docs' | 'copies', string>>): string => `?${new URLSearchParams({ ...asked, ...change }).toString()}`;
+  const address = (change: Partial<Record<'paper' | 'docs' | 'copies', string>>): string => {
+    const query = new URLSearchParams(Object.entries({ ...asked, ...change }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+    query.delete('auto'); // choosing a paper or copy never starts a second print by itself
+    return `?${query}`;
+  };
   const choice = (change: Parameters<typeof address>[0], label: string, on: boolean) => (
     <Link key={label} prefetch={false} aria-current={on ? 'true' : undefined} className={`btn ${on ? 'btn-primary' : ''}`} href={address(change)}>{label}</Link>
   );
@@ -51,12 +66,24 @@ export default async function PrintPage({ params, searchParams }: Props) {
         {choice({ paper: 'a5' }, 'A5', paper === 'a5')}
         {which}
         {choice({ copies: copies === 'all' ? 'original' : 'all' }, 'All copies', copies === 'all')}
-        <PrintButton />
+        <PrintButton auto={Boolean(asked.batchTo && asked.auto)} />
         {send}
       </nav>
       <main className="preview"><Sheets sheets={billSheets(documents)} paper={paper} /></main>
     </>
   );
+
+  if (asked.batchTo) {
+    const kind = asked.challan ? 'challan' : 'invoice';
+    const back = <Link className="btn" href={kind === 'challan' ? '/dc-print' : '/invoice-print'}>← {kind === 'challan' ? 'DC Print' : 'Invoice Print'}</Link>;
+    const batch = await printBatch(await createClient(), kind, (await params).id, asked.batchTo, copies).catch((error: unknown) => {
+      if (!(error instanceof ApiError) || error.code !== 'INVALID') throw error;
+      return error.message;
+    });
+    if (typeof batch === 'string') return <main className="p-4">{back}<p role="alert" className="mt-4">{batch}</p></main>;
+    const returnTo = batchFormPath(kind, { from: (await params).id, to: asked.batchTo, type: batch.entries[0]?.type ?? 'supply', paper, copies });
+    return page(<Link className="btn" href={returnTo}>← {kind === 'challan' ? 'DC Print' : 'Invoice Print'}</Link>, batch.documents, <span>{batch.entries.length} {kind === 'challan' ? 'challans' : 'bills'} · {batch.entries[0]?.number} to {batch.entries.at(-1)?.number}</span>, null);
+  }
 
   if (asked.challan) {
     const found = await loadChallan(params);

@@ -9,6 +9,7 @@ import { formatDate, formatPhone, isMobile, istDate, shortDate, stateLabel } fro
 import { decimalToPaise, formatPaise, rupeesInWords, trimZeros } from './money';
 import type { InvoiceDocument } from './schemas/invoices';
 import type { ChallanFound } from './schemas/orders';
+import type { CopyType } from './print-batch-form';
 
 export interface LabelValue {
   label: string;
@@ -69,7 +70,7 @@ export interface PrintDocument {
 
 export interface PrintOptions {
   documents: 'both' | 'invoice' | 'dc';
-  copies: 'original' | 'all';
+  copies: CopyType;
 }
 
 /** Lines composed from charges (bill-draft.ts): billed, but not goods that travel. */
@@ -115,7 +116,11 @@ export function buildDocuments(doc: InvoiceDocument, options: PrintOptions): Pri
     const labels = doc.invoice.bill_type === 'job_work'
       ? ['Original for Recipient', 'Duplicate for Supplier']
       : ['Original for Recipient', 'Duplicate for Transporter', 'Triplicate for Supplier'];
-    for (const label of options.copies === 'all' ? labels : labels.slice(0, 1)) out.push(invoiceDocument(doc, label));
+    const picked = options.copies === 'all' ? labels : [
+      options.copies === 'duplicate' ? labels[1]! : options.copies === 'triplicate' ? 'Triplicate for Supplier'
+      : options.copies === 'extra' ? 'Extra Copy' : labels[0]!,
+    ];
+    for (const label of picked) out.push(invoiceDocument(doc, label));
   }
   // Only a job-work bill that gives material back has a challan of its own: how the goods of any
   // other went is on the bill, and no paper (017, as in Durga).
@@ -132,8 +137,10 @@ export function buildChallan(found: ChallanFound, copies: PrintOptions['copies']
   return challanCopies(copies).map(goodsChallan(found));
 }
 
-const challanCopies = (copies: PrintOptions['copies']): string[] =>
-  copies === 'all' ? ['Original for Consignee', 'Duplicate for Transporter', 'Triplicate for Consigner'] : ['Original for Consignee'];
+const challanCopies = (copies: PrintOptions['copies']): string[] => {
+  const labels = ['Original for Consignee', 'Duplicate for Transporter', 'Triplicate for Consigner'];
+  return copies === 'all' ? labels : [copies === 'extra' ? 'Extra Copy' : labels[copies === 'duplicate' ? 1 : copies === 'triplicate' ? 2 : 0]!];
+};
 
 type Delivery = ChallanFound['delivery'];
 type Supplier = ChallanFound['supplier_snapshot'];

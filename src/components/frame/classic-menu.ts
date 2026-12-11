@@ -68,8 +68,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
         label: 'Sales',
         key: 'S',
         items: [
-          // Durga's range screen waits for the PC app to print many bills at once: each bill prints from its page.
-          { label: 'Invoice Print', key: 'P', href: '/invoices' },
+          { label: 'Invoice Print', key: 'P', href: '/invoice-print' },
           { label: 'Sales Register', key: 'R', href: '/reports/sales-register' },
           { label: 'Sales Report', key: 'S', href: '/reports/sales-report' },
         ],
@@ -84,7 +83,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
           { label: 'Payment Reg - Invoice', key: 'I', href: '/reports/payment-invoice' },
         ],
       },
-      { label: 'Delivery Challan', key: 'D', items: [{ label: 'DC Register', key: 'R', href: '/reports/dc-register' }] },
+      { label: 'Delivery Challan', key: 'D', items: [{ label: 'DC Print', key: 'D', href: '/dc-print' }, { label: 'DC Register', key: 'R', href: '/reports/dc-register' }] },
       { label: 'GSTR-1', key: 'G', href: '/gstr1' },
       { label: 'Excel Books', key: 'E', href: '/books' },
     ],

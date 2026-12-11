@@ -17,6 +17,7 @@ export const MENU: readonly MenuGroup[] = [
     head: 'Sales',
     entries: [
       { href: '/invoices', label: 'Bills', icon: 'bill' },
+      { href: '/invoice-print', label: 'Invoice Print', icon: 'print' },
       { href: '/quotes', label: 'Quotes', icon: 'edit' },
       { href: '/customers', label: 'Customers', icon: 'users' },
       { href: '/money', label: 'Money received', icon: 'wallet' },
@@ -27,6 +28,7 @@ export const MENU: readonly MenuGroup[] = [
     entries: [
       { href: '/stud-master', label: 'Products', icon: 'box' },
       { href: '/dispatch', label: 'Send goods', icon: 'truck' },
+      { href: '/dc-print', label: 'DC Print', icon: 'print' },
       { href: '/job-work', label: 'Job work', icon: 'work' },
       { href: '/rates', label: 'Metal rates', icon: 'trend' },
     ],

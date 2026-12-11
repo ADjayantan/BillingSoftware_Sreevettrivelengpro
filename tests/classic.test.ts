@@ -45,9 +45,9 @@ describe('the Classic menu bar', () => {
       ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
     ]);
     expect(shape(CLASSIC_MENU[3]?.items)).toEqual([
-      ['Sales', 'S', [['Invoice Print', 'P', '/invoices'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report']]],
+      ['Sales', 'S', [['Invoice Print', 'P', '/invoice-print'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report']]],
       ['Payment', 'P', [['Payment Register', 'R', '/reports/payment-register'], ['Payment Pending', 'P', '/reports/payment-pending'], ['Payment Reg - Invoice', 'I', '/reports/payment-invoice']]],
-      ['Delivery Challan', 'D', [['DC Register', 'R', '/reports/dc-register']]],
+      ['Delivery Challan', 'D', [['DC Print', 'D', '/dc-print'], ['DC Register', 'R', '/reports/dc-register']]],
       ['GSTR-1', 'G', '/gstr1'],
       ['Excel Books', 'E', '/books'],
     ]);
@@ -61,9 +61,10 @@ describe('the Classic menu bar', () => {
     for (const href of hrefs) expect(existsSync(pageOf(href)), href).toBe(true);
   });
 
-  it('reaches every page of the menu, so Classic hides nothing: Quotes alone is only on the More page (the owner, 10 Dec 2026: as in Durga)', () => {
+  it('reaches the menu pages, with Bills linked from Invoice Print and Quotes on More', () => {
     const reached = new Set(hrefs.map(pageOf));
-    expect(MENU.flatMap((group) => group.entries).map(({ href }) => href).filter((href) => !reached.has(pageOf(href)))).toEqual(['/quotes']);
+    expect(MENU.flatMap((group) => group.entries).map(({ href }) => href).filter((href) => !reached.has(pageOf(href)))).toEqual(['/invoices', '/quotes']);
+    expect(hrefs).toContain('/invoice-print'); // its real Bill list link is covered in print-batch-form.test.ts
     expect(hrefs).toContain('/more');
   });
 

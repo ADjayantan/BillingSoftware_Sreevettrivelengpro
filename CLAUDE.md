@@ -240,6 +240,12 @@ Its frame and screens went on 8 Dec 2026 (Durga everywhere, below). What stays: 
 - Dexie holds only drafts, the sync queue and a small master-data cache — never invoice history or PDFs. Paginate lists server-side (≤ 50 rows).
 - Service worker caches the app shell + static assets only; data is network-first.
 
+## Batch Invoice / DC printing (`specs/durga-batch-print-plan.md`)
+- `/invoice-print` and `/dc-print` show Durga's From–To screens. `print-batch-form.ts` is pure; `print-batch.ts` reads with the signed-in client, validates both ends, financial year and invoice type, and bounds the range at 100 documents before loading drawings.
+- The selected range uses the existing UUID print path with `batchTo=<last uuid>` (and `challan=1` for DCs), so the installed PC app needs no new bridge or installer. All copies/pages of each numbered document stay together in one packet and print job; keys include each document ID.
+- Regular and labour choices are separate. Cancelled entries stay in the range with the existing CANCELLED stamp. Job-work DCs still use the bill's return drawings. Explicit copy types add Duplicate, Triplicate and Extra Copy; existing Original and All copies are unchanged.
+- An explicit Print uses `auto=1`, consumed before the job is sent. Refreshing, or choosing another paper/copy, never prints by itself. All print arithmetic remains in the existing drawing/billing modules.
+
 ## Conventions
 - TypeScript `strict` + `noUncheckedIndexedAccess`; no `any`, no unexplained `!`. Types inferred from Zod (`z.infer`) or generated Supabase types.
 - Files kebab-case, components PascalCase, DB columns snake_case. Comments explain *why*, not what.

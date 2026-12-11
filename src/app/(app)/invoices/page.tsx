@@ -41,6 +41,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <>
       {customer ? <Trail steps={[['/home', 'Home'], ['/invoices', 'Bills']]} here={customer} /> : null}
       <PageHead title={customer ?? 'Bills'} note={`${shown.bills} bill${shown.bills === 1 ? '' : 's'} · ${formatRupees(decimalToPaise(shown.total))}${month ? ` · ${monthName(`${month}-01`)}` : ''}`}>
+        <Link href="/invoice-print" prefetch={false} className="btn"><Icon name="print" />Invoice Print</Link>
         {customer ? <Link href={link({ customer: '' })} prefetch={false} className="btn">All customers</Link> : null}
       </PageHead>
       <div className="xl:grid xl:grid-cols-[196px_minmax(0,1fr)] xl:gap-11">

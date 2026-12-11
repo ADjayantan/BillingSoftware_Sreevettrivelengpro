@@ -6,6 +6,8 @@ The owner, 10 Dec 2026 (in Tamil): check once more; **everything is to be as in 
 
 **In short.** Durga's menu has 32 places that open something (Exit apart). On 10 December **5 were there as in Durga, 16 partly, 11 not at all**; with part 1 of the order below (migration 017, built 10 and 11 December: Customer Order, Delivery Challan, the whole Sales Invoice) it is **8, 13 and 11**. The rows of part 1 say so.
 
+**11 December build:** Invoice Print and DC Print by From and To are built and checked (`specs/durga-batch-print-plan.md`); the owner approved commit, push and deployment. With those two screens the built count is **10 as in Durga, 11 partly, 11 not yet**. Check the deployment record for the live version. The pending reports of part 2 remain to be built.
+
 **What could not be checked:** the paper of Durga's reports. The description names their Crystal layouts but not what stands on them, so the columns of StudFlow's printed reports are its own. A photo of one printed page of each would settle it.
 
 ## Durga's menu, place by place
@@ -33,7 +35,7 @@ The owner, 10 Dec 2026 (in Tamil): check once more; **everything is to be as in 
 | Customer Order | ✓ | part 1 (`/orders`); quotations stay on More |
 | Delivery Challan | ✓ | part 1: made before its bill; the vehicle, the driver and "where it is" stay, behind a button |
 | **Transaction - Reports** | | |
-| Sales › Invoice Print | ◐ | opens the list of bills: one bill at a time; no From and To; "all copies" or the first only |
+| Sales › Invoice Print | ✓ built | From and To, REGULAR/LABOUR, copy type, A4/A5, Screen and one Print job; up to 100 |
 | Sales › Sales Register | ✓ | |
 | Sales › Sales Report | ✓ | |
 | Sales › Sales Invoice Pending | ✗ | part 2 (the challan before its bill is there now) |
@@ -44,7 +46,7 @@ The owner, 10 Dec 2026 (in Tamil): check once more; **everything is to be as in 
 | Payment › Payment Reg - Invoice | ◐ | PURCHASE |
 | Customer Order › Order Register | ✗ | part 2 (Customer Order is there now) |
 | Customer Order › Order Pending | ✗ | part 2 (Customer Order is there now) |
-| Delivery Challan › DC Print | ◐ | a challan prints from its own screen, one at a time; no From and To |
+| Delivery Challan › DC Print | ✓ built | From and To on Durga's cyan band, copies, A4/A5, Screen and one Print job; up to 100 |
 | Delivery Challan › DC Register | ◐ | ORDER MODE (part 2) |
 | Production › Stock Ledger | ✗ | needs stock |
 | **The rest of the bar** | | |

@@ -71,6 +71,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
           { label: 'Invoice Print', key: 'P', href: '/invoice-print' },
           { label: 'Sales Register', key: 'R', href: '/reports/sales-register' },
           { label: 'Sales Report', key: 'S', href: '/reports/sales-report' },
+          { label: 'Sales Invoice Pending', key: 'D', href: '/reports/sales-invoice-pending' },
         ],
       },
       {
@@ -81,6 +82,14 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
           { label: 'Payment Pending', key: 'P', href: '/reports/payment-pending' },
           // Durga gives these two no letter.
           { label: 'Payment Reg - Invoice', key: 'I', href: '/reports/payment-invoice' },
+        ],
+      },
+      {
+        label: 'Customer Order',
+        key: 'O',
+        items: [
+          { label: 'Order Register', key: 'R', href: '/reports/order-register' },
+          { label: 'Order Pending', key: 'P', href: '/reports/order-pending' },
         ],
       },
       { label: 'Delivery Challan', key: 'D', items: [{ label: 'DC Print', key: 'D', href: '/dc-print' }, { label: 'DC Register', key: 'R', href: '/reports/dc-register' }] },

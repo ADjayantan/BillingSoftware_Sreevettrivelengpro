@@ -1576,6 +1576,10 @@ body {
     flex: 1 1 50rem;
     grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
   }
+  .crpt-dates {
+    grid-template-columns: repeat(2, auto minmax(0, 15rem));
+    justify-content: center;
+  }
   .crpt .cfield {
     @apply w-full;
   }

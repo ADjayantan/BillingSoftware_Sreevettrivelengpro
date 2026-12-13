@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
 import { Pill } from '@/components/pill';
@@ -16,10 +16,10 @@ import {
   SUPPLIER_CATEGORY_LABELS,
   type ExpenseCategory,
   type ExpensePaymentMode,
-  type ExpenseRow,
   type SupplierCategory,
-  type SupplierRow,
-} from '@/lib/schemas/expenses';
+} from '@/lib/expense-words';
+import type { expenseFigures } from '@/lib/expense-figures';
+import type { ExpenseRow, SupplierRow } from '@/lib/schemas/expenses';
 
 const MODE_LABELS: Record<ExpensePaymentMode, string> = {
   bank_transfer: 'Bank transfer',
@@ -30,21 +30,23 @@ const MODE_LABELS: Record<ExpensePaymentMode, string> = {
 };
 
 export function ExpensesScreen({
-  initialExpenses,
-  initialSuppliers,
+  expenses,
+  suppliers,
+  figures,
+  pager,
   today,
   startOpen,
 }: {
-  initialExpenses: ExpenseRow[];
-  initialSuppliers: SupplierRow[];
+  expenses: ExpenseRow[];
+  suppliers: SupplierRow[];
+  figures: ReturnType<typeof expenseFigures>;
+  pager: ReactNode;
   today: string;
   startOpen: boolean;
 }) {
   const router = useRouter();
-  const [expenses, setExpenses] = useState<ExpenseRow[]>(initialExpenses);
-  const [suppliers, setSuppliers] = useState<SupplierRow[]>(initialSuppliers);
   const [tab, setTab] = useState<'expenses' | 'suppliers'>('expenses');
-  const [openExpenseForm, setOpenExpenseForm] = useState<boolean>(startOpen || initialExpenses.length === 0);
+  const [openExpenseForm, setOpenExpenseForm] = useState<boolean>(startOpen || figures.count === 0);
   const [openSupplierForm, setOpenSupplierForm] = useState<boolean>(false);
 
   // Expense form state
@@ -81,7 +83,7 @@ export function ExpensesScreen({
   function onPickSupplier(id: string): void {
     setSupplierId(id);
     const found = suppliers.find((s) => s.id === id);
-    if (found) setSupplierName(found.name);
+    setSupplierName(found?.name ?? '');
   }
 
   async function saveExpense(event: FormEvent): Promise<void> {
@@ -110,7 +112,6 @@ export function ExpensesScreen({
       setError(res.message);
       return;
     }
-    setExpenses((old) => [res.data, ...old]);
     setDescription('');
     setBillNo('');
     setMaterialGrade('');
@@ -141,7 +142,6 @@ export function ExpensesScreen({
       setError(res.message);
       return;
     }
-    setSuppliers((old) => [...old, res.data].sort((a, b) => a.name.localeCompare(b.name)));
     setSupplierId(res.data.id);
     setSupplierName(res.data.name);
     setNewSupName('');
@@ -163,22 +163,11 @@ export function ExpensesScreen({
       setError(res.message);
       return;
     }
-    setExpenses((old) => old.map((e) => (e.id === expense.id ? res.data : e)));
     setBanner(`Marked ${expense.description} as paid.`);
     router.refresh();
   }
 
-  const totalPaise = expenses.reduce((acc, e) => acc + decimalToPaise(e.total_amount), 0);
-  const rawMaterialPaise = expenses
-    .filter((e) => e.category === 'raw_material')
-    .reduce((acc, e) => acc + decimalToPaise(e.total_amount), 0);
-  const rawMaterialKg = expenses
-    .filter((e) => e.category === 'raw_material' && e.weight_kg)
-    .reduce((acc, e) => acc + Number(e.weight_kg ?? 0), 0);
-  const inputGstPaise = expenses.reduce((acc, e) => acc + decimalToPaise(e.gst_amount), 0);
-  const unpaidPaise = expenses
-    .filter((e) => e.payment_status === 'unpaid')
-    .reduce((acc, e) => acc + decimalToPaise(e.total_amount), 0);
+  const { totalPaise, rawMaterialPaise, rawMaterialKg, inputGstPaise, unpaidPaise } = figures;
 
   return (
     <div className="grid gap-6">
@@ -186,13 +175,13 @@ export function ExpensesScreen({
         <div className="card p-4">
           <p className="small-head">Total expenses</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{formatInr(totalPaise)}</p>
-          <p className="mt-0.5 text-[13.5px] text-muted">{expenses.length} entries recorded</p>
+          <p className="mt-0.5 text-[13.5px] text-muted">{figures.count} entries recorded</p>
         </div>
         <div className="card p-4">
           <p className="small-head">Raw material bought</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{formatInr(rawMaterialPaise)}</p>
           <p className="mt-0.5 text-[13.5px] text-muted">
-            {rawMaterialKg > 0 ? `${rawMaterialKg.toFixed(1)} kg steel rods` : 'Steel & rod purchases'}
+            {rawMaterialKg !== '0' ? `${rawMaterialKg} kg steel rods` : 'Steel & rod purchases'}
           </p>
         </div>
         <div className="card p-4">
@@ -206,7 +195,7 @@ export function ExpensesScreen({
             {formatInr(unpaidPaise)}
           </p>
           <p className="mt-0.5 text-[13.5px] text-muted">
-            {expenses.filter((e) => e.payment_status === 'unpaid').length} bills to pay
+            {figures.unpaidCount} bills to pay
           </p>
         </div>
       </section>
@@ -220,7 +209,7 @@ export function ExpensesScreen({
               tab === 'expenses' ? 'bg-slate text-white' : 'text-ink-2 hover:bg-soft'
             }`}
           >
-            Expenses & Purchases ({expenses.length})
+            Expenses & Purchases ({figures.count})
           </button>
           <button
             type="button"
@@ -515,6 +504,7 @@ export function ExpensesScreen({
               </tbody>
             </table>
           )}
+          {pager}
         </section>
       ) : (
         <section aria-label="Suppliers list" className="card overflow-x-auto p-5">

@@ -341,6 +341,25 @@ export function sumPaise(values: readonly number[]): number {
   return toSafeNumber(values.reduce((sum, value) => sum + BigInt(value), 0n), 'sum');
 }
 
+/** Match the six decimal places in order, DC and invoice lines before displaying any quantity. */
+function quantitySum(values: readonly string[]): bigint {
+  return values.reduce((sum, value) => {
+    const { n, d } = parseDecimal(value, 'quantity');
+    if (d > MICRO) fail('quantity has more than six decimal places');
+    return sum + n * (MICRO / d);
+  }, 0n);
+}
+
+export function sumQuantity(values: readonly string[]): string {
+  return plainDecimal(quantitySum(values), 6);
+}
+
+export function pendingQuantity(quantity: string, taken: readonly string[]): string {
+  const left = quantitySum([quantity]) - quantitySum(taken);
+  if (left < 0n) fail('More goods were taken than the original quantity');
+  return plainDecimal(left, 6);
+}
+
 /** Adds kg strings exactly, to three decimals. */
 export function sumKg(values: readonly string[]): string {
   const grams = values.reduce((sum, value) => {

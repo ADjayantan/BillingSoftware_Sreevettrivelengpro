@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { body, must, parseRow, query, route } from '@/lib/api/http';
+import { sumPaise } from '@/lib/billing-math';
 import { EXPENSE_COLUMNS, listExpenses } from '@/lib/data';
 import { decimalToPaise, paiseToDecimal } from '@/lib/money';
 import { expenseInput, expenseRow } from '@/lib/schemas/expenses';
@@ -20,7 +21,7 @@ export const POST = route(async ({ request, supabase }) => {
   const input = await body(request, expenseInput);
   const taxablePaise = decimalToPaise(input.taxable_amount);
   const gstPaise = decimalToPaise(input.gst_amount);
-  const totalPaise = taxablePaise + gstPaise;
+  const totalPaise = sumPaise([taxablePaise, gstPaise]);
 
   const rows = must(
     await supabase

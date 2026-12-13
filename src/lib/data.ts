@@ -6,6 +6,7 @@ import { weightForPieces } from '@/lib/billing-math';
 import { seriesNumberOf } from '@/lib/entry-mode';
 import { trimZeros } from '@/lib/money';
 import { typedProductNo } from '@/lib/products';
+import { readTable } from '@/lib/read-all';
 import { bookMonthRow, type BookMonthRow } from '@/lib/schemas/books';
 import { PAGE_SIZE } from '@/lib/schemas/common';
 import * as h from '@/lib/schemas/home';
@@ -384,18 +385,22 @@ export async function getQuote(db: SupabaseClient, quoteId: string): Promise<q.Q
 }
 
 export async function listSuppliers(db: SupabaseClient): Promise<exp.SupplierRow[]> {
-  const rows = must(await db.from('suppliers').select(SUPPLIER_COLUMNS).eq('is_active', true).order('name').limit(200));
-  return parseRow(z.array(exp.supplierRow), rows);
+  const rows = await readTable(db, 'suppliers', SUPPLIER_COLUMNS, exp.supplierRow, (q) => q.eq('is_active', true));
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function listExpenses(db: SupabaseClient, month?: string, limit = 100): Promise<exp.ExpenseRow[]> {
-  let req = db.from('expenses').select(EXPENSE_COLUMNS).order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(limit);
-  if (month && /^\d{4}-\d{2}$/.test(month)) {
+/** Read in stable id order, then put the newest expense first for display. */
+export async function listExpenses(db: SupabaseClient, month?: string): Promise<exp.ExpenseRow[]> {
+  const schema = exp.expenseRow.extend({ created_at: z.string() })
+    .transform(({ created_at, ...expense }) => ({ created_at, expense }));
+  const rows = await readTable(db, 'expenses', EXPENSE_COLUMNS + ',created_at', schema, (req) => {
+    if (!month) return req;
     const start = `${month}-01`;
     const next = new Date(`${start}T00:00:00Z`);
     next.setUTCMonth(next.getUTCMonth() + 1, 0);
     const end = next.toISOString().slice(0, 10);
-    req = req.gte('expense_date', start).lte('expense_date', end);
-  }
-  return parseRow(z.array(exp.expenseRow), must(await req));
+    return req.gte('expense_date', start).lte('expense_date', end);
+  });
+  rows.sort((a, b) => b.expense.expense_date.localeCompare(a.expense.expense_date) || b.created_at.localeCompare(a.created_at));
+  return rows.map(({ expense }) => expense);
 }

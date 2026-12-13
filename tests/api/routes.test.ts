@@ -566,6 +566,48 @@ describe('billing', () => {
 });
 
 describe('quotations, GSTR-1 auditor exports, and expenses & suppliers', () => {
+  const quoteLine = { description: 'Test stud', hsn_sac: '7318', billing_unit: 'pcs', quantity: '1', rate: '100', gst_rate: '18' };
+  const makeQuote = async (extra: Record<string, unknown>) => {
+    const quotes = await import('@/app/api/quotes/route');
+    const reply = await call(quotes.POST, { json: {
+      customer_id: md.tnCustomerId, quote_date: '2026-11-20', valid_until: '2026-12-05',
+      lines: [quoteLine], packing: '10', freight: '20', ...extra,
+    } });
+    expect(reply.status).toBe(201);
+    return reply.data.id as string;
+  };
+  const convert = async (id: string) => call((await import('@/app/api/quotes/[id]/convert/route')).POST, { method: 'POST', params: { id } });
+
+  it.each([
+    { kind: 'mixed rates', extra: { lines: [quoteLine, { ...quoteLine, description: 'Other goods', gst_rate: '5' }] }, paise: 25800 },
+    { kind: 'untaxed freight', extra: { delivery_taxable: false }, paise: 15000 },
+    { kind: 'buyer pays freight', extra: { freight_paid_by: 'buyer_to_pay' }, paise: 13000 },
+  ])('keeps packing and freight on conversion with $kind', async ({ extra, paise }) => {
+    const quoteId = await makeQuote({ ...extra, expected_total_paise: paise });
+    const issued = await convert(quoteId);
+    expect(issued.status).toBe(201);
+    const { rows } = await db.query(`select i.grand_total = q.grand_total as agrees, d.freight_amount::text as freight,
+        q.packing_charge::text as packing, q.delivery_charge::text as delivery
+      from public.quotes q join public.invoices i on i.id = q.converted_invoice_id
+      join public.deliveries d on d.invoice_id = i.id where q.id = $1`, [quoteId]);
+    expect(rows).toEqual([{ agrees: true, freight: '20.00', packing: '10.00', delivery: '20.00' }]);
+  });
+
+  it('refuses to issue a bill if an old quote is missing charges, even below one rupee', async () => {
+    const id = await makeQuote({ packing: '0.10', freight: '0', expected_total_paise: 11800 });
+    await db.query('update public.quotes set packing_charge = 0 where id = $1', [id]);
+    expect(await convert(id)).toMatchObject({ status: 409, error: { code: 'TOTAL_CHANGED' } });
+    expect((await db.query('select id from public.invoices where client_temp_id = $1', ['OFFLINE-' + id])).rows).toEqual([]);
+  });
+
+  it('converts a full-length quotation note without losing text or exceeding the invoice limit', async () => {
+    const notes = 'A'.repeat(1000);
+    const id = await makeQuote({ notes, packing: '0', freight: '0', expected_total_paise: 11800 });
+    const issued = await convert(id);
+    expect(issued.status).toBe(201);
+    expect((await db.query('select notes from public.invoices where id = $1', [issued.data.invoice_id])).rows).toEqual([{ notes }]);
+  });
+
   it('creates a quotation, converts it to a tax invoice in 1 click (idempotently), and handles cancellation', async () => {
     const quotesRoute = await import('@/app/api/quotes/route');
     const oneQuote = await import('@/app/api/quotes/[id]/route');
@@ -728,5 +770,33 @@ describe('quotations, GSTR-1 auditor exports, and expenses & suppliers', () => {
 
     const list = await call(expensesRoute.GET, { search: '?month=2026-11' });
     expect((list.data as unknown as unknown[]).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the oldest unpaid purchase when the month exceeds the server row limit', async () => {
+    await db.exec(`
+      insert into public.expenses (expense_date, category, description, weight_kg, taxable_amount, gst_amount, total_amount, payment_status)
+      select date '2026-10-01' + (case when n = 1 then 0 else 1 end), 'raw_material', 'Rod ' || n,
+             0.001, 1.00, 0.18, 1.18, case when n = 1 then 'unpaid' else 'paid' end
+      from generate_series(1, 1001) n`);
+    const route = await import('@/app/api/expenses/route');
+    const result = await call(route.GET, { search: '?month=2026-10' });
+    const rows = result.data as unknown as import('@/lib/schemas/expenses').ExpenseRow[];
+    expect(rows).toHaveLength(1001);
+    expect(rows.at(-1)).toMatchObject({ description: 'Rod 1', payment_status: 'unpaid' });
+    expect(rows[0]).not.toHaveProperty('created_at');
+    const { expenseFigures } = await import('@/lib/expense-figures');
+    expect(expenseFigures(rows)).toEqual({
+      count: 1001, totalPaise: 118118, inputGstPaise: 18018, rawMaterialPaise: 118118, rawMaterialKg: '1.001',
+      unpaidCount: 1, unpaidPaise: 118,
+    });
+  });
+
+  it('lists every active supplier past the old limit of 200', async () => {
+    await db.exec(`insert into public.suppliers (name, is_active)
+      select 'Test supplier ' || n, n <> 202 from generate_series(1, 202) n`);
+    const route = await import('@/app/api/suppliers/route');
+    const rows = (await call(route.GET)).data as unknown as { name: string }[];
+    expect(rows.filter((row) => row.name.startsWith('Test supplier '))).toHaveLength(201);
+    expect(rows.some((row) => row.name === 'Test supplier 202')).toBe(false);
   });
 });

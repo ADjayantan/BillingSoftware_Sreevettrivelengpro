@@ -66,12 +66,15 @@ const indian = (decimal) => {
 const dayBack = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 
 const F = '.crpt';
-/** Durga's eight report screens (report-words.ts): how her menus reach each, and what it shows. */
+/** The report screens in report-words.ts, their menu keys and what each shows. */
 const SCREENS = [
   { name: 'item-master', label: 'Item Master Report', alts: 1, keys: ['i'], look: 'plain', heading: '', buttons: ['Screen', 'Print'] },
   { name: 'party-master', label: 'Party Master Report', alts: 1, keys: ['p'], look: 'plain', heading: 'PARTY MASTER REPORT', buttons: ['Screen', 'Print'] },
   { name: 'sales-register', label: 'Sales Register', alts: 2, keys: ['s', 'r'], look: 'band', heading: 'SALES REGISTER REPORT (BILL STATEMENT)', buttons: ['Screen', 'Print'] },
   { name: 'sales-report', label: 'Sales Report', alts: 2, keys: ['s', 's'], look: 'band', heading: 'SALES REPORT', buttons: ['Screen', 'Print'] },
+  { name: 'sales-invoice-pending', label: 'Sales Invoice Pending', alts: 2, keys: ['s', 'd'], look: 'band', heading: 'SALES INVOICE PENDING (DC) REPORT', buttons: ['Screen', 'Print'] },
+  { name: 'order-register', label: 'Order Register', alts: 2, keys: ['o', 'r'], look: 'band', heading: 'CUSTOMER ORDER REGISTER', buttons: ['Screen', 'Print'] },
+  { name: 'order-pending', label: 'Order Pending', alts: 2, keys: ['o', 'p'], look: 'band', heading: 'CUSTOMER ORDER PENDING REPORT', buttons: ['Screen', 'Print'] },
   { name: 'payment-register', label: 'Payment Register', alts: 2, keys: ['p', 'r'], look: 'band', heading: '', buttons: ['Screen', 'Print', 'Exit'] },
   { name: 'payment-pending', label: 'Payment Pending', alts: 2, keys: ['p', 'p'], look: 'band', heading: '', buttons: ['Screen', 'Print', 'PDF', 'Exit'] },
   { name: 'payment-invoice', label: 'Payment Register, Invoice Wise', alts: 2, keys: ['p', 'i'], look: 'band', heading: 'PAYMENT REGISTER INVOICE WISE REPORT', buttons: ['Screen', 'Print', 'Exit'] },
@@ -168,7 +171,8 @@ try {
     check((await look()) === screen.look, `${screen.label}: Durga's ${screen.look === 'band' ? 'lavender band' : 'plain window'}`);
     check((await heading()) === screen.heading, `${screen.label}: its title ${screen.heading ? `"${screen.heading}"` : 'none, as Durga'} (${await heading()})`);
     check(eq(await buttons(), screen.buttons), `${screen.label}: buttons ${(await buttons()).join(', ')}`);
-    check(await until(`['for', 'mode'].includes(document.activeElement?.dataset.box)`), `${screen.label}: the cursor starts on the first box (${await at()})`);
+    const first = screen.name === 'sales-invoice-pending' ? ['from'] : ['for', 'mode'];
+    check(await until(`${JSON.stringify(first)}.includes(document.activeElement?.dataset.box)`), `${screen.label}: the cursor starts on the first box (${await at()})`);
     await picture(`report-${screen.name}-1366`);
   }
 
@@ -295,6 +299,40 @@ try {
   const challans = (await sql(`select dc_no from public.deliveries where dc_no is not null and dc_date between '${month}' and '${today}' order by dc_seq`)).map((row) => row.dc_no);
   drawn = await texts();
   check(challans.length > 2 && challans.every((no) => drawn.includes(no)), `every challan of the dates: ${challans.length}`);
+
+  await setBox('#r-for', 'ORDER MODE');
+  check(await until("document.querySelector('#r-from').options?.length === 2"), 'From and To offer both modes');
+  await setBox('#r-from', 'ORDER');
+  check(await screenIt(), 'DC Register for ORDER only');
+  drawn = await texts();
+  check(drawn.includes('150') && !drawn.includes('320'), 'shows the order DC without the direct DC');
+  await picture('report-dc-register-order-mode-1366');
+
+  await open('order-register');
+  await setBox('#r-from', month);
+  check(await screenIt(), 'Order Register by date');
+  const [orders] = await sql(`select sum(net_amount)::text as total from public.customer_orders where order_date between '${month}' and '${today}'`);
+  check((await texts()).includes(indian(orders.total)), 'the order total agrees with the database');
+  await picture('report-order-register-shown-1366');
+  await setBox('#r-for', 'ORDER NO');
+  check(await until("document.querySelector('#r-from').options?.length === 3"), 'ORDER NO offers all three orders');
+  await setBox('#r-to', await page.run("document.querySelector('#r-from').value"));
+  check(await screenIt() && (await texts()).includes('Orders: 1'), 'Order Register for just one number');
+
+  await open('order-pending');
+  await setBox('#r-from', month);
+  check(await screenIt(), 'Order Pending by date');
+  drawn = await texts();
+  check(drawn.includes('PO/1187') && drawn.includes('350'), '500 ordered, 150 sent, 350 left');
+  await picture('report-order-pending-shown-1366');
+
+  await open('sales-invoice-pending');
+  check(await page.run("!document.querySelector('#r-for')"), 'Sales Invoice Pending has dates only');
+  await setBox('#r-from', month);
+  check(await screenIt(), 'Sales Invoice Pending by DC date');
+  drawn = await texts();
+  check(drawn.includes('PO/1187') && drawn.includes('150') && drawn.includes('NC/55'), 'shows the unbilled DC goods');
+  await picture('report-sales-invoice-pending-shown-1366');
 
   await open('payment-register');
   await setBox('#r-from', month);

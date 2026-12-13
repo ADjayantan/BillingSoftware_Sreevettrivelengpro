@@ -3,16 +3,18 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ApiError } from '@/lib/api/http';
 import { getCompany } from '@/lib/data';
 import { financialYear } from '@/lib/india';
+import { CHARGE_LINES } from '@/lib/print-documents';
 import * as read from '@/lib/report-data';
 import { durgaDate, type ReportDoc } from '@/lib/report-doc';
 import { formProblem, type InvoiceForm, type PendingForm, type RangeForm, type ReportForm } from '@/lib/report-form';
 import { itemMaster, partyMaster } from '@/lib/report-masters';
 import { paymentInvoiceWise, paymentPending, paymentRegister, type PaymentsBy } from '@/lib/report-money';
+import { orderRegister, pendingGoods, sortedOrders } from '@/lib/report-orders';
 import { byText, compareBy, itemName, pickRange, type ReportHead } from '@/lib/report-rows';
 import { dcRegister, salesRegister, salesReport, type BillsBy, type LinesBy } from '@/lib/report-sales';
 import { BILL_KINDS, REPORT_SAY, REPORTS, type Choice, type ListName, type ReportFor, type ReportName } from '@/lib/report-words';
 import type { StudItem } from '@/lib/schemas/masters';
-import type { ReportBill, ReportChallan, ReportParty, ReportReceipt } from '@/lib/schemas/reports';
+import type { ReportBill, ReportChallan, ReportOrder, ReportParty, ReportReceipt } from '@/lib/schemas/reports';
 
 /*
  * Durga's reports on the server (specs/durga-report-plan.md): the drop-downs, and a report from the
@@ -35,6 +37,8 @@ function check(name: ReportName, form: ReportForm, choices: readonly Choice[] = 
 const billChoice = (bill: ReportBill): Choice => ({ id: bill.id, code: bill.invoice_no, name: durgaDate(bill.invoice_date) });
 const challanChoice = (challan: ReportChallan): Choice => ({ id: challan.id, code: challan.dc_no, name: durgaDate(challan.dc_date) });
 const receiptChoice = (receipt: ReportReceipt): Choice => ({ id: receipt.id, code: receipt.receipt_no, name: durgaDate(receipt.received_on) });
+const orderChoice = (order: ReportOrder): Choice => ({ id: order.id, code: order.order_no, name: durgaDate(order.order_date) });
+const modes: Choice[] = ['DIRECT', 'ORDER'].map((id) => ({ id, code: id, name: id }));
 const partyChoice = (party: ReportParty): Choice => ({ id: party.id, code: party.party_code, name: party.name });
 const itemChoice = (product: StudItem): Choice => ({ id: product.id, code: product.sku_code, name: itemName(product) });
 
@@ -47,6 +51,8 @@ const yearChallans = async (db: SupabaseClient, year: string): Promise<ReportCha
   (await read.challans(db, ofYear(year))).sort(compareBy((challan) => challan.dc_seq));
 const yearReceipts = async (db: SupabaseClient, year: string): Promise<ReportReceipt[]> =>
   (await read.receipts(db, ofYear(year))).sort(compareBy((receipt) => receipt.receipt_seq));
+const yearOrders = async (db: SupabaseClient, year: string): Promise<ReportOrder[]> =>
+  (await read.orders(db, ofYear(year))).sort(compareBy((order) => order.order_seq));
 
 /** Parties by code, or by name (two of one name by their codes). */
 const partiesBy = (parties: readonly ReportParty[], list: ListName | undefined): ReportParty[] =>
@@ -62,6 +68,10 @@ export async function reportChoices(db: SupabaseClient, list: ListName, today: s
       return (await yearBills(db, year)).map(billChoice);
     case 'challans':
       return (await yearChallans(db, year)).map(challanChoice);
+    case 'orders':
+      return (await yearOrders(db, year)).map(orderChoice);
+    case 'order-modes':
+      return modes;
     case 'receipts':
       return (await yearReceipts(db, year)).map(receiptChoice);
     case 'parties-code':
@@ -147,12 +157,42 @@ async function rangeReport(db: SupabaseClient, name: ReportName, form: RangeForm
         .filter((line) => kept === null || (line.stud_item_id !== null && kept.has(line.stud_item_id)));
       return salesReport({ head: head(scope), bills, lines, parties: order, products, by: linesBy(option) });
     }
+    case 'order-register':
+    case 'order-pending': {
+      let picked: Picked<ReportOrder>;
+      if (option.details === 'date') {
+        picked = { rows: await read.orders(db, between('order_date', form.from, form.to)), scope: dated(option.label, form.from, form.to) };
+      } else if (option.list === 'orders') {
+        picked = yearly(fromTo(name, form, option, await yearOrders(db, year), orderChoice));
+      } else {
+        const { ids, scope } = pickParties();
+        picked = { rows: (await yearOrders(db, year)).filter((o) => ids.has(o.customer_id)), scope };
+      }
+      const by = billsBy(option);
+      const sorted = sortedOrders(picked.rows, by, order);
+      if (name === 'order-register') return orderRegister(head(picked.scope), sorted, order, by);
+      const who = new Map(order.map((party) => [party.id, party.name]));
+      const papers = sorted.map((o) => ({ id: o.id, no: o.order_no, date: o.order_date, party: who.get(o.customer_id) ?? '' }));
+      return pendingGoods(name, head(picked.scope), papers, await read.movements(db, 'ORDER', papers.map((p) => p.id)));
+    }
+    case 'sales-invoice-pending': {
+      const period = between('dc_date', form.from, form.to);
+      const open = await read.challans(db, (q) => period(q).is('invoice_id', null).is('cancelled_at', null));
+      const papers = open.sort(compareBy((dc) => dc.dc_date, (dc) => dc.dc_seq))
+        .map((dc) => ({ id: dc.id, no: dc.dc_no, date: dc.dc_date, party: dc.customer_snapshot?.name ?? '' }));
+      return pendingGoods(name, head(dated(option.label, form.from, form.to)), papers, await read.movements(db, 'DC', papers.map((p) => p.id)));
+    }
     case 'dc-register': {
       let picked: Picked<ReportChallan>;
+      let mode: string | undefined;
       if (option.details === 'date') picked = { rows: await read.challans(db, between('dc_date', form.from, form.to)), scope: dated(option.label, form.from, form.to) };
       else if (option.list === 'challans') picked = yearly(fromTo(name, form, option, await yearChallans(db, year), challanChoice));
-      else picked = { rows: await yearChallans(db, year), scope: '' };
-      const goods = await read.sentOn(db, picked.rows.flatMap((challan) => (challan.invoice_id === null ? [challan.id] : [])));
+      else if (option.list === 'order-modes') {
+        const selected = yearly(fromTo(name, form, option, modes, (entry) => entry));
+        if (selected.rows.length === 1) mode = selected.rows[0]?.id;
+        picked = { rows: await yearChallans(db, year), scope: selected.scope };
+      } else picked = { rows: await yearChallans(db, year), scope: '' };
+      const goods = await read.sentOn(db, picked.rows.flatMap((challan) => (challan.invoice_id === null ? [challan.id] : [])), mode);
       const billed = await read.billedFrom(db, goods.map((line) => line.id));
       const bills = await read.billsIn(db, [...picked.rows.flatMap((challan) => challan.invoice_id ?? []), ...billed.map((line) => line.invoice_id)]);
       if (isParties(option)) {
@@ -161,7 +201,13 @@ async function rangeReport(db: SupabaseClient, name: ReportName, form: RangeForm
         picked = { rows: picked.rows.filter((challan) => ids.has(challan.customer_id ?? buyer.get(challan.invoice_id ?? '') ?? '')), scope };
       }
       const own = new Set(picked.rows.map((challan) => challan.invoice_id));
-      const lines = await read.linesOf(db, bills.filter((bill) => live(bill) && own.has(bill.id)).map((bill) => bill.id));
+      const lines = await read.linesOf(db, bills.filter((bill) => own.has(bill.id)).map((bill) => bill.id), mode);
+      if (mode) {
+        // Filter quantities and linked invoice numbers as well as the DC itself on mixed challans.
+        const dcIds = new Set(goods.map((line) => line.delivery_id));
+        const billIds = new Set(lines.filter((line) => !CHARGE_LINES.has(line.description)).map((line) => line.invoice_id));
+        picked.rows = picked.rows.filter((dc) => dc.invoice_id === null ? dcIds.has(dc.id) : billIds.has(dc.invoice_id));
+      }
       return dcRegister({ head: head(picked.scope), challans: picked.rows, bills, lines, goods, billed, parties: order, by: billsBy(option) });
     }
     case 'payment-register': {

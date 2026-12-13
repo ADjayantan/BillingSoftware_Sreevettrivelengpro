@@ -35,7 +35,8 @@ export type ReportForm = RangeForm | PendingForm | InvoiceForm;
 
 const optionOf = (name: ReportName, label: string): ReportFor | undefined => REPORTS[name].reportFor.find((option) => option.label === label);
 const monthStart = (today: string): string => `${today.slice(0, 8)}01`;
-const isDate = (text: string): boolean => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text);
+const isDate = (text: string): boolean =>
+  /^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text) && new Date(text).toISOString().slice(0, 10) === text;
 
 /** The list a choice of Report For takes its From and To from, if any. */
 export const listOf = (name: ReportName, label: string): ListName | null => optionOf(name, label)?.list ?? null;

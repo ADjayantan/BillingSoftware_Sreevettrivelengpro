@@ -17,11 +17,12 @@ const TODAY = '2026-11-23';
 let db: PGlite;
 let md: MasterData;
 let actor: Actor = ACTORS.staff;
+let maxRows = 1000;
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => {
     const client = createSupabase('http://localhost', 'sb_publishable_test', {
-      global: { fetch: pgliteFetch(db, () => actor) },
+      global: { fetch: pgliteFetch(db, () => actor, maxRows) },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     client.auth.getClaims = (async () => ({ data: { claims: {} }, error: null })) as unknown as typeof client.auth.getClaims;
@@ -358,6 +359,85 @@ describe('a challan that was billed', () => {
     await bill(annai, '2026-11-23', 0.75, { items: [line] });
     const doc = await report('dc-register', inMonth('DC DATE'));
     expect(doc.rows.find((row) => row.cells[1] === 'DC/26-27/0002')?.cells.slice(5)).toEqual(['INV/26-27/0008', '', 'Own vehicle', '500', '']);
+  });
+});
+
+describe('orders, mixed challans and partial billing', () => {
+  const goods = (over: Payload = {}) => ({
+    stud_item_id: md.studItemId, description: 'M12 x 150 Stud', hsn_sac: '731815', billing_unit: 'pcs',
+    quantity: '1000', unit_rate: '1.50', line_total: '1500.00', ref_no: 'PO-1', ref_date: '2026-11-18', ...over,
+  });
+  async function order(customer: string) {
+    const payload = {
+      client_order_id: randomUUID(), order_date: '2026-11-20', customer_id: customer, gross_total: '1500.00',
+      discount_percent: '10', discount_amount: '150.00', cgst_percent: '9', sgst_percent: '9', igst_percent: '0',
+      cgst: '121.50', sgst: '121.50', igst: '0.00', other_charges: '0.00', round_off: '0.00', net_amount: '1593.00', lines: [goods()],
+    };
+    return (await queryAs<{ order_id: string; order_no: string }>(db, ACTORS.staff, 'select * from public.save_customer_order($1::jsonb)', [JSON.stringify(payload)]))[0]!;
+  }
+  const range = (label: string, from: string, to = from): ReportForm => ({ kind: 'range', for: label, from, to });
+  const pending = async (mode: string, source: string) =>
+    (await queryAs<{ pending: string }>(db, ACTORS.staff, 'select pending from public.pending_lines($1, $2, null) where source_id = $3', [annai, mode, source]))[0]?.pending;
+
+  it('pages past a one-row server limit and totals the order values for the chosen date, number or party', async () => {
+    const a = await order(annai);
+    const b = await order(kavin);
+    maxRows = 1;
+    try {
+      expect((await choices('orders')).map((row) => row.id)).toEqual([a.order_id, b.order_id]);
+      const doc = await report('order-register', inMonth('ORDER DATE'));
+      expect(grand(doc).slice(5)).toEqual(['3,000.00', '300.00', '243.00', '243.00', '0.00', '0.00', '0.00', '3,186.00']);
+      const one = await report('order-register', range('ORDER NO', b.order_id));
+      expect(one.rows[0]?.cells[1]).toBe(b.order_no);
+      expect(grand(one).at(-1)).toBe('1,593.00');
+      expect(groups(await report('order-register', range('PARTY NAME', annai)))).toEqual(['Annai Steels (A001)']);
+      expect((await report('order-pending', range('PARTY CODE', kavin))).notes[0]).toBe('Pending now: 1000 NOS, 0 KGS');
+      expect((await report('order-pending', inMonth('ORDER DATE'), ACTORS.stranger)).rows).toEqual([]);
+      expect(await choices('orders', ACTORS.stranger)).toEqual([]);
+      const pdf = await get(reportPath('order-register', inMonth('ORDER DATE'), 'pdf'));
+      expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    } finally {
+      maxRows = 1000;
+    }
+  });
+
+  it('deducts a DC once, keeps units separate and restores each balance on cancellation', async () => {
+    const a = await order(annai);
+    const item = (await db.query<{ id: string }>('select id from public.customer_order_items where order_id = $1', [a.order_id])).rows[0]!.id;
+    const payload = {
+      client_challan_id: randomUUID(), dc_date: '2026-11-22', customer_id: annai,
+      lines: [goods({ order_mode: 'ORDER', order_item_id: item, quantity: '400', line_total: '600.00' }),
+        goods({ billing_unit: 'kg', quantity: '0.230001', unit_rate: '100', line_total: '23.00' })],
+    };
+    const dc = (await queryAs<{ delivery_id: string; dc_no: string }>(db, ACTORS.staff, 'select * from public.save_challan($1::jsonb)', [JSON.stringify(payload)]))[0]!;
+    const sent = (await db.query<{ id: string }>('select id from public.delivery_items where delivery_id = $1 and order_item_id is not null', [dc.delivery_id])).rows[0]!.id;
+    const take = (mode: string, id: string) => bill(annai, TODAY, 0.15, { items: [goodsLine(md, {
+      qty_pieces: 100, total_weight_kg: null, unit_rate: '1.50', line_total: '150.00', cgst_amount: '13.50', sgst_amount: '13.50',
+      igst_amount: '0.00', order_mode: mode, source_id: id, ref_no: 'PO-1', ref_date: '2026-11-18',
+    })] });
+    await take('ORDER', item);
+    const invoice = await take('DC', sent);
+    const orderPending = async () => (await report('order-pending', range('ORDER NO', a.order_id))).rows[0]?.cells.slice(-3);
+    const dcPending = () => report('sales-invoice-pending', range('DC DATE', '2026-11-22'));
+    expect(await orderPending()).toEqual(['1000', '500', await pending('ORDER', item)]);
+    expect((await dcPending()).rows[0]?.cells.slice(-3)).toEqual(['400', '100', await pending('DC', sent)]);
+    expect((await dcPending()).notes[0]).toBe('Pending now: 300 NOS, 0.230001 KGS');
+    expect((await choices('order-modes')).map((x) => x.id)).toEqual(['DIRECT', 'ORDER']);
+    const filtered = async (mode: string) => (await report('dc-register', range('ORDER MODE', mode))).rows.find((row) => row.cells[1] === dc.dc_no)?.cells;
+    const fromOrder = await filtered('ORDER');
+    expect(fromOrder?.slice(-2)).toEqual(['400', '']);
+    expect(fromOrder?.[5]).toContain('INV/');
+    const direct = await filtered('DIRECT');
+    expect(direct?.[5]).toBe('');
+    expect(direct?.[8]).toBe('');
+    expect(direct?.[9]).toMatch(/^0\.23/);
+    expect((await get(reportPath('dc-register', range('ORDER MODE', 'ORDER', 'DIRECT')))).status).toBe(400);
+    await queryAs(db, ACTORS.staff, "update public.invoices set cancelled_at = now(), cancellation_reason = 'wrong entry' where id = $1", [invoice]);
+    expect((await dcPending()).notes[0]).toBe('Pending now: 400 NOS, 0.230001 KGS');
+    expect((await filtered('ORDER'))?.[5]).toBe('');
+    await queryAs(db, ACTORS.staff, 'select public.cancel_challan($1, $2)', [dc.delivery_id, 'wrong entry']);
+    expect((await dcPending()).rows).toEqual([]);
+    expect(await orderPending()).toEqual(['1000', '100', '900']);
   });
 });
 

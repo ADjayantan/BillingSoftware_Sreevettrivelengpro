@@ -45,8 +45,9 @@ describe('the Classic menu bar', () => {
       ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
     ]);
     expect(shape(CLASSIC_MENU[3]?.items)).toEqual([
-      ['Sales', 'S', [['Invoice Print', 'P', '/invoice-print'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report']]],
+      ['Sales', 'S', [['Invoice Print', 'P', '/invoice-print'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report'], ['Sales Invoice Pending', 'D', '/reports/sales-invoice-pending']]],
       ['Payment', 'P', [['Payment Register', 'R', '/reports/payment-register'], ['Payment Pending', 'P', '/reports/payment-pending'], ['Payment Reg - Invoice', 'I', '/reports/payment-invoice']]],
+      ['Customer Order', 'O', [['Order Register', 'R', '/reports/order-register'], ['Order Pending', 'P', '/reports/order-pending']]],
       ['Delivery Challan', 'D', [['DC Print', 'D', '/dc-print'], ['DC Register', 'R', '/reports/dc-register']]],
       ['GSTR-1', 'G', '/gstr1'],
       ['Excel Books', 'E', '/books'],
@@ -98,8 +99,8 @@ describe('the Classic menu bar', () => {
       for (const item of menuLinks(menu)) expect(html).toContain(`href="${item.href}"`);
     }
     expect(html.match(/<details name="classic-menu"/g)).toHaveLength(CLASSIC_MENU.filter((menu) => menu.items).length);
-    // Durga's Sales, Payment and Delivery Challan: each a list of its own, one open at a time.
-    expect(html.match(/<details name="classic-sub" class="cm-sub" data-key="[a-z]"><summary class="cm-subname">/g)).toHaveLength(3);
+    // Durga's Sales, Payment, Customer Order and Delivery Challan each have their own list.
+    expect(html.match(/<details name="classic-sub" class="cm-sub" data-key="[a-z]"><summary class="cm-subname">/g)).toHaveLength(4);
     expect(html).not.toContain('aria-current');
     expect(html).not.toMatch(/@/);
   });

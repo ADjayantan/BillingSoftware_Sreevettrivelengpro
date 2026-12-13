@@ -1,6 +1,10 @@
 import { PageHead } from '@/components/page-head';
+import { Pager } from '@/components/pager';
 import { listExpenses, listSuppliers } from '@/lib/data';
+import { expenseFigures } from '@/lib/expense-figures';
 import { istDate } from '@/lib/india';
+import { pageQuery } from '@/lib/page-query';
+import { PAGE_SIZE } from '@/lib/schemas/common';
 import { createClient } from '@/lib/supabase/server';
 import { ExpensesScreen } from './screen';
 
@@ -19,6 +23,9 @@ export default async function ExpensesPage({
     searchParams,
   ]);
   const openNew = 'new' in params;
+  const { page: requested } = await pageQuery(searchParams);
+  const page = Math.min(requested, Math.max(1, Math.ceil(expenses.length / PAGE_SIZE)));
+  const end = page * PAGE_SIZE;
 
   return (
     <>
@@ -27,8 +34,10 @@ export default async function ExpensesPage({
         note="Track raw material steel rod purchases, input GST, tooling, electricity, wages and supplier bills."
       />
       <ExpensesScreen
-        initialExpenses={expenses}
-        initialSuppliers={suppliers}
+        expenses={expenses.slice(end - PAGE_SIZE, end)}
+        suppliers={suppliers}
+        figures={expenseFigures(expenses)}
+        pager={<Pager path="/expenses" page={page} hasMore={end < expenses.length} />}
         today={today}
         startOpen={openNew}
       />

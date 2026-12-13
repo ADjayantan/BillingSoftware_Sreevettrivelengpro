@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ApiError, body, must, parseRow, route } from '@/lib/api/http';
 import { composeBill } from '@/lib/bill-draft';
+import { sumPaise } from '@/lib/billing-math';
 import { CUSTOMER_COLUMNS, QUOTE_COLUMNS, listQuotes } from '@/lib/data';
 import { formatInr, paiseToDecimal } from '@/lib/money';
 import { customerRow } from '@/lib/schemas/masters';
@@ -32,7 +33,9 @@ export const POST = route(async ({ request, supabase }) => {
   }
 
   const amounts = bill.detail.amounts;
-  const billed = bill.input.freight_paid_by === 'seller';
+  // Keep the inputs alongside the original goods. composeBill adds separate charge
+  // lines when needed, so its invoice header alone cannot reconstruct this quote.
+  const goods = bill.detail.lines.slice(0, input.lines.length);
   const inserted = must(
     await supabase
       .from('quotes')
@@ -52,12 +55,12 @@ export const POST = route(async ({ request, supabase }) => {
           is_sez: customer.is_sez,
         },
         lines: input.lines,
-        packing_charge: paiseToDecimal(billed ? bill.input.packing_charge_paise : 0),
-        delivery_charge: paiseToDecimal(billed ? bill.input.delivery_charge_paise : 0),
+        packing_charge: input.packing,
+        delivery_charge: input.freight,
         freight_paid_by: input.freight_paid_by,
         delivery_taxable: input.delivery_taxable,
         charges_gst_rate: input.charges_gst_rate,
-        subtotal: paiseToDecimal(amounts.subtotal_paise),
+        subtotal: paiseToDecimal(sumPaise(goods.map((line) => line.line_total_paise))),
         cgst: paiseToDecimal(amounts.cgst_paise),
         sgst: paiseToDecimal(amounts.sgst_paise),
         igst: paiseToDecimal(amounts.igst_paise),

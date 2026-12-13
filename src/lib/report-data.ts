@@ -24,13 +24,14 @@ const live: Narrow = (query) => query.is('voided_at', null);
 
 export const bills = (db: SupabaseClient, narrow: Narrow): Promise<s.ReportBill[]> => readTable(db, 'invoices', BILL, s.reportBill, narrow);
 export const billsIn = (db: SupabaseClient, ids: readonly string[]): Promise<s.ReportBill[]> => readTableIn(db, 'invoices', BILL, s.reportBill, 'id', ids);
-export const linesOf = (db: SupabaseClient, billIds: readonly string[]): Promise<s.ReportLine[]> =>
-  readTableIn(db, 'invoice_items', LINE, s.reportLine, 'invoice_id', billIds);
+const byMode = (mode?: string): Narrow => (q) => mode ? q.eq('order_mode', mode) : q;
+export const linesOf = (db: SupabaseClient, billIds: readonly string[], mode?: string): Promise<s.ReportLine[]> =>
+  readTableIn(db, 'invoice_items', LINE, s.reportLine, 'invoice_id', billIds, byMode(mode));
 /** Challans with a number: how the goods of any other bill went is no paper. */
 export const challans = (db: SupabaseClient, narrow: Narrow): Promise<s.ReportChallan[]> =>
   readTable(db, 'deliveries', CHALLAN, s.reportChallan, (query) => narrow(query).not('dc_no', 'is', null));
-export const sentOn = (db: SupabaseClient, challanIds: readonly string[]): Promise<s.ReportSent[]> =>
-  readTableIn(db, 'delivery_items', 'id,delivery_id,billing_unit,quantity::text', s.reportSent, 'delivery_id', challanIds);
+export const sentOn = (db: SupabaseClient, challanIds: readonly string[], mode?: string): Promise<s.ReportSent[]> =>
+  readTableIn(db, 'delivery_items', 'id,delivery_id,billing_unit,quantity::text', s.reportSent, 'delivery_id', challanIds, byMode(mode));
 export const billedFrom = (db: SupabaseClient, sentIds: readonly string[]): Promise<s.ReportBilled[]> =>
   readTableIn(db, 'invoice_items', 'id,invoice_id,delivery_item_id', s.reportBilled, 'delivery_item_id', sentIds);
 
@@ -44,3 +45,41 @@ export const livePaymentsIn = (db: SupabaseClient, column: 'receipt_id' | 'invoi
 
 export const parties = (db: SupabaseClient): Promise<s.ReportParty[]> => readTable(db, 'customers', PARTY, s.reportParty);
 export const products = (db: SupabaseClient): Promise<StudItem[]> => readTable(db, 'stud_items', STUD_COLUMNS, studItemRow);
+
+const ORDER = 'id,customer_id,order_no,order_date,fiscal_year,order_seq,gross_total::text,discount_amount::text,cgst::text,sgst::text,igst::text,other_charges::text,round_off::text,net_amount::text';
+export const orders = (db: SupabaseClient, narrow: Narrow): Promise<s.ReportOrder[]> =>
+  readTable(db, 'customer_orders', ORDER, s.reportOrder, narrow);
+
+const SOURCE = 'id,line_no,description,ref_no,quantity::text,billing_unit';
+const BILLED = 'id,invoice_id,delivery_item_id,order_item_id,billing_unit,qty_pieces,total_weight_kg::text';
+const active: Narrow = (q) => q.is('cancelled_at', null);
+
+/** Unlike the entry picker, these reports need all parties and may exceed 500 lines.
+ * Filter by the source document's date, but count live uses even in later years. */
+export async function movements(db: SupabaseClient, kind: 'ORDER' | 'DC', ids: string[]) {
+  const sources: s.ReportSource[] = kind === 'ORDER'
+    ? (await readTableIn(db, 'customer_order_items', SOURCE + ',order_id', s.orderSource, 'order_id', ids)).map((row) => ({ ...row, parent: row.order_id }))
+    : (await readTableIn(db, 'delivery_items', SOURCE + ',delivery_id', s.dcSource, 'delivery_id', ids)).map((row) => ({ ...row, parent: row.delivery_id }));
+  const keys = sources.map((line) => line.id);
+  const link = kind === 'ORDER' ? 'order_item_id' : 'delivery_item_id';
+  const [billed, sent] = await Promise.all([
+    readTableIn(db, 'invoice_items', BILLED, s.billedFromSource, link, keys),
+    kind === 'ORDER' ? readTableIn(db, 'delivery_items', 'id,order_item_id,delivery_id,quantity::text', s.sentFromOrder, 'order_item_id', keys) : [],
+  ]);
+  const [invoices, deliveries] = await Promise.all([
+    readTableIn(db, 'invoices', 'id', s.liveDocument, 'id', billed.map((row) => row.invoice_id), active),
+    readTableIn(db, 'deliveries', 'id', s.liveDocument, 'id', sent.map((row) => row.delivery_id), active),
+  ]);
+  const liveBills = new Set(invoices.map((row) => row.id));
+  const liveDCs = new Set(deliveries.map((row) => row.id));
+  const uses = [
+    ...sent.filter((row) => liveDCs.has(row.delivery_id)).map((row) => ({ id: row.order_item_id, quantity: row.quantity })),
+    ...billed.filter((row) => liveBills.has(row.invoice_id)).map((row) => {
+      const quantity = row.billing_unit === 'pcs' ? row.qty_pieces : row.total_weight_kg;
+      const id = row[link];
+      if (id === null || quantity === null) throw new Error('Missing source or quantity on an invoice line');
+      return { id, quantity: String(quantity) };
+    }),
+  ];
+  return { sources, uses };
+}

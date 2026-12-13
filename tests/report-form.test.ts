@@ -12,8 +12,8 @@ const choices: Choice[] = [
 const [first, middle, last] = choices.map((choice) => choice.id) as [string, string, string];
 
 describe("Durga's report screens", () => {
-  it('are eight, each with its page', () => {
-    expect(REPORT_NAMES).toEqual(['sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master']);
+  it('are eleven, each with its page', () => {
+    expect(REPORT_NAMES).toEqual(['sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master', 'sales-invoice-pending', 'order-register', 'order-pending']);
     for (const name of REPORT_NAMES) expect(existsSync(`src/app/(app)/reports/${name}/page.tsx`), name).toBe(true);
   });
 
@@ -22,13 +22,16 @@ describe("Durga's report screens", () => {
     expect(labels('sales-register')).toEqual(['INVOICE NO', 'INVOICE DATE', 'PARTY CODE', 'PARTY NAME']);
     expect(labels('sales-report')).toEqual(['INV NO', 'INV DATE', 'ITEM CODE', 'ITEM DESCRIPTION', 'PARTY CODE', 'PARTY NAME']);
     expect(labels('payment-register')).toEqual(['PAYMENT NO', 'PAYMENT DATE', 'PARTY CODE', 'PARTY NAME', 'SALES', 'LABOUR', 'ADVANCE', 'PAY REF']);
-    expect(labels('dc-register')).toEqual(['DC NO', 'DC DATE', 'PARTY CODE', 'PARTY NAME']);
+    expect(labels('dc-register')).toEqual(['DC NO', 'DC DATE', 'PARTY CODE', 'PARTY NAME', 'ORDER MODE']);
+    expect(labels('sales-invoice-pending')).toEqual(['DC DATE']);
+    expect(labels('order-register')).toEqual(['ORDER NO', 'ORDER DATE', 'PARTY CODE', 'PARTY NAME']);
+    expect(labels('order-pending')).toEqual(labels('order-register'));
     expect(labels('party-master')).toEqual(['PARTY CODE', 'DESCRIPTION', 'MOBILE NO', 'GST NO']);
     expect(labels('item-master')).toEqual(['ITEM CODE', 'DESCRIPTION']);
     expect(labels('payment-pending')).toEqual([]);
     expect(labels('payment-invoice')).toEqual([]);
     const all = REPORT_NAMES.flatMap(labels);
-    for (const gone of ['PURCHASE', 'ORDER MODE', 'LOCATION']) expect(all).not.toContain(gone);
+    for (const gone of ['PURCHASE', 'LOCATION']) expect(all).not.toContain(gone);
   });
 
   it("keep each screen's own look: title, band, labels and buttons", () => {
@@ -83,6 +86,9 @@ describe('the boxes of a report screen', () => {
     expect(listOf('sales-report', 'ITEM DESCRIPTION')).toBe('items-name');
     expect(listOf('payment-register', 'PAYMENT NO')).toBe('receipts');
     expect(listOf('dc-register', 'DC NO')).toBe('challans');
+    expect(listOf('dc-register', 'ORDER MODE')).toBe('order-modes');
+    expect(listOf('order-pending', 'ORDER NO')).toBe('orders');
+    expect(listOf('order-register', 'ORDER NO')).toBe('orders');
     expect(listOf('party-master', 'DESCRIPTION')).toBe('parties-name');
     expect(listOf('item-master', 'ITEM CODE')).toBe('items-code');
     expect(listOf('sales-register', 'INVOICE DATE')).toBeNull();
@@ -94,6 +100,7 @@ describe('the boxes of a report screen', () => {
     expect(formProblem('sales-register', range({}))).toBeNull();
     expect(formProblem('sales-register', range({ from: '' }))).toBe(REPORT_SAY.details);
     expect(formProblem('sales-register', range({ to: '2026-13-01' }))).toBe(REPORT_SAY.details);
+    expect(formProblem('sales-invoice-pending', range({ for: 'DC DATE', from: '2026-02-29' }))).toBe(REPORT_SAY.details);
     expect(formProblem('sales-register', range({ from: '2026-12-08' }))).toBe(REPORT_SAY.order);
     expect(formProblem('sales-register', range({ for: 'SOMETHING' }))).toBe(REPORT_SAY.details);
     const names = range({ for: 'PARTY NAME', from: first, to: last });

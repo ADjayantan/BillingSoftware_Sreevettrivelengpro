@@ -25,7 +25,8 @@ const BUTTONS: readonly { id: ButtonId; label: string; key: string }[] = [
 
 /** A list in name order shows the name first; the others their number or code first. */
 const BY_NAME: readonly ListName[] = ['parties-name', 'items-name'];
-const choiceText = (list: ListName, { code, name }: Choice): string => (BY_NAME.includes(list) ? `${name} (${code})` : `${code} - ${name}`);
+const choiceText = (list: ListName, { code, name }: Choice): string =>
+  list === 'order-modes' ? code : BY_NAME.includes(list) ? `${name} (${code})` : `${code} - ${name}`;
 
 /** Where the cursor goes for each of Durga's sentences. */
 const PLACE: Partial<Record<string, string>> = {
@@ -192,6 +193,7 @@ export default function ClassicReport({ name }: { name: ReportName }) {
 
   /** Report For, From and To: two dates, two entries of a list, or nothing to choose (every one). */
   const rangeBoxes = (range: RangeForm): ReactNode => {
+    const datesOnly = screen.reportFor.length === 1;
     const option = screen.reportFor.find(({ label }) => label === range.for);
     const end = (which: 'from' | 'to', word: string): ReactNode => {
       const set = (value: string): void => setForm(which === 'from' ? { ...range, from: value } : { ...range, to: value });
@@ -199,7 +201,7 @@ export default function ClassicReport({ name }: { name: ReportName }) {
         <>
           <label className={ink} htmlFor={`r-${which}`}>{word}</label>
           {option?.details === 'date' ? (
-            <input id={`r-${which}`} className="cfield" data-box={which} type="date" value={range[which]} onChange={(event) => set(event.target.value)} />
+            <input id={`r-${which}`} className="cfield" data-box={which} autoFocus={datesOnly && which === 'from'} type="date" value={range[which]} onChange={(event) => set(event.target.value)} />
           ) : (
             <select id={`r-${which}`} className="cfield" data-box={which} disabled={option?.details !== 'list'} value={range[which]} onChange={(event) => set(event.target.value)}>
               {list !== null && choices?.map((choice) => <option key={choice.id} value={choice.id}>{choiceText(list, choice)}</option>)}
@@ -209,11 +211,13 @@ export default function ClassicReport({ name }: { name: ReportName }) {
       );
     };
     return (
-      <div className="crpt-boxes">
-        <label className={ink} htmlFor="r-for">Report For</label>
-        <select id="r-for" className="cfield" data-box="for" autoFocus value={range.for} onChange={(event) => setForm(chooseFor(name, event.target.value, today))}>
-          {screen.reportFor.map(({ label }) => <option key={label}>{label}</option>)}
-        </select>
+      <div className={datesOnly ? 'crpt-boxes crpt-dates' : 'crpt-boxes'}>
+        {!datesOnly && <>
+          <label className={ink} htmlFor="r-for">Report For</label>
+          <select id="r-for" className="cfield" data-box="for" autoFocus value={range.for} onChange={(event) => setForm(chooseFor(name, event.target.value, today))}>
+            {screen.reportFor.map(({ label }) => <option key={label}>{label}</option>)}
+          </select>
+        </>}
         {end('from', fromWord)}
         {end('to', toWord)}
       </div>

@@ -1,16 +1,17 @@
 /**
  * Durga's report screens (specs/durga-report-plan.md): their names, titles, boxes and sentences, in
- * Durga's words with the spelling corrected. What StudFlow keeps no records of (PURCHASE, ORDER
- * MODE, LOCATION) is left out. Pure: the screen and the server read it alike.
+ * Durga's words with the spelling corrected. PURCHASE and LOCATION await their own records.
+ * Pure: the screen and the server read it alike.
  */
 
 export const REPORT_NAMES = [
   'sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master',
+  'sales-invoice-pending', 'order-register', 'order-pending',
 ] as const;
 export type ReportName = (typeof REPORT_NAMES)[number];
 
 /** Durga's drop-downs: the numbers of the year, or every party or product in one order. */
-export const LIST_NAMES = ['bills', 'challans', 'receipts', 'parties-code', 'parties-name', 'items-code', 'items-name'] as const;
+export const LIST_NAMES = ['bills', 'challans', 'receipts', 'parties-code', 'parties-name', 'items-code', 'items-name', 'orders', 'order-modes'] as const;
 export type ListName = (typeof LIST_NAMES)[number];
 
 /** One entry of a drop-down: a bill (its number and date), a party or a product (code and name). */
@@ -54,6 +55,7 @@ const date = (label: string): ReportFor => ({ label, details: 'date' });
 const list = (label: string, of: ListName): ReportFor => ({ label, details: 'list', list: of });
 const every = (label: string): ReportFor => ({ label, details: 'none' });
 const parties = [list('PARTY CODE', 'parties-code'), list('PARTY NAME', 'parties-name')];
+const orders = [list('ORDER NO', 'orders'), date('ORDER DATE'), ...parties];
 const band = { look: 'band', labels: 'details', ink: 'maroon', buttons: 'colour', kind: 'range', pdf: false, exit: false } as const;
 
 export const REPORTS: Readonly<Record<ReportName, ReportScreen>> = {
@@ -78,7 +80,17 @@ export const REPORTS: Readonly<Record<ReportName, ReportScreen>> = {
   },
   'dc-register': {
     ...band, name: 'DC Register', title: 'DC REGISTER REPORT', heading: 'DC REGISTER REPORT',
-    reportFor: [list('DC NO', 'challans'), date('DC DATE'), ...parties],
+    reportFor: [list('DC NO', 'challans'), date('DC DATE'), ...parties, list('ORDER MODE', 'order-modes')],
+  },
+  'sales-invoice-pending': {
+    ...band, name: 'Sales Invoice Pending', title: 'SALES INVOICE PENDING (DC) REPORT', heading: 'SALES INVOICE PENDING (DC) REPORT',
+    reportFor: [date('DC DATE')],
+  },
+  'order-register': {
+    ...band, name: 'Order Register', title: 'CUSTOMER ORDER REGISTER', heading: 'CUSTOMER ORDER REGISTER', reportFor: orders,
+  },
+  'order-pending': {
+    ...band, name: 'Order Pending', title: 'CUSTOMER ORDER PENDING REPORT', heading: 'CUSTOMER ORDER PENDING REPORT', reportFor: orders,
   },
   'party-master': {
     ...band, name: 'Party Master Report', title: 'PARTY MASTER REPORT', heading: 'PARTY MASTER REPORT', look: 'plain', ink: 'black', buttons: 'plain',

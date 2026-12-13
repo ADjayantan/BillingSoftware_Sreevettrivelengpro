@@ -233,8 +233,20 @@ describe('the migration', () => {
          cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(priv)
          where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind = 'S' and has_sequence_privilege(r.role, c.oid, p.priv)`);
       expect(rows).toEqual([]);
-      const counters = await other.query<{ relname: string }>(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'S'`);
-      expect(counters.rows).toEqual([{ relname: 'stud_items_product_no_seq' }]);
+      const counters = await other.query<{ relname: string }>(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'S' order by relname`);
+      expect(counters.rows).toEqual([{ relname: 'quotes_quote_no_seq' }, { relname: 'stud_items_product_no_seq' }]);
+
+      // Both identity columns still allocate a number when staff insert an allowed row.
+      const { tnCustomerId, studItemId } = await seedMasterData(other);
+      const [item] = await queryAs<{ product_no: number }>(other, ACTORS.staff,
+        'select product_no from public.stud_items where id = $1', [studItemId]);
+      expect(item?.product_no).toBeGreaterThan(0);
+      const makeQuote = () => queryAs<{ quote_no: number }>(other, ACTORS.staff, `
+        insert into public.quotes (customer_id, quote_date, valid_until, place_of_supply, customer_snapshot, lines, subtotal, grand_total)
+        values ($1, '2026-11-23', '2026-12-01', '33', '{"name":"Test party"}', '[{"description":"Stud"}]', 10, 10)
+        returning quote_no`, [tnCustomerId]);
+      expect(await makeQuote()).toEqual([{ quote_no: 1 }]);
+      expect(await makeQuote()).toEqual([{ quote_no: 2 }]);
     } finally {
       await other.close();
     }

@@ -14,7 +14,8 @@ import * as f from '@/lib/bill-form';
 import { formatDate, stateLabel } from '@/lib/india';
 import { searchCustomers, searchStuds } from '@/lib/master-search';
 import { decimalToPaise, formatInr, formatPaise, rupeesInWords } from '@/lib/money';
-import { quoteCode, type QuoteRow } from '@/lib/schemas/quotes';
+import { quoteCode } from '@/lib/quote-code';
+import type { QuoteRow } from '@/lib/schemas/quotes';
 import { whatsappLink } from '@/lib/whatsapp';
 
 const QUOTE_TEMP_ID = 'OFFLINE-00000000-0000-4000-8000-000000000000';

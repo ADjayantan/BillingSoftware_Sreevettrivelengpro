@@ -108,6 +108,27 @@ export type ReportSent = z.infer<typeof reportSent>;
 export const reportBilled = z.object({ id: c.id, invoice_id: c.id, delivery_item_id: c.id });
 export type ReportBilled = z.infer<typeof reportBilled>;
 
+export const reportOrder = z.object({
+  id: c.id, customer_id: c.id, order_no: z.string(), order_date: z.string(), fiscal_year: z.string(), order_seq: z.number(),
+  gross_total: z.string(), discount_amount: z.string(), cgst: z.string(), sgst: z.string(), igst: z.string(),
+  other_charges: z.string(), round_off: z.string(), net_amount: z.string(),
+});
+export type ReportOrder = z.infer<typeof reportOrder>;
+
+/** The source of each open quantity and the movements to deduct from it. */
+const source = z.object({
+  id: c.id, line_no: z.number(), description: z.string(), ref_no: z.string(), quantity: z.string(), billing_unit: z.enum(['pcs', 'kg']),
+});
+export const orderSource = source.extend({ order_id: c.id });
+export const dcSource = source.extend({ delivery_id: c.id });
+export type ReportSource = z.infer<typeof source> & { parent: string };
+export const sentFromOrder = z.object({ id: c.id, order_item_id: c.id, delivery_id: c.id, quantity: z.string() });
+export const billedFromSource = z.object({
+  id: c.id, invoice_id: c.id, delivery_item_id: c.id.nullable(), order_item_id: c.id.nullable(),
+  billing_unit: z.enum(['pcs', 'kg']), qty_pieces: z.number().nullable(), total_weight_kg: z.string().nullable(),
+});
+export const liveDocument = z.object({ id: c.id });
+
 /** A payment that came in (REC/<FY>/<seq>). */
 export const reportReceipt = z.object({
   id: c.id,

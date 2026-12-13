@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import * as c from './common';
 
-export const quoteCode = (no: number): string => `Q${String(no).padStart(4, '0')}`;
-
 export const quoteLine = z
   .object({
     stud_item_id: c.id.nullable().default(null),

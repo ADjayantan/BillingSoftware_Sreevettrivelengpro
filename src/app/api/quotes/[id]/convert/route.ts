@@ -10,7 +10,7 @@ import { booksLater } from '@/lib/month-books';
 import { id } from '@/lib/schemas/common';
 import { syncResult } from '@/lib/schemas/invoices';
 import { customerRow } from '@/lib/schemas/masters';
-import { quoteCode } from '@/lib/schemas/quotes';
+import { quoteCode } from '@/lib/quote-code';
 
 const ARCHIVE_MS = 30_000;
 
@@ -52,6 +52,8 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
   const oldestAllowed = addDays(today, -30);
   const invoiceDate = quote.quote_date >= oldestAllowed && quote.quote_date <= today ? quote.quote_date : today;
   const dueDate = addDays(invoiceDate, customer.credit_days);
+  const code = quoteCode(quote.quote_no);
+  const withSource = quote.notes ? `${quote.notes} (From ${code})` : `From quotation ${code}`;
 
   const draft: SendableDraft = {
     client_temp_id: `OFFLINE-${quote.id}`,
@@ -61,7 +63,7 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
     due_date: dueDate,
     po_no: null,
     po_date: null,
-    notes: quote.notes ? `${quote.notes} (From ${quoteCode(quote.quote_no)})` : `From quotation ${quoteCode(quote.quote_no)}`,
+    notes: withSource.length <= 1000 ? withSource : quote.notes,
     lines: quote.lines,
     packing: quote.packing_charge,
     freight: quote.delivery_charge,
@@ -83,6 +85,16 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
   };
 
   const bill = composeBill(draft, { state_code: customer.state_code, is_sez: customer.is_sez });
+  // Older quotes may have lost a separately listed charge. Check even a change
+  // hidden by whole-rupee rounding before sync_invoice can issue a number.
+  const amounts = bill.detail.amounts;
+  if (amounts.grand_total_paise !== draft.expected_total_paise ||
+      amounts.round_off_paise !== decimalToPaise(quote.round_off) ||
+      amounts.cgst_paise !== decimalToPaise(quote.cgst) ||
+      amounts.sgst_paise !== decimalToPaise(quote.sgst) ||
+      amounts.igst_paise !== decimalToPaise(quote.igst)) {
+    throw new ApiError(409, 'TOTAL_CHANGED', `The charges or tax on ${code} have changed. Check the quote and make a new one.`);
+  }
   const payload = buildSyncPayload(draft, bill);
   const rows = must(await supabase.rpc('sync_invoice', { p_payload: payload }));
   const issued = parseRow(z.array(syncResult).length(1), rows)[0]!;

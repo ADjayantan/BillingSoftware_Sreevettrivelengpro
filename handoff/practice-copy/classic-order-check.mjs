@@ -86,7 +86,7 @@ await k.walk(async () => {
   await put(c.sku_code);
   await put('12.5');
   await enter();
-  check(eq((await grid())[2], [c.sku_code, c.name, '12.5', '96.00', '1,200.00', 'KGS', 'PO/77', dmy(today)]), `one sold by the kilo: ${(await grid())[2]?.join(' | ')}`);
+  check(eq((await grid())[2], [c.sku_code, c.name + ' · Full thread', '12.5', '96.00', '1,200.00', 'KGS', 'PO/77', dmy(today)]), `one sold by the kilo: ${(await grid())[2]?.join(' | ')}`);
 
   // ---- A line changed before Save: the aqua buttons, the Delete key
   await mouse('.cord-scroll tbody tr:nth-child(2)', 2);

@@ -1,6 +1,8 @@
 // What a product is called, how it is found, and what may be saved as one. Pure.
 import { describe, expect, it } from 'vitest';
 import { weightForPieces, wholePiecesForWeight } from '@/lib/billing-math';
+import { makeStudCode } from '@/lib/stud-code';
+import { pickStud, blankLine } from '@/lib/bill-form';
 import * as p from '@/lib/products';
 import { studItemInput, type StudItem } from '@/lib/schemas/masters';
 
@@ -41,7 +43,7 @@ describe('what it is called', () => {
 
   it('is the work done to it on a job-work bill, for a stud', () => {
     expect(p.lineText(stud, 'job_work')).toBe('Threading MS-M8-45-FT · M8 × 45 mm · MS · Full thread');
-    expect(p.lineText({ ...stud, name: 'Vel special' }, 'job_work')).toBe('Threading Vel special');
+    expect(p.lineText({ ...stud, name: 'Vel special' }, 'job_work')).toBe('Threading Vel special · M8 × 45 mm · MS · Full thread');
     expect(p.lineText({ ...nut, name: 'Zinc plating', hsn_sac: '998873' }, 'job_work')).toBe('Zinc plating');
     expect(p.lineText(stud, 'supply')).toBe(p.productName(stud));
   });
@@ -145,5 +147,23 @@ describe('the weight of a product without a size', () => {
       expect(() => weightForPieces(spec, 1), JSON.stringify(spec)).toThrow();
       expect(() => wholePiecesForWeight(spec, '1'), JSON.stringify(spec)).toThrow();
     }
+  });
+});
+
+describe('shop item codes', () => {
+  const options = { next: 'B', metals: [{ grade: 'MS', letter: 'A', serial: 2 }] };
+  it('previews the next metal or serial with length before diameter', () => {
+    expect(makeStudCode(options,'ms','200.00','16.000')).toBe('A|200X16|002');
+    expect(makeStudCode(options,'SS 304','150','12')).toBe('B|150X12|001');
+    expect(makeStudCode(options,'SS 304','0','12')).toBeNull();
+    expect(makeStudCode(options,'MS','150','12.')).toBeNull();
+    expect(makeStudCode(options,'MS','150','201')).toBeNull();
+  });
+  it('copies a complete description into the invoice without repeating existing details', () => {
+    const chosen = { ...stud, sku_code: 'A|45X8|001', name: 'Pump stud' };
+    const line = pickStud(blankLine(0, 'supply'), chosen, 'supply');
+    expect(line.text).toBe('Pump stud · M8 × 45 mm · MS · Full thread');
+    expect(p.lineText({ ...chosen, name: 'MS Pump stud M8X45mm' }, 'supply')).toBe('MS Pump stud M8X45mm · Full thread');
+    expect(p.lineText(nut, 'supply')).toBe(nut.name);
   });
 });

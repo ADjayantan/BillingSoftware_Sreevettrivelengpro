@@ -10,7 +10,7 @@ import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
 import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
 import {
-  isBlankItem, ITEM_SAY, itemForm, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem, thousandLine,
+  billPreview, isBlankItem, ITEM_SAY, itemForm, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem, thousandLine,
   unchanged, type ItemBox,
 } from '@/lib/item-form';
 import { rateText, trimZeros } from '@/lib/money';
@@ -18,6 +18,7 @@ import { offlineEngine, type OfflineEngine } from '@/lib/offline';
 import { blankProduct, productInput, setStud, unitWeight, type ProductForm } from '@/lib/product-form';
 import { productCode, productName } from '@/lib/products';
 import type { StudItem } from '@/lib/schemas/masters';
+import { StudCode } from './stud-code';
 
 /** A page of GET /api/stud-items. */
 interface Found {
@@ -71,6 +72,7 @@ export default function ClassicItem() {
   const [form, setForm] = useState<ProductForm>(blankProduct);
   /** The item found or just saved; null while a new one is typed. */
   const [shown, setShown] = useState<StudItem | null>(null);
+  const [building, setBuilding] = useState(false);
   const [editing, setEditing] = useState(false);
   /** The Item Code box takes an ID, code or name to find (Find pressed, no item chosen yet). */
   const [finding, setFinding] = useState(false);
@@ -86,6 +88,8 @@ export default function ClassicItem() {
   /** Nothing changes until Edit, as in Durga; nor while an item is being looked for. */
   const readOnly = mode === 'find' || finding;
   /** Without the Stud tick an item has no size: its four boxes are shut and empty. */
+  const generated = form.code.includes('|');
+  const assigned = shown?.sku_code.includes('|') ?? false;
   const sizeShut = readOnly || !form.isStud;
   const patch = (change: Partial<ProductForm>): void => setForm((old) => ({ ...old, ...change }));
 
@@ -96,7 +100,7 @@ export default function ClassicItem() {
   const focusBox = (box: ItemBox): void => focus(`[data-box="${box}"]`);
 
   // Alt+N is a new item here, as on every master; without this it would open a new bill.
-  useAltN(() => askNew());
+  useAltN(() => { if (!building) askNew(); });
 
   /** Back to an empty item: Durga's Start. */
   function toStart(words: string | null = null): void {
@@ -304,6 +308,13 @@ export default function ClassicItem() {
   }
 
   return (
+    <>
+    {building && <StudCode item={form} onCancel={() => setBuilding(false)} onApply={(next) => {
+      setForm(next);
+      setBuilding(false);
+      setSay(null);
+      focusBox(next.hsn ? 'gst' : 'hsn');
+    }} />}
     <form
       ref={page} className="cinv citem" aria-label="Item Master" noValidate onKeyDown={enterAdvances}
       onSubmit={(event) => {
@@ -331,10 +342,15 @@ export default function ClassicItem() {
             />
           ) : (
             <input
-              id="i-code" className="cfield citem-code" data-box="code" placeholder="Auto" autoFocus autoComplete="off" maxLength={40} disabled={readOnly} value={form.code}
+              id="i-code" className="cfield citem-code" data-box="code" placeholder="Auto" autoFocus autoComplete="off" maxLength={40} disabled={readOnly || generated} value={form.code} title={form.code}
               onChange={(event) => patch({ code: event.target.value.toUpperCase().replace(/[^0-9A-Z._/-]/g, '') })}
             />
           )}
+          <button type="button" className="cdialog-btn citem-build" disabled={readOnly || busy || assigned} onClick={() => setBuilding(true)}>Build code</button>
+          {generated && !assigned && <button type="button" className="cdialog-btn citem-build" disabled={busy} onClick={() => {
+            patch({ code: shown ? itemForm(shown).code : '' });
+            focusBox('code');
+          }}>Manual</button>}
           <span className="clabel citem-idlabel">Product ID</span>
           <output className="cinvno" aria-label="Product ID">{shown ? productCode(shown.product_no) : ''}</output>
         </div>
@@ -364,16 +380,16 @@ export default function ClassicItem() {
           <div className="citem-size">
             <span className="clabel">Stud</span>
             <label className="citem-check citem-stud">
-              <input type="checkbox" data-box="stud" disabled={readOnly} checked={form.isStud} onChange={(event) => setForm((old) => setStud(old, event.target.checked))} /> It is a stud (it has a size)
+              <input type="checkbox" data-box="stud" disabled={readOnly || generated} checked={form.isStud} onChange={(event) => setForm((old) => setStud(old, event.target.checked))} /> It is a stud (it has a size)
             </label>
             <label className="clabel" htmlFor="i-dia">Dia mm</label>
-            <input id="i-dia" className="cfield cnum" data-box="diameter" inputMode="decimal" autoComplete="off" maxLength={7} disabled={sizeShut} value={form.isStud ? form.diameter : ''} onChange={(event) => patch({ diameter: event.target.value.trim() })} />
+            <input id="i-dia" className="cfield cnum" data-box="diameter" inputMode="decimal" autoComplete="off" maxLength={7} disabled={sizeShut || generated} value={form.isStud ? form.diameter : ''} onChange={(event) => patch({ diameter: event.target.value.trim() })} />
             <label className="clabel" htmlFor="i-len">Length mm</label>
-            <input id="i-len" className="cfield cnum" data-box="length" inputMode="decimal" autoComplete="off" maxLength={8} disabled={sizeShut} value={form.isStud ? form.length : ''} onChange={(event) => patch({ length: event.target.value.trim() })} />
+            <input id="i-len" className="cfield cnum" data-box="length" inputMode="decimal" autoComplete="off" maxLength={8} disabled={sizeShut || generated} value={form.isStud ? form.length : ''} onChange={(event) => patch({ length: event.target.value.trim() })} />
             <label className="clabel" htmlFor="i-thread">Thread</label>
             <input id="i-thread" className="cfield" data-box="thread" autoComplete="off" maxLength={80} disabled={sizeShut} value={form.isStud ? form.thread : ''} onChange={(event) => patch({ thread: event.target.value })} />
             <label className="clabel" htmlFor="i-grade">Grade</label>
-            <input id="i-grade" className="cfield uppercase" data-box="grade" autoComplete="off" maxLength={30} disabled={sizeShut} value={form.isStud ? form.grade : ''} onChange={(event) => patch({ grade: event.target.value })} />
+            <input id="i-grade" className="cfield uppercase" data-box="grade" autoComplete="off" maxLength={30} disabled={sizeShut || generated} value={form.isStud ? form.grade : ''} onChange={(event) => patch({ grade: event.target.value })} />
             <label className="clabel" htmlFor="i-kg">Kg / Piece</label>
             <input
               id="i-kg" className="cfield cnum" data-box="kg" inputMode="decimal" autoComplete="off" maxLength={13} disabled={readOnly || (form.isStud && !form.measured)} value={kgShown(form)}
@@ -399,7 +415,9 @@ export default function ClassicItem() {
         </section>
 
         <div className="cfoot">
-          <span className="cdelhint">The Product ID is for typing; it never goes on a bill</span>
+          {!say && form.isStud && form.diameter && form.length
+            ? <span className="cdelhint citem-preview" title={billPreview(form)}>On bill · {billPreview(form)}</span>
+            : <span className="cdelhint">The Product ID is for typing; it never goes on a bill</span>}
           {say ? <span role="status" className="csay">{say}</span> : null}
         </div>
       </div>
@@ -414,6 +432,7 @@ export default function ClassicItem() {
         }}
       />
     </form>
+    </>
   );
 }
 

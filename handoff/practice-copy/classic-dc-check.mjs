@@ -72,7 +72,7 @@ await k.walk(async () => {
   check(await cursorOn('quantity') && (await output('Unit')) === 'NOS' && (await output('HSN No')) === b.hsn_sac && (await value('rate')) === '118.75', `${b.sku_code}: Unit ${await output('Unit')}, HSN No. ${await output('HSN No')}, rate ${await value('rate')}`);
   await put('12');
   await enter();
-  check(eq(await grid(), [[b.sku_code, b.name, '12', '118.75', '1,425.00', 'NOS', 'NC/77', dmy(today), 'DIRECT', b.hsn_sac, '', '', '']]), `in the grid: ${(await grid())[0]?.join(' | ')}`);
+  check(eq(await grid(), [[b.sku_code, b.name + ' · Full thread', '12', '118.75', '1,425.00', 'NOS', 'NC/77', dmy(today), 'DIRECT', b.hsn_sac, '', '', '']]), `in the grid: ${(await grid())[0]?.join(' | ')}`);
   check(await cursorOn('item'), 'the cursor back in Item Code');
   await enter();
   check(await cursorOn('alt-s'), `Enter on the empty Item Code is Finish: the cursor on Save (${await at()})`);

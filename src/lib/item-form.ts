@@ -5,10 +5,11 @@
  * route's studItemInput stays the last word. Pure.
  */
 import { weightForPieces } from './billing-math';
+import { validItemCode } from './stud-code';
 import { SAY } from './entry-mode';
 import { rateText, trimZeros } from './money';
 import { attempt, blankProduct, editProduct, productInput, weightSpec, type ProductForm } from './product-form';
-import { findRank, plainPercent, productCode, productName } from './products';
+import { findRank, plainPercent, productCode, productName, studDescription } from './products';
 import type { StudItem } from './schemas/masters';
 
 export const ITEM_SAY = {
@@ -68,15 +69,33 @@ export function itemLookup(typed: string, found: readonly StudItem[]): { open: S
 const decimal = (text: string, scale: number, whole: number): boolean => new RegExp(`^\\d{1,${whole}}(\\.\\d{1,${scale}})?$`).test(text);
 const positive = (text: string, scale: number, whole: number): boolean => decimal(text, scale, whole) && /[1-9]/.test(text);
 
+export function billPreview(form: ProductForm): string {
+  if (!form.isStud || !positive(form.length, 2, 5) || !positive(form.diameter, 3, 3)) return form.name.trim();
+  const title = form.name.trim() || ['Stud', form.code].filter(Boolean).join(' ');
+  return studDescription(title, form.diameter, form.length, form.grade.toUpperCase(), form.thread);
+}
+
 /** The first box, top to bottom, that the route would refuse, with what to say; null when Save may go. */
 export function itemProblem(form: ProductForm): { box: ItemBox; say: string } | null {
   const code = form.code.trim().toUpperCase();
-  if (code !== '' && !/^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(code)) return { box: 'code', say: 'Use letters, digits and . _ / - (no spaces)' };
+  if (code !== '' && !validItemCode(code)) return { box: 'code', say: 'Use letters, digits and . _ / - (no spaces)' };
   if (/^P\d+$/.test(code)) return { box: 'code', say: 'Codes like P0007 are product IDs, given automatically: use another code' };
   if (!/^(\d{4}|\d{6}|\d{8})$/.test(form.hsn.trim())) return { box: 'hsn', say: 'HSN/SAC has 4, 6 or 8 digits' };
   const gst = plainPercent(form.gst);
   if (gst === '') return { box: 'gst', say: SAY.enterGst };
   if (!decimal(gst, 2, 3) || Number(gst) > 100) return { box: 'gst', say: 'Type the GST % as a number up to 100, like 18' };
+  const details = itemDetailsProblem(form);
+  if (details) return details;
+  const kg = weightSpec(form).manual_unit_weight_kg;
+  if (kg !== null && kg !== undefined && !positive(kg, 6, 6)) return { box: 'kg', say: 'Type the weight of one piece in kg, like 0.0666' };
+  for (const box of ['ratePiece', 'rateKg'] as const) {
+    const rate = form[box].trim();
+    if (rate !== '' && !decimal(rate, 2, 11)) return { box, say: 'Type the rate in rupees, like 4.50' };
+  }
+  return null;
+}
+
+export function itemDetailsProblem(form: ProductForm): { box: ItemBox; say: string } | null {
   const name = form.name.trim();
   // A stud without a description is billed by its size (productName).
   if (name === '' && !form.isStud) return { box: 'name', say: ITEM_SAY.enterName };
@@ -92,12 +111,6 @@ export function itemProblem(form: ProductForm): { box: ItemBox; say: string } | 
     if (thread === '') return { box: 'thread', say: 'Type the thread, like ISO metric RH' };
     if (thread.length > 80) return { box: 'thread', say: 'A thread of at most 80 letters' };
     if (!/^[A-Z0-9][A-Z0-9 ./-]{0,29}$/.test(form.grade.trim().toUpperCase())) return { box: 'grade', say: 'Type the grade, like MS, EN8 or SS 304' };
-  }
-  const kg = weightSpec(form).manual_unit_weight_kg;
-  if (kg !== null && kg !== undefined && !positive(kg, 6, 6)) return { box: 'kg', say: 'Type the weight of one piece in kg, like 0.0666' };
-  for (const box of ['ratePiece', 'rateKg'] as const) {
-    const rate = form[box].trim();
-    if (rate !== '' && !decimal(rate, 2, 11)) return { box, say: 'Type the rate in rupees, like 4.50' };
   }
   return null;
 }

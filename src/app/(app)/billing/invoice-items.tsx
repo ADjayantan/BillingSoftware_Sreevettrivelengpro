@@ -90,7 +90,7 @@ export function InvoiceItems({ s, i }: { s: BillEditorState; i: InvoiceState }) 
           <span className="chead-cap">Item Code / Description</span>
           <div className="cdrop"><Typeahead inputLabel="Item Code" text={line.code} onText={(text) => typeEntry((old) => e.typeCode(old, text, type))} onEmptyEnter={i.noMoreItems} {...item} /></div>
         </div>
-        <div className="cdrop cge-desc">
+        <div className="cdrop cge-desc" title={line.text}>
           <Typeahead inputLabel="Item Description" text={line.text} free={line.mode === 'DIRECT'} onText={(text) => typeEntry((old) => f.typeText(old, text, type))} {...item} />
         </div>
         <label className="cge-qty">
@@ -157,7 +157,9 @@ export function InvoiceItems({ s, i }: { s: BillEditorState; i: InvoiceState }) 
         {i.rateBox ? <RateGeneration stud={i.rateBox} oldRate={line.rate} onModify={i.takeRate} onClose={i.closeRate} /> : null}
       </div>
       <div className="cfoot">
-        <span className="cdelhint">{SAY.deleteKey}</span>
+        {item.picked && line.text && !i.message && !low
+          ? <span className="cdelhint csi-preview" title={line.text}>{line.text}</span>
+          : <span className="cdelhint">{SAY.deleteKey}</span>}
         <span role="status" className="csay">{i.message ?? ''}</span>
         {low ? <span className="ctinywarn" title={s.marginAlerts[low.key]}>⚠ Low rate: {low.text}</span> : null}
       </div>

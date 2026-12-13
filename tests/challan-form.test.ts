@@ -107,7 +107,7 @@ describe('the grid of a challan', () => {
   it("shows Durga's columns", () => {
     const [first, second] = putLine(putLine([], order({ quantity: '300' })), direct());
     expect(challanCells(first as GoodsLine, TODAY)).toEqual(['P0012', 'M12 x 100 Stud, EN8', '300', '18.50', '5,550.00', 'NOS', 'PO/1187', '02-12-2026', 'ORDER', '731815', '0014', '03-12-2026', '500']);
-    expect(challanCells(second as GoodsLine, TODAY)).toEqual(['P0012', 'M12 x 100 Stud, EN8', '300', '18.50', '5,550.00', 'NOS', 'PO/1250', '10-12-2026', 'DIRECT', '731815', '', '', '']);
+    expect(challanCells(second as GoodsLine, TODAY)).toEqual(['P0012', 'M12 x 100 Stud, EN8 · ISO metric RH', '300', '18.50', '5,550.00', 'NOS', 'PO/1250', '10-12-2026', 'DIRECT', '731815', '', '', '']);
   });
 
   it('brings a line back to the entry row with its Order Mode', () => {
@@ -159,7 +159,7 @@ describe('a challan', () => {
         order_mode: 'ORDER', order_item_id: row(1).source_id,
       },
       {
-        id: null, stud_item_id: stud.id, description: 'M12 x 100 Stud, EN8', hsn_sac: '731815', billing_unit: 'pcs', quantity: '300', rate: '18.50', ref_no: 'PO/1250', ref_date: TODAY,
+        id: null, stud_item_id: stud.id, description: 'M12 x 100 Stud, EN8 · ISO metric RH', hsn_sac: '731815', billing_unit: 'pcs', quantity: '300', rate: '18.50', ref_no: 'PO/1250', ref_date: TODAY,
         order_mode: 'DIRECT', order_item_id: null,
       },
     ]);

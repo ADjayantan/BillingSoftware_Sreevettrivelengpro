@@ -1400,6 +1400,51 @@ body {
     @apply font-bold text-[#0000ff] uppercase placeholder:font-normal placeholder:normal-case;
     font-family: Verdana, sans-serif;
   }
+  .citem-build {
+    @apply h-7 text-[14px] font-semibold text-[#003c83];
+  }
+  .stud-code {
+    @apply w-[37rem] max-w-[94vw] max-h-[94dvh] overflow-y-auto min-w-0;
+  }
+  .stud-code h2 {
+    @apply bg-[#144c89] px-5 py-2.5 text-[17px] font-bold text-white;
+  }
+  .stud-code-fields {
+    @apply grid grid-cols-2 gap-x-4 gap-y-2.5 px-5 py-4;
+  }
+  .stud-code-fields label, .stud-choice {
+    @apply grid min-w-0 gap-1 text-[14px];
+  }
+  .stud-code-fields .cfield {
+    @apply w-full min-w-0;
+  }
+  .stud-choice > div {
+    @apply flex min-w-0;
+  }
+  .stud-choice select.cfield {
+    @apply w-8 shrink-0 cursor-pointer appearance-none border-l-0 bg-[#edf4fa] text-transparent;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23144c89' stroke-width='2' d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  .stud-choice option {
+    @apply bg-white text-black;
+  }
+  .stud-code-preview small {
+    @apply text-[12px] text-[#394e65];
+  }
+  .stud-code-preview {
+    @apply mx-5 mb-3 grid gap-1 border border-[#afc7df] bg-[#f7fbff] px-3 py-2 text-[14px] wrap-anywhere;
+  }
+  .stud-code-preview strong {
+    @apply font-mono text-[18px] text-[#003c83];
+  }
+  .stud-code .cdialog-btn[type=submit]:enabled {
+    @apply border-[#144c89] bg-[#144c89] text-white;
+  }
+  .cdelhint.citem-preview, .csi .cfoot .csi-preview {
+    @apply min-w-0 truncate bg-[#144c89] text-[15px] text-white;
+  }
   .citem-idlabel {
     @apply ml-3.5;
   }

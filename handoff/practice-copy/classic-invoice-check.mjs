@@ -77,7 +77,7 @@ await k.walk(async () => {
   await put('200');
   check(await cursorOn('rate'), 'Quantity, then Rate');
   await enter();
-  check(eq(await grid(), [[b.sku_code, b.name, '200', '118.75', '23,750.00', 'NOS', 'MV/21', dmy(today), 'DIRECT', b.hsn_sac, '', '', '', '', '']]), `in the grid: ${(await grid())[0]?.join(' | ')}`);
+  check(eq(await grid(), [[b.sku_code, b.name + ' · Full thread', '200', '118.75', '23,750.00', 'NOS', 'MV/21', dmy(today), 'DIRECT', b.hsn_sac, '', '', '', '', '']]), `in the grid: ${(await grid())[0]?.join(' | ')}`);
   check(await cursorOn('item') && (await value('refNo')).toUpperCase() === 'MV/21', `the cursor back in Item Code, the Ref No for the next line (${await value('refNo')})`);
   await tab();
   await type('Special washer 3 mm');

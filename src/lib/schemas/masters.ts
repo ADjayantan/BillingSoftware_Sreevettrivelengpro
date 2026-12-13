@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validItemCode } from '../stud-code';
 import { isValidGstin } from '@/lib/india';
 import * as c from './common';
 
@@ -86,7 +87,7 @@ const ownCode = z
   .string()
   .trim()
   .toUpperCase()
-  .refine((code) => code === '' || /^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(code), 'Use letters, digits and . _ / - (no spaces)')
+  .refine((code) => code === '' || validItemCode(code), 'Use letters, digits and . _ / - (no spaces)')
   .refine((code) => !/^P\d+$/.test(code),'Codes like P0007 are product IDs, given automatically: use another code')
   .nullish()
   .transform((code) => code || null);

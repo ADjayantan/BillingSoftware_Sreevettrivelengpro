@@ -37,7 +37,7 @@ describe('the entry row', () => {
 
   it("takes the item's code, name, HSN, GST %, unit and rate", () => {
     expect(takeStud(blankEntry(TODAY), stud)).toMatchObject({
-      item: { id: stud.id, code: 'P0002', hsn: '731815', gst: '18', unit: 'pcs' }, code: 'P0002', description: 'M12 x 100 Stud, EN8', rate: '18.50',
+      item: { id: stud.id, code: 'P0002', hsn: '731815', gst: '18', unit: 'pcs' }, code: 'P0002', description: 'M12 x 100 Stud, EN8 · ISO metric RH', rate: '18.50',
     });
     expect(takeStud(blankEntry(TODAY), bar)).toMatchObject({ item: { code: 'ROD-12', unit: 'kg' }, rate: '96.00' });
   });
@@ -90,7 +90,7 @@ describe('the checks before a line goes to the grid', () => {
 describe('the grid', () => {
   it('takes the line, and the entry row keeps the Ref No and its date for the next', () => {
     const lines = putLine([], typed({ refNo: ' po/1203 ', quantity: ' 500 ', refDate: '2026-12-06' }));
-    expect(lines).toEqual([{ key: 1, id: null, source: null, item: typed().item, description: 'M12 x 100 Stud, EN8', quantity: '500', rate: '18.50', refNo: 'PO/1203', refDate: '2026-12-06' }]);
+    expect(lines).toEqual([{ key: 1, id: null, source: null, item: typed().item, description: 'M12 x 100 Stud, EN8 · ISO metric RH', quantity: '500', rate: '18.50', refNo: 'PO/1203', refDate: '2026-12-06' }]);
     expect(nextEntry(typed({ refNo: ' po/1203 ', refDate: '2026-12-06' }))).toEqual({ ...blankEntry('2026-12-06'), refNo: 'PO/1203' });
   });
 
@@ -103,7 +103,7 @@ describe('the grid', () => {
   it('brings a line back to the entry row and puts it back in its place, the same line of the order', () => {
     const saved: GoodsLine[] = putLine(putLine([], typed()), typed({ refNo: 'PO/1204' })).map((line, i) => ({ ...line, id: `line-${i}` }));
     const entry = entryOf(saved[0] as GoodsLine);
-    expect(entry).toMatchObject({ key: 1, code: 'P0002', description: 'M12 x 100 Stud, EN8', quantity: '500', rate: '18.50', refNo: 'PO/1203' });
+    expect(entry).toMatchObject({ key: 1, code: 'P0002', description: 'M12 x 100 Stud, EN8 · ISO metric RH', quantity: '500', rate: '18.50', refNo: 'PO/1203' });
     const changed = putLine(saved, { ...entry, quantity: '650', rate: '19' });
     expect(changed).toHaveLength(2);
     expect(changed[0]).toMatchObject({ key: 1, id: 'line-0', quantity: '650', rate: '19' });
@@ -112,16 +112,16 @@ describe('the grid', () => {
 
   it("shows Durga's columns: code, description, quantity, rate, value, unit, Ref.No and its date", () => {
     const [line] = putLine([], typed({ refDate: '2026-12-06' }));
-    expect(goodsCells(line as GoodsLine)).toEqual(['P0002', 'M12 x 100 Stud, EN8', '500', '18.50', '9,250.00', 'NOS', 'PO/1203', '06-12-2026']);
+    expect(goodsCells(line as GoodsLine)).toEqual(['P0002', 'M12 x 100 Stud, EN8 · ISO metric RH', '500', '18.50', '9,250.00', 'NOS', 'PO/1203', '06-12-2026']);
     const [kg] = putLine([], { ...takeStud(blankEntry(TODAY), bar), refNo: 'BY PHONE', quantity: '12.50', rate: '96' });
-    expect(goodsCells(kg as GoodsLine)).toEqual(['ROD-12', 'MS Round Bar 12', '12.5', '96.00', '1,200.00', 'KGS', 'BY PHONE', '10-12-2026']);
+    expect(goodsCells(kg as GoodsLine)).toEqual(['ROD-12', 'MS Round Bar 12 · M12 × 100 mm · EN8 · ISO metric RH', '12.5', '96.00', '1,200.00', 'KGS', 'BY PHONE', '10-12-2026']);
   });
 
   it('is sent as the routes take it', () => {
     const lines = putLine([], typed({ refDate: '2026-12-06' })).map((line) => ({ ...line, id: '33333333-3333-4333-8333-333333333333' }));
     const sent = sentGoods(lines);
     expect(sent).toEqual([{
-      id: '33333333-3333-4333-8333-333333333333', stud_item_id: stud.id, description: 'M12 x 100 Stud, EN8', hsn_sac: '731815', billing_unit: 'pcs', quantity: '500', rate: '18.50',
+      id: '33333333-3333-4333-8333-333333333333', stud_item_id: stud.id, description: 'M12 x 100 Stud, EN8 · ISO metric RH', hsn_sac: '731815', billing_unit: 'pcs', quantity: '500', rate: '18.50',
       ref_no: 'PO/1203', ref_date: '2026-12-06',
     }]);
     const id = '44444444-4444-4444-8444-444444444444';

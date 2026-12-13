@@ -34,9 +34,24 @@ const codeAndSize = (p: StudItem): string => [ownCode(p), sizeText(p)].filter(Bo
 /** What a bill says. Never the ID: that is for typing, not for the buyer. */
 export const productName = (p: StudItem): string => p.name ?? `Stud ${codeAndSize(p)}`;
 
-/** On a job-work bill a stud is what the work was done to. */
-export const lineText = (p: StudItem, type: 'supply' | 'job_work'): string =>
-  type === 'job_work' && isStud(p) ? `Threading ${p.name ?? codeAndSize(p)}` : productName(p);
+/** Build the sale description once, when the operator picks the item. Saved bills keep their own text. */
+export function studDescription(name: string, diameter: string, length: string, grade: string, thread: string): string {
+  const label = name.trim() || 'Stud';
+  const size = 'M' + trimZeros(diameter) + ' × ' + trimZeros(length) + ' mm';
+  // Older names often already say "SS 304 Stud M12x150 mm, both ends threaded".
+  const words = (value: string) => value.toUpperCase().replace(/(\d)\s*[X×]\s*(?=\d)/g, '$1 X ').replace(/(\d)MM\b/g, '$1 MM').replace(/[^\p{L}\p{N}.]+/gu, ' ').trim();
+  const existing = ' ' + words(label) + ' ';
+  const hasSize = existing.includes(' ' + words(size.slice(0, -3)) + ' ');
+  const details = [hasSize ? '' : size, grade.trim(), thread.trim()].filter((part) => part && !existing.includes(' ' + words(part) + ' '));
+  return [label, ...details].join(' · ');
+}
+
+export function lineText(p: StudItem, type: 'supply' | 'job_work'): string {
+  if (p.diameter_mm === null || p.length_mm === null) return productName(p);
+  if (!p.name) return type === 'job_work' ? `Threading ${codeAndSize(p)}` : productName(p);
+  const text = studDescription(p.name, p.diameter_mm, p.length_mm, p.material_grade ?? '', p.thread_type ?? '');
+  return type === 'job_work' ? 'Threading ' + text : text;
+}
 
 /** In lists: the ID first. A product kept from before IDs has none to show. */
 export const productLabel = (p: StudItem): string => (p.product_no > 0 ? `${productCode(p.product_no)} · ${productName(p)}` : productName(p));

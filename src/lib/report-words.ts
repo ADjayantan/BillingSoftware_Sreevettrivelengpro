@@ -1,17 +1,17 @@
 /**
  * Durga's report screens (specs/durga-report-plan.md): their names, titles, boxes and sentences, in
- * Durga's words with the spelling corrected. PURCHASE and LOCATION await their own records.
+ * Durga's words with the spelling corrected. PURCHASE awaits its own records.
  * Pure: the screen and the server read it alike.
  */
 
 export const REPORT_NAMES = [
-  'sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master',
+  'sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master', 'pin-code',
   'sales-invoice-pending', 'order-register', 'order-pending',
 ] as const;
 export type ReportName = (typeof REPORT_NAMES)[number];
 
 /** Durga's drop-downs: the numbers of the year, or every party or product in one order. */
-export const LIST_NAMES = ['bills', 'challans', 'receipts', 'parties-code', 'parties-name', 'items-code', 'items-name', 'orders', 'order-modes'] as const;
+export const LIST_NAMES = ['bills', 'challans', 'receipts', 'parties-code', 'parties-name', 'items-code', 'items-name', 'orders', 'order-modes', 'locations', 'pincode', 'post_office', 'taluk', 'district'] as const;
 export type ListName = (typeof LIST_NAMES)[number];
 
 /** One entry of a drop-down: a bill (its number and date), a party or a product (code and name). */
@@ -98,7 +98,11 @@ export const REPORTS: Readonly<Record<ReportName, ReportScreen>> = {
   },
   'item-master': {
     ...band, name: 'Item Master Report', title: 'ITEM MASTER REPORT', heading: null, look: 'plain', labels: 'short', ink: 'black',
-    reportFor: [list('ITEM CODE', 'items-code'), list('DESCRIPTION', 'items-name')],
+    reportFor: [list('ITEM CODE', 'items-code'), list('DESCRIPTION', 'items-name'), list('LOCATION', 'locations')],
+  },
+  'pin-code': {
+    ...band, name: 'Pin Code Report', title: 'PIN CODE REPORT', heading: 'PIN CODE REPORT', look: 'plain', labels: 'short', ink: 'black', pdf: true, exit: true,
+    reportFor: [list('PIN CODE', 'pincode'), list('POST OFFICE', 'post_office'), list('TALUK', 'taluk'), list('DISTRICT', 'district')],
   },
 };
 

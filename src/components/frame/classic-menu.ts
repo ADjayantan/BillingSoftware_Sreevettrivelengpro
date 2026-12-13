@@ -33,18 +33,19 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     items: [
       { label: 'Item Master', key: 'I', href: '/stud-master' },
       { label: 'Party Master', key: 'P', href: '/customers' },
+      { label: 'Pin Code Master', key: 'C', href: '/pin-codes' },
       { label: 'Rate Master', key: 'R', href: '/rate-master' },
       { label: 'Metal Rates', key: 'T', href: '/rates' },
       { label: 'Company', key: 'O', href: '/company' },
     ],
   },
   {
-    // Durga's Rate Master and Pin Code reports have no records here: two of its four.
     label: 'Master - Report',
     key: 'R',
     items: [
       { label: 'Item Master', key: 'I', href: '/reports/item-master' },
       { label: 'Party Master', key: 'P', href: '/reports/party-master' },
+      { label: 'Pin Code Master', key: 'C', href: '/reports/pin-code' },
     ],
   },
   {

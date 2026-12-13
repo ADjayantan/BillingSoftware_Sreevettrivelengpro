@@ -12,8 +12,8 @@ const choices: Choice[] = [
 const [first, middle, last] = choices.map((choice) => choice.id) as [string, string, string];
 
 describe("Durga's report screens", () => {
-  it('are eleven, each with its page', () => {
-    expect(REPORT_NAMES).toEqual(['sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master', 'sales-invoice-pending', 'order-register', 'order-pending']);
+  it('are twelve, each with its page', () => {
+    expect(REPORT_NAMES).toEqual(['sales-register', 'sales-report', 'payment-register', 'payment-pending', 'payment-invoice', 'dc-register', 'party-master', 'item-master', 'pin-code', 'sales-invoice-pending', 'order-register', 'order-pending']);
     for (const name of REPORT_NAMES) expect(existsSync(`src/app/(app)/reports/${name}/page.tsx`), name).toBe(true);
   });
 
@@ -27,20 +27,22 @@ describe("Durga's report screens", () => {
     expect(labels('order-register')).toEqual(['ORDER NO', 'ORDER DATE', 'PARTY CODE', 'PARTY NAME']);
     expect(labels('order-pending')).toEqual(labels('order-register'));
     expect(labels('party-master')).toEqual(['PARTY CODE', 'DESCRIPTION', 'MOBILE NO', 'GST NO']);
-    expect(labels('item-master')).toEqual(['ITEM CODE', 'DESCRIPTION']);
+    expect(labels('item-master')).toEqual(['ITEM CODE', 'DESCRIPTION', 'LOCATION']);
+    expect(labels('pin-code')).toEqual(['PIN CODE', 'POST OFFICE', 'TALUK', 'DISTRICT']);
     expect(labels('payment-pending')).toEqual([]);
     expect(labels('payment-invoice')).toEqual([]);
     const all = REPORT_NAMES.flatMap(labels);
-    for (const gone of ['PURCHASE', 'LOCATION']) expect(all).not.toContain(gone);
+    expect(all).not.toContain('PURCHASE');
+    expect(listOf('item-master', 'LOCATION')).toBe('locations');
   });
 
   it("keep each screen's own look: title, band, labels and buttons", () => {
     expect(REPORTS['sales-register'].heading).toBe('SALES REGISTER REPORT (BILL STATEMENT)');
     expect(REPORTS['payment-invoice'].heading).toBe('PAYMENT REGISTER INVOICE WISE REPORT');
     expect([REPORTS['payment-register'].heading, REPORTS['payment-pending'].heading, REPORTS['item-master'].heading]).toEqual([null, null, null]);
-    expect(REPORT_NAMES.filter((name) => REPORTS[name].look === 'plain')).toEqual(['party-master', 'item-master']);
-    expect(REPORT_NAMES.filter((name) => REPORTS[name].exit)).toEqual(['payment-register', 'payment-pending', 'payment-invoice']);
-    expect(REPORT_NAMES.filter((name) => REPORTS[name].pdf)).toEqual(['payment-pending']);
+    expect(REPORT_NAMES.filter((name) => REPORTS[name].look === 'plain')).toEqual(['party-master', 'item-master', 'pin-code']);
+    expect(REPORT_NAMES.filter((name) => REPORTS[name].exit)).toEqual(['payment-register', 'payment-pending', 'payment-invoice', 'pin-code']);
+    expect(REPORT_NAMES.filter((name) => REPORTS[name].pdf)).toEqual(['payment-pending', 'pin-code']);
     expect(REPORTS['party-master'].buttons).toBe('plain');
     expect(REPORTS['payment-register'].labels).toBe('short');
     for (const name of REPORT_NAMES) expect(REPORTS[name].title, name).toMatch(/^[A-Z][A-Z ()-]+$/);

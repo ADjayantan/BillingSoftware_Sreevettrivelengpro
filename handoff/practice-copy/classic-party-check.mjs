@@ -77,7 +77,7 @@ const list = () => page.run(`[...document.querySelectorAll('.cpm-list tbody tr')
   off: !!r.cells[1].querySelector('small') && r.classList.contains('cpm-off'), chosen: r.getAttribute('aria-selected') === 'true' }))`);
 const START = ['New', 'Find', 'Cancel', 'Exit'];
 const NEW = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['Edit', 'Delete', 'Cancel', 'Exit'];
+const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Update', 'Cancel', 'Exit'];
 
 // Every box keeps inside its frame and shows all its words; the codes of the list are whole (a name
@@ -140,6 +140,10 @@ try {
   await enter();
   check((await at()) === 'address', 'Enter at the end of a line: the next line of the address');
   await enter();
+  for (const field of ['postOffice', 'pincode', 'taluk', 'district', 'partyType']) {
+    check((await at()) === field, 'Enter goes to ' + field);
+    await enter();
+  }
   check((await at()) === 'phone', `Enter on an empty line: on to Phone No. (${await at()})`);
   const velanAddress = '12, Test Street,\nSample Nagar, Coimbatore - 641 001.';
   check((await value('address')) === velanAddress, `the address keeps its two lines: ${JSON.stringify(await value('address'))}`);
@@ -149,6 +153,10 @@ try {
   await type('9000020001');
   await enter();
   await type('velan@example.com');
+  await enter();
+  check((await at()) === 'fax', 'then Fax No.');
+  await enter();
+  check((await at()) === 'website', 'then Web Site');
   await enter();
   check((await at()) === 'person', `Enter passes Mem Mode, left ACTIVE (${await at()})`);
   await type('Ravi');
@@ -194,12 +202,15 @@ try {
   await type('3, Sample Road, Coimbatore');
   await enter();
   await enter();
+  for (let i = 0; i < 5; i++) await enter(); // optional office, PIN, taluk, district and type
   await enter(); // no phone
   check((await at()) === 'mobile', `an empty Phone No. is passed (${await at()})`);
   await type('9000030001');
   await enter();
   await type('accounts@example.com');
   await enter();
+  await enter(); // Fax
+  await enter(); // Web Site
   await type('Selvi');
   await enter();
   await type('9000030002');
@@ -229,6 +240,7 @@ try {
   await type('5, Test Lane, Tiruppur');
   await enter();
   await enter();
+  for (let i = 0; i < 5; i++) await enter(); // optional office, PIN, taluk, district and type
   await enter(); // no phone
   await type(annai.phone);
   await alt('s');
@@ -292,7 +304,7 @@ try {
   check(await showing('Velan Pump Spares'), 'Velan Pump Spares found by its code');
   await alt('e');
   check(eq(await working(), EDIT) && (await at()) === 'name', `Alt+E: Edit, the cursor on Name (${await at()})`);
-  for (let i = 0; i < 16 && (await at()) !== 'creditDays'; i += 1) await enter();
+  for (let i = 0; i < 23 && (await at()) !== 'creditDays'; i += 1) await enter();
   check((await at()) === 'creditDays', 'Enter walks through the boxes to Credit Days');
   await type('45');
   await alt('u');

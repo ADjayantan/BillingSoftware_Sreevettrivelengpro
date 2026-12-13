@@ -18,7 +18,7 @@ export type FetchMasters = (
 export const LIMITS: Record<Kind, number> = { customers: 3000, stud_items: 3000, lots: 1000 };
 const KINDS: readonly Kind[] = ['customers', 'stud_items', 'lots'];
 /** Raise a kind's number when its rows get new columns: PCs then fetch all of it again, once. */
-const SHAPE: Record<Kind, number> = { customers: 2, stud_items: 2, lots: 1 };
+const SHAPE: Record<Kind, number> = { customers: 3, stud_items: 3, lots: 1 };
 const DAY = 86_400_000;
 /** Transactions that commit late, and small clock differences, fall inside this. */
 const OVERLAP = 5 * 60_000;
@@ -79,10 +79,10 @@ export async function keepCustomer(db: OfflineDb, customer: Customer): Promise<v
 
 const RESULTS = 12;
 
-/** What the cloud looks at: the party code (since 012), name, phone, mobile and GSTIN. */
+/** What the cloud looks at: the party code (since 012), name, phone, mobile, GSTIN, PIN and district. */
 function customerHas(q: string): (customer: Customer) => boolean {
   const needle = q.trim().toLowerCase();
-  return (one) => [one.party_code, one.name, one.phone, one.mobile, one.gstin].some((text) => text?.toLowerCase().includes(needle));
+  return (one) => [one.party_code, one.name, one.phone, one.mobile, one.gstin, one.pincode, one.district].some((text) => text?.toLowerCase().includes(needle));
 }
 
 // Cursors, not toArray(): a search never loads the whole table into memory.

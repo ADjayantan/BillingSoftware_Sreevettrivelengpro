@@ -28,11 +28,25 @@ const BACKUP_TABLES: ReadonlyArray<{
     columns: [
       'id', 'name', 'gstin', 'phone', 'state_code', 'is_sez', 'credit_days', 'address', 'opening_balance', 'is_active', 'created_at', 'updated_at',
       'party_code', 'mobile', 'email', 'contact_person', 'contact_mobile', 'gst_date',
+      'street_place', 'post_office', 'pincode', 'taluk', 'district', 'party_type', 'fax', 'website', 'search_text',
     ],
   },
   {
     name: 'stud_items',
-    columns: ['id', 'product_no', 'name', 'sku_code', 'diameter_mm', 'length_mm', 'thread_type', 'material_grade', 'hsn_sac', 'gst_rate_percent', 'unit_weight_kg', 'unit_weight_is_manual', 'default_rate_per_piece', 'default_rate_per_kg', 'is_active', 'created_at', 'updated_at'],
+    columns: [
+      'id', 'product_no', 'name', 'sku_code', 'diameter_mm', 'length_mm', 'thread_type', 'material_grade', 'hsn_sac', 'gst_rate_percent',
+      'unit_weight_kg', 'unit_weight_is_manual', 'default_rate_per_piece', 'default_rate_per_kg', 'is_active', 'created_at', 'updated_at',
+      'short_description', 'group_id', 'purchase_unit', 'stock_unit', 'conversion_factor', 'location', 'opening_stock', 'stock_date',
+      'min_stock', 'max_stock', 'reorder_level', 'reorder_qty', 'search_text',
+    ],
+  },
+  {
+    name: 'pin_codes',
+    columns: ['id', 'pincode', 'post_office', 'taluk', 'district', 'state_code', 'created_by', 'created_at', 'updated_at', 'search_text'],
+  },
+  {
+    name: 'item_groups',
+    columns: ['id', 'group_code', 'group_name', 'product_code', 'hsn_sac', 'size_length', 'rate', 'created_by', 'created_at', 'updated_at'],
   },
   {
     // Durga's Rate Master (014): a party's rate for an item, per unit and date, as typed.

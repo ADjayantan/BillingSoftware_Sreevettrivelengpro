@@ -1,9 +1,12 @@
+import { PARTY_TYPES, DURGA_UNITS } from '../master-options';
 import { z } from 'zod';
 import { validItemCode } from '../stud-code';
 import { isValidGstin } from '@/lib/india';
 import * as c from './common';
 
 // ---- Customers --------------------------------------------------------------
+export { PARTY_TYPES, DURGA_UNITS, type PartyType, type DurgaUnit } from '../master-options';
+
 const gstin = z
   .string()
   .trim()
@@ -22,6 +25,9 @@ const partyPhone = z.union([blank, c.phone]);
 const email = z.string().trim().pipe(z.union([blank, z.email('This e-mail does not look right').max(120)]));
 const contactPerson = z.string().trim().pipe(z.union([blank, z.string().max(60)]));
 const gstDate = z.union([blank, c.isoDate]);
+const upperText = (max: number) => z.string().trim().toUpperCase().pipe(z.union([blank, z.string().max(max)]));
+const plainText = (max: number) => z.string().trim().pipe(z.union([blank, z.string().max(max)]));
+const pincode = z.string().trim().pipe(z.union([blank, z.string().regex(/^[1-9]\d{5}$/, 'A PIN code has 6 digits, like 641001')]));
 
 export const customerInput = z
   .object({
@@ -40,6 +46,14 @@ export const customerInput = z
     contact_person: orKept(contactPerson),
     contact_mobile: orKept(partyPhone),
     gst_date: orKept(gstDate),
+    street_place: orKept(plainText(500)),
+    post_office: orKept(upperText(60)),
+    pincode: orKept(pincode),
+    taluk: orKept(upperText(60)),
+    district: orKept(upperText(60)),
+    party_type: z.enum(PARTY_TYPES).optional(),
+    fax: orKept(plainText(20)),
+    website: orKept(plainText(120)),
   })
   .refine((value) => !value.gst_date || value.gstin !== null, {
     path: ['gst_date'],
@@ -76,6 +90,15 @@ export const customerRow = z.object({
   contact_person: z.string().nullable().default(null),
   contact_mobile: z.string().nullable().default(null),
   gst_date: z.string().nullable().default(null),
+  // Migration 020: Durga Part 3 Party Master extra fields (optional so older mocks and copies stay valid).
+  street_place: z.string().nullable().optional(),
+  post_office: z.string().nullable().optional(),
+  pincode: z.string().nullable().optional(),
+  taluk: z.string().nullable().optional(),
+  district: z.string().nullable().optional(),
+  party_type: z.enum(PARTY_TYPES).optional(),
+  fax: z.string().nullable().optional(),
+  website: z.string().nullable().optional(),
 });
 export type Customer = z.infer<typeof customerRow>;
 
@@ -108,11 +131,35 @@ export const studItemInput = z
     default_rate_per_piece: c.rupees.nullish().transform(orNull),
     default_rate_per_kg: c.rupees.nullish().transform(orNull),
     is_active: z.boolean().default(true),
+    // Migration 020: Durga Part 3 Item Master extra fields (kept optional for legacy/StudCode callers).
+    short_description: orKept(plainText(40)),
+    group_id: orKept(z.string().trim().pipe(z.union([blank, c.id]))),
+    purchase_unit: z.enum(DURGA_UNITS).optional(),
+    stock_unit: z.enum(DURGA_UNITS).optional(),
+    conversion_factor: orKept(
+      z.string().trim().pipe(z.union([blank, c.positiveDecimal(4, 7).refine((v) => Number(v) <= 1_000_000, 'At most 1,000,000')])),
+    ),
+    location: orKept(upperText(20)),
+    opening_stock: orKept(
+      z.string().trim().pipe(z.union([blank, c.decimal(3, 9).refine((v) => Number(v) <= 100_000_000, 'At most 100,000,000')])),
+    ),
+    stock_date: orKept(z.union([blank, c.isoDate])),
+    min_stock: orKept(z.string().trim().pipe(z.union([blank, c.decimal(3, 9).refine((v) => Number(v) <= 100_000_000, 'At most 100,000,000')]))),
+    max_stock: orKept(z.string().trim().pipe(z.union([blank, c.decimal(3, 9).refine((v) => Number(v) <= 100_000_000, 'At most 100,000,000')]))),
+    reorder_level: orKept(
+      z.string().trim().pipe(z.union([blank, c.decimal(3, 9).refine((v) => Number(v) <= 100_000_000, 'At most 100,000,000')])),
+    ),
+    reorder_qty: orKept(
+      z.string().trim().pipe(z.union([blank, c.decimal(3, 9).refine((v) => Number(v) <= 100_000_000, 'At most 100,000,000')])),
+    ),
   })
   .refine(
     (p) => new Set([p.diameter_mm, p.length_mm, p.thread_type, p.material_grade].map((value) => value === null)).size === 1,
     'A stud needs its diameter, length, thread and grade',
   )
+  .refine((p) => p.min_stock == null || p.max_stock == null || Number(p.max_stock) >= Number(p.min_stock), {
+    path: ['max_stock'], message: 'Max Stock must be at least Min Stock',
+  })
   .refine((p) => p.diameter_mm !== null || p.name !== null, 'Give the product a name');
 
 export const studItemRow = z.object({
@@ -134,8 +181,70 @@ export const studItemRow = z.object({
   default_rate_per_piece: z.string().nullable(),
   default_rate_per_kg: z.string().nullable(),
   is_active: z.boolean(),
+  short_description: z.string().nullable().optional(),
+  group_id: z.string().nullable().optional(),
+  purchase_unit: z.enum(DURGA_UNITS).optional(),
+  stock_unit: z.enum(DURGA_UNITS).optional(),
+  conversion_factor: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  opening_stock: z.string().nullable().optional(),
+  stock_date: z.string().nullable().optional(),
+  min_stock: z.string().nullable().optional(),
+  max_stock: z.string().nullable().optional(),
+  reorder_level: z.string().nullable().optional(),
+  reorder_qty: z.string().nullable().optional(),
 });
 export type StudItem = z.infer<typeof studItemRow>;
+
+// ---- Pin Code Master (020) --------------------------------------------------
+export const pinCodeInput = z.object({
+  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode'),
+  post_office: z.string().trim().min(1, 'Enter Post Office').max(60).toUpperCase(),
+  taluk: z.string().trim().min(1, 'Enter Taluk').max(60).toUpperCase(),
+  district: z.string().trim().min(1, 'Enter District').max(60).toUpperCase(),
+  state_code: c.stateCode.default('33'),
+});
+
+export const pinCodeRow = z.object({
+  id: c.id,
+  pincode: z.string(),
+  post_office: z.string(),
+  taluk: z.string(),
+  district: z.string(),
+  state_code: z.string(),
+});
+export type PinCode = z.infer<typeof pinCodeRow>;
+
+// ---- Item Group Master (020) ------------------------------------------------
+export const itemGroupInput = z.object({
+  group_code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,5}$/, 'Check Group Code'),
+  group_name: z.string().trim().min(1, 'Enter Group Name').max(40).toUpperCase(),
+  product_code: z.number().int().min(0).max(9),
+  hsn_sac: z.string().trim().pipe(z.union([blank, c.hsnSac])).nullish().transform(orNull),
+  size_length: z
+    .string()
+    .trim()
+    .pipe(z.union([blank, c.positiveDecimal(2, 5).refine((v) => Number(v) <= 10_000, 'At most 10,000 mm')]))
+    .nullish()
+    .transform(orNull),
+  rate: z
+    .string()
+    .trim()
+    .pipe(z.union([blank, c.decimal(4, 9).refine((v) => Number(v) <= 100_000_000, 'Too large')]))
+    .nullish()
+    .transform(orNull),
+});
+
+export const itemGroupRow = z.object({
+  id: c.id,
+  group_code: z.string(),
+  group_name: z.string(),
+  product_code: z.number().int(),
+  hsn_sac: z.string().nullable(),
+  size_length: z.string().nullable(),
+  rate: z.string().nullable(),
+});
+export type ItemGroup = z.infer<typeof itemGroupRow>;
 
 // ---- Job-work ledger --------------------------------------------------------
 export const jobWorkInput = z.object({

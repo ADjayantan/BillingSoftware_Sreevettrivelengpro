@@ -217,3 +217,25 @@ describe('the weight of 1000 pieces', () => {
     expect(thousandLine(nutForm)).toBeNull();
   });
 });
+
+describe('Item Master stock details', () => {
+  it('keeps codes, stock units and decimal quantities independent of billing weight and rate', () => {
+    const saved: StudItem = { ...stud, group_id: nut.id, purchase_unit: 'BOX', stock_unit: 'NOS', stock_date: '2026-12-01',
+      conversion_factor: '24.0000', opening_stock: '10.250', min_stock: '1.000', max_stock: '100.000', location: 'A2' };
+    const form = itemForm(saved);
+    expect(itemProblem(form)).toBeNull();
+    expect(unchanged({ ...form, openingStock: '10.25' }, saved)).toBe(true);
+    expect(unchanged({ ...form, groupId: '' }, saved)).toBe(false);
+    expect(studItemInput.parse(productInput(form))).toMatchObject({
+      purchase_unit: 'BOX', stock_unit: 'NOS', conversion_factor: '24', group_id: nut.id, opening_stock: '10.25',
+      manual_unit_weight_kg: null, default_rate_per_piece: '4.50', default_rate_per_kg: '68.00',
+    });
+  });
+  it('rejects bad quantities and inverted stock limits in both form and route', () => {
+    for (const change of [{ conversion: '0' }, { openingStock: '-1' }, { minStock: '3', maxStock: '2' }, { reorderQty: '1.0001' }]) {
+      const form = { ...studForm, ...change };
+      expect(itemProblem(form)).not.toBeNull();
+      expect(studItemInput.safeParse(productInput(form)).success).toBe(false);
+    }
+  });
+});

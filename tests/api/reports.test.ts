@@ -477,3 +477,28 @@ describe('what the routes refuse', () => {
     expect([reply.status, reply.error.code, reply.error.message]).toEqual([422, 'TOO_MANY', REPORT_SAY.many]);
   });
 });
+
+describe('master ranges', () => {
+  it('keeps every office sharing an endpoint and prints a PDF for that same range', async () => {
+    await db.exec(`insert into public.pin_codes (pincode,post_office,taluk,district) values
+      ('644001','WEST','ONE','FIRST'), ('644001','EAST','ONE','FIRST'), ('644002','SOUTH','TWO','SECOND')`);
+    expect((await choices('pincode')).map((c) => c.id)).toEqual(['644001', '644002']);
+    for (const [label, word] of [['PIN CODE', '644001'], ['TALUK', 'ONE'], ['DISTRICT', 'FIRST']] as const) {
+      const doc = await report('pin-code', { kind: 'range', for: label, from: word, to: word });
+      expect(doc.rows.map((row) => row.cells[2])).toEqual(['EAST', 'WEST']);
+    }
+    const form = { kind: 'range', for: 'POST OFFICE', from: 'EAST', to: 'SOUTH' } as const;
+    expect((await report('pin-code', form)).rows.map((row) => row.cells[2])).toEqual(['EAST', 'SOUTH']);
+    const pdf = await get(reportPath('pin-code', form, 'pdf'));
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('groups products by location without including unassigned items', async () => {
+    await db.exec(`insert into public.stud_items (name,hsn_sac,gst_rate_percent,location) values
+      ('Practice pin','7318',18,'A1'), ('Practice ring','7318',18,'A1'), ('Practice nut','7318',18,'B2')`);
+    expect((await choices('locations')).map((c) => c.id)).toEqual(['A1', 'B2']);
+    const doc = await report('item-master', { kind: 'range', for: 'LOCATION', from: 'A1', to: 'A1' });
+    expect(doc.rows.map((row) => row.cells.at(-1))).toEqual(['A1', 'A1']);
+  });
+});

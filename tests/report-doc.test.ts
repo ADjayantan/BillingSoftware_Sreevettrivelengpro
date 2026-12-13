@@ -343,13 +343,13 @@ describe('the master reports', () => {
   });
 
   it('Item Master: every product in the order given, in capitals, DE-ACTIVE marked', () => {
-    const doc = itemMaster({ head, products: [P1, P2, P3] });
+    const doc = itemMaster({ head, products: [{ ...P1, location: 'BAY 2' }, P2, P3] });
     expect(doc.title).toBe('ITEM MASTER REPORT');
-    expect(heads(doc)).toEqual(['S.No', 'Item Code', 'Description', 'HSN', 'GST %', 'Unit Wt (kg)', 'Rate / Piece', 'Rate / Kg']);
+    expect(heads(doc)).toEqual(['S.No', 'Item Code', 'Description', 'HSN', 'GST %', 'Unit Wt (kg)', 'Rate / Piece', 'Rate / Kg', 'Location']);
     expect(doc.rows.map((row) => row.cells)).toEqual([
-      ['1', 'M10-50', 'STUD M10-50 · M10 × 50 MM · EN8 · METRIC', '7318', '18', '0.030826', '10.00', ''],
-      ['2', 'P0002', 'M12 STUD 80', '7318', '18', '0.071023', '', '76.00'],
-      ['3', 'P0003', 'THREADING CHARGES (DE-ACTIVE)', '998898', '18', '', '6.00', ''],
+      ['1', 'M10-50', 'STUD M10-50 · M10 × 50 MM · EN8 · METRIC', '7318', '18', '0.030826', '10.00', '', 'BAY 2'],
+      ['2', 'P0002', 'M12 STUD 80', '7318', '18', '0.071023', '', '76.00', ''],
+      ['3', 'P0003', 'THREADING CHARGES (DE-ACTIVE)', '998898', '18', '', '6.00', '', ''],
     ]);
     expect(doc.notes).toEqual(['Items: 3']);
   });

@@ -35,6 +35,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   stud_items_formula_weight: 'The weight does not match the dimensions',
   // Migration 014, Durga's Rate Master, in Durga's words.
   party_rates_one_a_day: 'Rate for this Item with This Date already Entered',
+  // Migration 020, Durga's Part 3 Masters.
+  pin_codes_office_key: 'This Post Office Already Exists. Use Edit and Update Option',
+  item_groups_code_key: 'This Group code already Exists',
+  stud_items_group_id_fkey: 'Items in the Item Master use this group',
   job_work_ledger_close_rule: 'To close this lot, its balance must be within 1% of the inward weight, or give a reason',
   invoices_gst_regime: 'The GST type does not match the customer’s state',
 };

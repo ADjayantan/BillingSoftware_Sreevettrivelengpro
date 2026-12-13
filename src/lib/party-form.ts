@@ -5,6 +5,7 @@
  */
 import type { GstFacts } from './gst-check';
 import { isValidGstin } from './india';
+import type { PartyType } from './master-options';
 import type { Customer } from './schemas/masters';
 
 export const PARTY_SAY = {
@@ -69,6 +70,13 @@ export interface PartyForm {
   code: string;
   name: string;
   address: string;
+  postOffice: string;
+  pincode: string;
+  taluk: string;
+  district: string;
+  partyType: PartyType;
+  fax: string;
+  website: string;
   state: string;
   phone: string;
   mobile: string;
@@ -85,13 +93,17 @@ export interface PartyForm {
 export type PartyBox = Exclude<keyof PartyForm, 'active' | 'sez'>;
 
 export const blankParty = (): PartyForm => ({
+  postOffice: '', pincode: '', taluk: '', district: '', partyType: 'ALL', fax: '', website: '',
   code: '', name: '', address: '', state: '33', phone: '', mobile: '', email: '', active: true,
   person: '', personMobile: '', gstin: '', gstDate: '', creditDays: '30', opening: '0', sez: false,
 });
 
 export function partyFromCustomer(party: Customer): PartyForm {
   return {
-    code: party.party_code ?? '', name: party.name, address: party.address ?? '', state: party.state_code, phone: party.phone ?? '',
+    code: party.party_code ?? '', name: party.name, address: party.street_place ?? (party.post_office || party.pincode || party.taluk || party.district ? '' : party.address ?? ''),
+    postOffice: party.post_office ?? '', pincode: party.pincode ?? '', taluk: party.taluk ?? '', district: party.district ?? '',
+    partyType: party.party_type ?? 'ALL', fax: party.fax ?? '', website: party.website ?? '',
+    state: party.state_code, phone: party.phone ?? '',
     mobile: party.mobile ?? '', email: party.email ?? '', active: party.is_active, person: party.contact_person ?? '',
     personMobile: party.contact_mobile ?? '', gstin: party.gstin ?? '', gstDate: party.gst_date ?? '', creditDays: String(party.credit_days),
     opening: party.opening_balance, sez: party.is_sez,
@@ -101,12 +113,26 @@ export function partyFromCustomer(party: Customer): PartyForm {
 /** A new party with what the GST office says of its GST No (Verify & Add, specs/gst-verify.md). */
 export const partyFromGst = ({ name, address, state, gstin, since, sez }: GstFacts): PartyForm => ({ ...blankParty(), name, address, state, gstin, gstDate: since, sez });
 
+const place = (word: string) => word.trim().toUpperCase().replace(/\s+/g, ' ');
+
+/** Keep legacy street lines intact. A post office and district can share their name. */
+export function composePartyAddress(form: PartyForm): string {
+  const street = form.address.trim();
+  const seen = new Set(street.split(/[,\n]/).map(place));
+  const towns = [...new Set([form.postOffice, form.taluk, form.district].map(place))].filter((town) => town && !seen.has(town));
+  const pin = form.pincode.trim();
+  const locality = [towns.join(', '), pin && !street.endsWith(pin) ? pin : ''].filter(Boolean).join(' - ');
+  return [street, locality].filter(Boolean).join('\n');
+}
+
 /** What POST and PUT /api/customers take. An empty box is sent empty (cleared); an empty code asks the database for one. */
 export function partyBody(form: PartyForm): Record<string, unknown> {
   return {
     name: form.name.trim(), gstin: form.gstin.trim().toUpperCase(), phone: form.phone.trim(), state_code: form.state, is_sez: form.sez,
-    credit_days: Number(form.creditDays), address: form.address.trim(), opening_balance: form.opening.trim() || '0', is_active: form.active,
+    credit_days: Number(form.creditDays), address: composePartyAddress(form), opening_balance: form.opening.trim() || '0', is_active: form.active,
     party_code: form.code.trim().toUpperCase(), mobile: form.mobile.trim(), email: form.email.trim(), contact_person: form.person.trim(),
+    street_place: form.address.trim(), post_office: place(form.postOffice), pincode: form.pincode.trim(), taluk: place(form.taluk),
+    district: place(form.district), party_type: form.partyType, fax: form.fax.trim(), website: form.website.trim(),
     contact_mobile: form.personMobile.trim(), gst_date: form.gstDate,
   };
 }
@@ -119,6 +145,8 @@ export function partyProblem(form: PartyForm): { box: PartyBox; say: string } | 
   const code = form.code.trim().toUpperCase();
   if (code !== '' && !CODE.test(code)) return { box: 'code', say: 'A party code is a letter and up to 4 more letters or digits, like K001' };
   if (form.name.trim() === '') return { box: 'name', say: PARTY_SAY.enterName };
+  if (form.pincode.trim() && !/^[1-9]\d{5}$/.test(form.pincode.trim())) return { box: 'pincode', say: 'Enter a 6-digit PIN code' };
+  if (composePartyAddress(form).length > 500) return { box: 'address', say: 'Shorten the full address to 500 characters' };
   const gstin = form.gstin.trim().toUpperCase();
   if (gstin !== '') {
     if (!isValidGstin(gstin)) return { box: 'gstin', say: 'This GSTIN is not valid: check each character' };

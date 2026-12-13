@@ -121,11 +121,11 @@ describe('012 on a database in use', () => {
   it('gives every customer a code in the order they were made, changes nothing else, and still takes a customer saved the old way', async () => {
     const live = await createTestDb({ upTo: '011' });
     try {
-      // One at a time, as customers are made: the row stamp gives each its own created_at.
-      await live.exec(`insert into public.customers (name, phone) values ('Kongu Pump Works', '9800000007')`);
-      await live.exec(`insert into public.customers (name) values ('Annai Tools')`);
-      await live.exec(`insert into public.customers (name) values ('Kaveri Bolts')`);
-      const rows = async () => (await live.query<Record<string, unknown>>('select * from public.customers order by created_at')).rows;
+      // PGlite can stamp consecutive inserts in one millisecond. Match 012's id tie-breaker.
+      await live.exec(`insert into public.customers (id, name, phone) values ('00000000-0000-4000-8100-000000000001', 'Kongu Pump Works', '9800000007')`);
+      await live.exec(`insert into public.customers (id, name) values ('00000000-0000-4000-8100-000000000002', 'Annai Tools')`);
+      await live.exec(`insert into public.customers (id, name) values ('00000000-0000-4000-8100-000000000003', 'Kaveri Bolts')`);
+      const rows = async () => (await live.query<Record<string, unknown>>('select * from public.customers order by created_at, id')).rows;
       const old = await rows();
 
       const party = migrationFiles().find(({ name }) => name.startsWith('012'));
@@ -137,6 +137,7 @@ describe('012 on a database in use', () => {
       now.forEach((row, i) => {
         const { party_code: _code, search_text: _search, mobile, email, contact_person, contact_mobile, gst_date, ...rest } = row;
         const { search_text: _oldSearch, ...before } = old[i]!;
+        expect(_search).toBe(_code + ' ' + _oldSearch);
         expect(rest).toEqual(before);
         expect([mobile, email, contact_person, contact_mobile, gst_date]).toEqual([null, null, null, null, null]);
       });

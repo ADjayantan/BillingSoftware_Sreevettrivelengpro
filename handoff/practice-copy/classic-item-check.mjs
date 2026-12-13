@@ -120,7 +120,7 @@ const copyIs = async (id, wanted, ms = 10000) => {
 };
 const START = ['New', 'Find', 'Cancel', 'Exit'];
 const NEW = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['Edit', 'Delete', 'Cancel', 'Exit'];
+const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Update', 'Cancel', 'Exit'];
 const SAVE_ASK = 'Are you Sure To Save this Entry';
 
@@ -226,7 +226,11 @@ try {
   await enter();
   await type('68');
   await enter();
-  check((await at()) === 'alt-s', `Enter on Rate / Kg: the cursor on Save (${await at()})`);
+  for (const field of ['shortDescription', 'groupId', 'purchaseUnit', 'stockUnit', 'conversion', 'location', 'openingStock', 'stockDate', 'minStock', 'maxStock', 'reorderLevel', 'reorderQty']) {
+    check((await at()) === field, 'Enter goes to ' + field);
+    await enter();
+  }
+  check((await at()) === 'alt-s', `Enter on Re-Order Qty: the cursor on Save (${await at()})`);
   await picture('item-new-typed-1366');
   await enter();
   check(await asked(SAVE_ASK), `Enter on Save asks: ${await question()}`);

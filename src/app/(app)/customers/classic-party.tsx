@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { focusLater } from '@/components/classic/focus-later';
@@ -16,7 +16,9 @@ import {
   blankParty, isBlankParty, PARTY_SAY, partyBody, partyFound, partyFromCustomer, partyLookup, partyProblem, partySaved,
   phonesToCheck, refusedBox, samePhoneAsk, samePhoneParty, type PartyBox, type PartyForm,
 } from '@/lib/party-form';
-import type { Customer } from '@/lib/schemas/masters';
+import { PARTY_TYPES } from '@/lib/master-options';
+import { OfficeLookup, type OfficeQuery } from './office-lookup';
+import type { Customer, PinCode } from '@/lib/schemas/masters';
 import { GstBar } from './gst-bar';
 
 /** A page of GET /api/customers. */
@@ -24,9 +26,6 @@ interface Found {
   rows: Customer[];
   hasMore: boolean;
 }
-
-/** Print comes with the reports step (specs/durga-party-plan.md): shown, always grey. */
-const WITHOUT: readonly EntryButton[] = ['print'];
 
 /** What went wrong with a call, in words for the screen. */
 const failed = (reply: { code: string; message: string }): string => (isDown(reply) ? PARTY_SAY.needsInternet : reply.message);
@@ -56,6 +55,11 @@ export default function ClassicParty() {
   const page = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState<PartyForm>(blankParty);
   /** The party found or just saved; null while a new one is typed. */
+  const [officeQuery, setOfficeQuery] = useState<OfficeQuery | null>(null);
+  const chooseOffice = useCallback((row: PinCode) => {
+    setOfficeQuery(null);
+    setForm((old) => ({ ...old, pincode: row.pincode, postOffice: row.post_office, taluk: row.taluk, district: row.district, state: row.state_code }));
+  }, []);
   const [shown, setShown] = useState<Customer | null>(null);
   const [editing, setEditing] = useState(false);
   /** The Code box takes a code or name to find (Find pressed, no party chosen yet). */
@@ -95,6 +99,7 @@ export default function ClassicParty() {
 
   /** Back to an empty party: Durga's Start. */
   function toStart(words: string | null = null): void {
+    setOfficeQuery(null);
     setShown(null);
     setEditing(false);
     setFinding(false);
@@ -123,6 +128,7 @@ export default function ClassicParty() {
   }
 
   function showParty(party: Customer, words: string, place: 'top' | 'foot' = 'foot'): void {
+    setOfficeQuery(null);
     setShown(party);
     setForm(partyFromCustomer(party));
     setEditing(false);
@@ -134,6 +140,7 @@ export default function ClassicParty() {
   }
 
   function openFind(): void {
+    setOfficeQuery(null);
     setShown(null);
     setEditing(false);
     setForm(blankParty());
@@ -335,6 +342,7 @@ export default function ClassicParty() {
     else if (button === 'edit') startEdit();
     else if (button === 'update') void checkThen(update);
     else if (button === 'delete') askDelete();
+    else if (button === 'print' && shown) router.push('/reports/party-master');
     else if (button === 'cancel') cancel();
   }
 
@@ -400,16 +408,31 @@ export default function ClassicParty() {
         <section className="cbox chead" aria-label="Address Details">
           <span className="ccap">Address Details</span>
           <div className="cpm-row">
-            <label className="clabel" htmlFor="p-address">Address</label>
-            <textarea id="p-address" className="cfield cpm-address" data-box="address" rows={3} maxLength={500} disabled={readOnly} value={form.address} onChange={(event) => patch({ address: event.target.value })} onKeyDown={onAddressKey} />
+            <label className="clabel" htmlFor="p-address">Street, Place Name</label>
+            <textarea id="p-address" className="cfield cpm-address" data-box="address" rows={2} maxLength={500} disabled={readOnly} value={form.address} onChange={(event) => patch({ address: event.target.value })} onKeyDown={onAddressKey} />
           </div>
-          <div className="cpm-row">
+          <div className="cpm-grid mt-1.5">
+            {([['postOffice', 'Post Office'], ['pincode', 'PIN Code'], ['taluk', 'Taluk'], ['district', 'District']] as const).map(([field, label]) =>
+              <div key={field} className="contents">
+                <label className="clabel" htmlFor={'p-' + field}>{label}</label>
+                <input id={'p-' + field} className="cfield uppercase" data-box={field} autoComplete="off" disabled={readOnly}
+                  maxLength={field === 'pincode' ? 6 : 60} inputMode={field === 'pincode' ? 'numeric' : 'text'} value={form[field]}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    patch({ [field]: value });
+                    setOfficeQuery(value.trim() ? { field, value } : null);
+                  }} />
+              </div>)}
             <label className="clabel" htmlFor="p-state">State</label>
-            <select id="p-state" className="cfield max-w-64" data-box="state" data-enter-skip disabled={readOnly} value={form.state} onChange={(event) => patch({ state: event.target.value })}>
+            <select id="p-state" className="cfield max-w-64" data-box="state" data-enter-skip disabled={readOnly} value={form.state} onChange={(event) => { setOfficeQuery(null); patch({ state: event.target.value }); }}>
               {Object.entries(GST_STATES).map(([state, name]) => <option key={state} value={state}>{state} · {name}</option>)}
             </select>
+            <label className="clabel" htmlFor="p-type">Type</label>
+            <select id="p-type" className="cfield" data-box="partyType" disabled={readOnly} value={form.partyType}
+              onChange={(e) => patch({ partyType: PARTY_TYPES[e.target.selectedIndex] ?? 'ALL' })}>
+              {PARTY_TYPES.map((type) => <option key={type}>{type}</option>)}
+            </select>
           </div>
-          <p className="cnote">Prints on the bill exactly as typed.</p>
         </section>
 
         <section className="cbox citems" aria-label="Contact Details">
@@ -426,6 +449,10 @@ export default function ClassicParty() {
               <option value="active">ACTIVE</option>
               <option value="off">DE-ACTIVE</option>
             </select>
+            <label className="clabel" htmlFor="p-fax">Fax No.</label>
+            <input id="p-fax" className="cfield" data-box="fax" maxLength={20} disabled={readOnly} value={form.fax} onChange={(e) => patch({ fax: e.target.value })} />
+            <label className="clabel" htmlFor="p-web">Web Site</label>
+            <input id="p-web" className="cfield" data-box="website" maxLength={120} disabled={readOnly} value={form.website} onChange={(e) => patch({ website: e.target.value })} />
             <label className="clabel" htmlFor="p-person">Person</label>
             <input id="p-person" className="cfield" data-box="person" autoComplete="off" maxLength={60} disabled={readOnly} value={form.person} onChange={(event) => patch({ person: event.target.value })} />
             <label className="clabel" htmlFor="p-pmobile">Mobile No.</label>
@@ -458,13 +485,14 @@ export default function ClassicParty() {
           </div>
         </section>
 
+        {officeQuery && !readOnly && !busy && !question && <OfficeLookup query={officeQuery} onChoose={chooseOffice} />}
         <div className="cfoot">
           <span className="cdelhint">Code {code === '' ? 'on Save' : code}</span>
           {said?.place === 'foot' ? <span role="status" className="csay">{said.words}</span> : null}
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} without={WITHOUT} />
+      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} />
       <PartyMasterList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />
       <ConfirmDialog
         text={question?.text ?? null} onYes={() => question?.yes()}

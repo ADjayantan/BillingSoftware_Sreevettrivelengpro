@@ -32,7 +32,7 @@ export const ITEM_SAY = {
 } as const;
 
 /** The boxes a check or a refusal can send the cursor back to. */
-export type ItemBox = 'code' | 'hsn' | 'gst' | 'name' | 'diameter' | 'length' | 'thread' | 'grade' | 'kg' | 'ratePiece' | 'rateKg';
+export type ItemBox = 'conversion' | 'stockDate' | 'openingStock' | 'minStock' | 'maxStock' | 'reorderLevel' | 'reorderQty' | 'code' | 'hsn' | 'gst' | 'name' | 'diameter' | 'length' | 'thread' | 'grade' | 'kg' | 'ratePiece' | 'rateKg';
 
 const named = (item: StudItem): string => `${productCode(item.product_no)} ${productName(item)}`;
 
@@ -92,6 +92,13 @@ export function itemProblem(form: ProductForm): { box: ItemBox; say: string } | 
     const rate = form[box].trim();
     if (rate !== '' && !decimal(rate, 2, 11)) return { box, say: 'Type the rate in rupees, like 4.50' };
   }
+  const factor = form.conversion.trim();
+  if (factor && (!positive(factor, 4, 7) || Number(factor) > 1_000_000)) return { box: 'conversion', say: 'Enter a positive conversion up to 1,000,000 with up to 4 decimals' };
+  for (const box of ['openingStock', 'minStock', 'maxStock', 'reorderLevel', 'reorderQty'] as const) {
+    const value = form[box].trim();
+    if (value && (!decimal(value, 3, 9) || Number(value) > 100_000_000)) return { box, say: 'Enter stock from 0 to 100,000,000 with up to 3 decimals' };
+  }
+  if (form.minStock.trim() && form.maxStock.trim() && Number(form.minStock) > Number(form.maxStock)) return { box: 'maxStock', say: 'Max Stock must be at least Min Stock' };
   return null;
 }
 
@@ -117,6 +124,8 @@ export function itemDetailsProblem(form: ProductForm): { box: ItemBox; say: stri
 
 /** The box of each field the route names first in its refusal ("hsn_sac: …"). */
 const FIELD_BOX: Partial<Record<string, ItemBox>> = {
+  conversion_factor: 'conversion', opening_stock: 'openingStock', stock_date: 'stockDate', min_stock: 'minStock', max_stock: 'maxStock',
+  reorder_level: 'reorderLevel', reorder_qty: 'reorderQty',
   sku_code: 'code', hsn_sac: 'hsn', gst_rate_percent: 'gst', name: 'name', diameter_mm: 'diameter', length_mm: 'length', thread_type: 'thread',
   material_grade: 'grade', manual_unit_weight_kg: 'kg', default_rate_per_piece: 'ratePiece', default_rate_per_kg: 'rateKg',
 };
@@ -140,7 +149,7 @@ export function itemRefusal(reply: { code: string; message: string }): { box: It
 }
 
 /** The boxes that hold figures: compared as numbers, so 4.50, 4.5 and 4.500000 are one rate. */
-const FIGURES: ReadonlySet<string> = new Set(['gst_rate_percent', 'diameter_mm', 'length_mm', 'manual_unit_weight_kg', 'default_rate_per_piece', 'default_rate_per_kg']);
+const FIGURES: ReadonlySet<string> = new Set(['conversion_factor', 'opening_stock', 'min_stock', 'max_stock', 'reorder_level', 'reorder_qty', 'gst_rate_percent', 'diameter_mm', 'length_mm', 'manual_unit_weight_kg', 'default_rate_per_piece', 'default_rate_per_kg']);
 const figure = (text: string): string => trimZeros(text).replace(/^0+(?=\d)/, '');
 
 /** What the route keeps of a form: trimmed, codes and grades in capitals, figures as numbers, an empty box as none. */

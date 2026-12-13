@@ -21,7 +21,7 @@ export interface ReportAsk {
 
 const as = z.literal('pdf').optional();
 /** A date, or an id of the list: which it must be, and whether it is right, the report says (formProblem). */
-const box = z.string().trim().max(40).default('');
+const box = z.string().trim().max(60).default('');
 const kind = z.enum(['sales', 'labour']);
 /** Ticked parties go by code, a few letters each, so that hundreds of them still fit in one address. */
 const codes = z.string().max(6000).transform((text) => text.split(',')).pipe(z.array(z.string().regex(/^[A-Z][A-Z0-9]{0,4}$/)).min(1).max(1000));

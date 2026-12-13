@@ -64,6 +64,11 @@ const orderBody = (over: Row = {}): Row => ({
   client_order_id: randomUUID(), order_date: '2026-11-20', customer_id: md.tnCustomerId, lines: [line()], discount_percent: '10', cgst_percent: '9', sgst_percent: '9', igst_percent: '0', other_charges: '5', expected_net_paise: 159_800, ...over,
 });
 const plain = (over: Row = {}): Row => orderBody({ discount_percent: '0', cgst_percent: '0', sgst_percent: '0', other_charges: '0', expected_net_paise: 150_000, ...over });
+const editFacts = (over: Row): Row => {
+  const facts = plain(over);
+  for (const field of ['client_order_id', 'order_date', 'customer_id']) delete facts[field];
+  return facts;
+};
 const saveOrder = async (json: Row, as?: Actor) => call((await orders()).POST, { json, ...(as ? { as } : {}) });
 const openOrder = async (id: unknown, as?: Actor) => call((await order()).GET, { params: { id: String(id) }, ...(as ? { as } : {}) });
 const findOrders = async (q: string, as?: Actor) => call((await orders()).GET, { search: `?q=${encodeURIComponent(q)}`, ...(as ? { as } : {}) });
@@ -122,7 +127,7 @@ describe('Customer Order', () => {
     const saved = await saveOrder(plain({ lines: [line(), line({ quantity: '10', ref_no: 'PO-8' })], expected_net_paise: 151_500 }));
     const lines = (await openOrder(saved.data.order_id)).data.lines!;
     const { PUT } = await order();
-    const { client_order_id: _client, order_date: _date, customer_id: _party, ...facts } = plain({ lines: [line({ id: lines[1]!.id, quantity: '20' }), line({ rate: '2' })], expected_net_paise: 203_000 });
+    const facts = editFacts({ lines: [line({ id: lines[1]!.id, quantity: '20' }), line({ rate: '2' })], expected_net_paise: 203_000 });
     expect(await call(PUT, { method: 'PUT', params: { id: String(saved.data.order_id) }, json: facts })).toMatchObject({ status: 200, data: { order_id: saved.data.order_id, order_no: saved.data.order_no } });
     const after = (await openOrder(saved.data.order_id)).data;
     expect(after.lines!.map((row) => [row.quantity, row.rate])).toEqual([['20', '1.5'], ['1000', '2']]);
@@ -143,7 +148,7 @@ describe('Customer Order', () => {
     expect(await call(DELETE, { method: 'DELETE', params: { id: String(kept.data.order_id) } })).toMatchObject({ status: 409, error: { message: 'This order is on a challan or a bill' } });
     // Below what went out.
     const { PUT } = await order();
-    const { client_order_id: _c, order_date: _d, customer_id: _p, ...facts } = plain({ lines: [line({ id: source!.id, quantity: '399' })], expected_net_paise: 59_900 });
+    const facts = editFacts({ lines: [line({ id: source!.id, quantity: '399' })], expected_net_paise: 59_900 });
     expect(await call(PUT, { method: 'PUT', params: { id: String(kept.data.order_id) }, json: facts })).toMatchObject({ status: 422, error: { message: 'This order has more on challans and bills already' } });
   });
 

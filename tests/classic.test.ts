@@ -28,9 +28,9 @@ describe('the Classic menu bar', () => {
     ]);
   });
 
-  it("offers Durga's masters, the Rate Master after the Party Master", () => {
+  it("offers Durga's masters, including Pin Code Master", () => {
     expect(shape(CLASSIC_MENU[0]?.items)).toEqual([
-      ['Item Master', 'I', '/stud-master'], ['Party Master', 'P', '/customers'], ['Rate Master', 'R', '/rate-master'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
+      ['Item Master', 'I', '/stud-master'], ['Party Master', 'P', '/customers'], ['Pin Code Master', 'C', '/pin-codes'], ['Rate Master', 'R', '/rate-master'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
     ]);
   });
 
@@ -42,7 +42,7 @@ describe('the Classic menu bar', () => {
 
   it("offers Durga's reports in Durga's submenus (specs/durga-report-plan.md)", () => {
     expect(shape(CLASSIC_MENU[1]?.items)).toEqual([
-      ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
+      ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'], ['Pin Code Master', 'C', '/reports/pin-code'],
     ]);
     expect(shape(CLASSIC_MENU[3]?.items)).toEqual([
       ['Sales', 'S', [['Invoice Print', 'P', '/invoice-print'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report'], ['Sales Invoice Pending', 'D', '/reports/sales-invoice-pending']]],

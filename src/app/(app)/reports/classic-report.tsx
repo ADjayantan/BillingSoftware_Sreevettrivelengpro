@@ -25,8 +25,9 @@ const BUTTONS: readonly { id: ButtonId; label: string; key: string }[] = [
 
 /** A list in name order shows the name first; the others their number or code first. */
 const BY_NAME: readonly ListName[] = ['parties-name', 'items-name'];
+const SINGLE_VALUE: readonly ListName[] = ['order-modes', 'locations', 'pincode', 'post_office', 'taluk', 'district'];
 const choiceText = (list: ListName, { code, name }: Choice): string =>
-  list === 'order-modes' ? code : BY_NAME.includes(list) ? `${name} (${code})` : `${code} - ${name}`;
+  SINGLE_VALUE.includes(list) ? code : BY_NAME.includes(list) ? `${name} (${code})` : `${code} - ${name}`;
 
 /** Where the cursor goes for each of Durga's sentences. */
 const PLACE: Partial<Record<string, string>> = {

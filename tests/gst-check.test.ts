@@ -117,6 +117,7 @@ describe('a check (verifyGst)', () => {
 describe('the party of a checked GST No', () => {
   it("has the office's name, address, state and date in the Party Master's boxes, the rest as a new party", () => {
     expect(partyFromGst(facts())).toEqual({
+      postOffice: '', pincode: '', taluk: '', district: '', partyType: 'ALL', fax: '', website: '',
       code: '', name: 'KAVERI PUMP INDUSTRIES', address: '12/3, Sample Nagar\nCoimbatore - 641004', state: '33', phone: '', mobile: '', email: '', active: true,
       person: '', personMobile: '', gstin: GSTIN, gstDate: '2018-07-01', creditDays: '30', opening: '0', sez: false,
     });

@@ -7,7 +7,7 @@ import { CHARGE_LINES } from '@/lib/print-documents';
 import * as read from '@/lib/report-data';
 import { durgaDate, type ReportDoc } from '@/lib/report-doc';
 import { formProblem, type InvoiceForm, type PendingForm, type RangeForm, type ReportForm } from '@/lib/report-form';
-import { itemMaster, partyMaster } from '@/lib/report-masters';
+import { itemMaster, partyMaster, pinMaster } from '@/lib/report-masters';
 import { paymentInvoiceWise, paymentPending, paymentRegister, type PaymentsBy } from '@/lib/report-money';
 import { orderRegister, pendingGoods, sortedOrders } from '@/lib/report-orders';
 import { byText, compareBy, itemName, pickRange, type ReportHead } from '@/lib/report-rows';
@@ -60,6 +60,17 @@ const partiesBy = (parties: readonly ReportParty[], list: ListName | undefined):
 const productsBy = (products: readonly StudItem[], list: ListName | undefined): StudItem[] =>
   [...products].sort(list === 'items-code' ? (a, b) => byText(a.sku_code, b.sku_code) : (a, b) => byText(itemName(a), itemName(b)) || byText(a.sku_code, b.sku_code));
 
+// One choice per distinct place. A range includes every office or item at either endpoint.
+function places<T>(rows: readonly T[], key: (row: T) => string): Choice[] {
+  return [...new Set(rows.map(key).filter(Boolean))].sort(byText).map((id) => ({ id, code: id, name: id }));
+}
+
+function placeRange<T>(name: ReportName, form: RangeForm, option: ReportFor, data: T[], key: (row: T) => string): Picked<T> {
+  const picked = fromTo(name, form, option, places(data, key), (choice) => choice);
+  const selected = new Set(picked.rows.map((row) => row.id));
+  return { scope: picked.scope, rows: data.filter((row) => selected.has(key(row))).sort((a, b) => byText(key(a), key(b))) };
+}
+
 /** One of Durga's drop-downs, in its order. */
 export async function reportChoices(db: SupabaseClient, list: ListName, today: string): Promise<Choice[]> {
   const year = booksYear(today);
@@ -77,6 +88,13 @@ export async function reportChoices(db: SupabaseClient, list: ListName, today: s
     case 'parties-code':
     case 'parties-name':
       return partiesBy(await read.parties(db), list).map(partyChoice);
+    case 'locations':
+      return places(await read.products(db), (p) => p.location ?? '');
+    case 'pincode':
+    case 'post_office':
+    case 'taluk':
+    case 'district':
+      return places(await read.pins(db), (p) => p[list]);
     case 'items-code':
     case 'items-name':
       return productsBy(await read.products(db), list).map(itemChoice);
@@ -242,8 +260,18 @@ async function rangeReport(db: SupabaseClient, name: ReportName, form: RangeForm
       const { rows, scope } = fromTo(name, form, option, order, partyChoice);
       return partyMaster({ head: head(scope), parties: rows });
     }
+    case 'pin-code': {
+      const field = option.list;
+      if (field !== 'pincode' && field !== 'post_office' && field !== 'taluk' && field !== 'district') throw refuse(REPORT_SAY.details);
+      const offices = (await read.pins(db)).sort((a, b) => byText(a.pincode, b.pincode) || byText(a.post_office, b.post_office));
+      const { rows, scope } = placeRange(name, form, option, offices, (p) => p[field]);
+      return pinMaster(head(scope), rows);
+    }
     case 'item-master': {
-      const { rows, scope } = fromTo(name, form, option, productsBy(await read.products(db), option.list), itemChoice);
+      const products = productsBy(await read.products(db), option.list);
+      const { rows, scope } = option.list === 'locations'
+        ? placeRange(name, form, option, products, (p) => p.location ?? '')
+        : fromTo(name, form, option, products, itemChoice);
       return itemMaster({ head: head(scope), products: rows });
     }
     case 'payment-pending':
@@ -287,7 +315,7 @@ async function invoiceReport(db: SupabaseClient, form: InvoiceForm, parties: rea
 /** A report of Durga's from the boxes of its screen; `today` is the IST date of the request. */
 export async function buildReport(db: SupabaseClient, name: ReportName, form: ReportForm, today: string): Promise<ReportDoc> {
   if (REPORTS[name].kind !== form.kind) throw refuse(REPORT_SAY.details);
-  const [company, parties] = await Promise.all([getCompany(db), read.parties(db)]);
+  const [company, parties] = await Promise.all([getCompany(db), name === 'pin-code' || name === 'item-master' ? [] : read.parties(db)]);
   const head: Head = (scope) => ({ company: { name: company?.legal_name ?? '', address: company?.address ?? null }, scope, printed: durgaDate(today) });
   const doc = form.kind === 'pending'
     ? await pendingReport(db, form, parties, head)

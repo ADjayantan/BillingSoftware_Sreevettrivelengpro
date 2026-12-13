@@ -23,6 +23,8 @@ describe('a new product', () => {
 
   it('needs its name, HSN and GST % and nothing else', () => {
     expect(studItemInput.parse(productInput(typed))).toEqual({
+      short_description: null, group_id: null, purchase_unit: 'NOS', stock_unit: 'NOS', conversion_factor: null, location: null,
+      opening_stock: null, stock_date: null, min_stock: null, max_stock: null, reorder_level: null, reorder_qty: null,
       name: 'Hex nut M12 GI', sku_code: null, hsn_sac: '731816', gst_rate_percent: '18', is_active: true,
       diameter_mm: null, length_mm: null, thread_type: null, material_grade: null, manual_unit_weight_kg: null, default_rate_per_piece: null, default_rate_per_kg: null,
     });

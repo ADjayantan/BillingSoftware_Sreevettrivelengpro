@@ -40,6 +40,7 @@ describe('NaN never enters a numeric column', () => {
 
   // Catalog-driven on purpose: a numeric column added later without an upper bound fails here.
   it('is refused by every stored numeric column in public', async () => {
+    await queryAs(ctx.db, ACTORS.staff, "insert into public.item_groups (group_code, group_name, product_code) values ('TEST', 'Test group', 2)");
     const [lot] = await queryAs<{ id: string }>(
       ctx.db,
       ACTORS.staff,
@@ -288,11 +289,13 @@ describe('GST records are permanent', () => {
       'public.expenses',
       'public.invoice_items',
       'public.invoices',
+      'public.item_groups',
       'public.job_work_ledger',
       'public.job_work_returns',
       'public.metal_rates',
       'public.party_rates',
       'public.payments',
+      'public.pin_codes',
       'public.quotes',
       'public.receipts',
       'public.stud_items',

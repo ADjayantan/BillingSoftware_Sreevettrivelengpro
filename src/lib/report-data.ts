@@ -1,8 +1,8 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { STUD_COLUMNS } from '@/lib/data';
+import { PIN_CODE_COLUMNS, STUD_COLUMNS } from '@/lib/data';
 import { readTable, readTableIn, type TableQuery } from '@/lib/read-all';
-import { studItemRow, type StudItem } from '@/lib/schemas/masters';
+import { pinCodeRow, studItemRow, type StudItem } from '@/lib/schemas/masters';
 import * as s from '@/lib/schemas/reports';
 
 /*
@@ -44,6 +44,7 @@ export const livePaymentsIn = (db: SupabaseClient, column: 'receipt_id' | 'invoi
   readTableIn(db, 'payments', PAYMENT, s.reportPayment, column, ids, live);
 
 export const parties = (db: SupabaseClient): Promise<s.ReportParty[]> => readTable(db, 'customers', PARTY, s.reportParty);
+export const pins = (db: SupabaseClient) => readTable(db, 'pin_codes', PIN_CODE_COLUMNS, pinCodeRow);
 export const products = (db: SupabaseClient): Promise<StudItem[]> => readTable(db, 'stud_items', STUD_COLUMNS, studItemRow);
 
 const ORDER = 'id,customer_id,order_no,order_date,fiscal_year,order_seq,gross_total::text,discount_amount::text,cgst::text,sgst::text,igst::text,other_charges::text,round_off::text,net_amount::text';

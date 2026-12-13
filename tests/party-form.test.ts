@@ -177,3 +177,13 @@ describe('the same phone or mobile', () => {
     expect(phonesToCheck(typed({ phone: '12' }))).toEqual([]);
   });
 });
+
+it('keeps a legacy street intact and composes the saved address once across edits', () => {
+  const form = { ...blankParty(), name: 'Sample Buyer', address: 'Sample Street', pincode: '644001', postOffice: 'east', taluk: 'East', district: 'Test' };
+  const saved = customerInput.parse(partyBody(form));
+  expect(saved.address).toBe('Sample Street\nEAST, TEST - 644001');
+  expect(saved.street_place).toBe('Sample Street');
+  expect(partyBody(partyFromCustomer({ ...kongu, address: saved.address, street_place: form.address, post_office: form.postOffice, pincode: form.pincode, taluk: form.taluk, district: form.district }))).toMatchObject({ address: saved.address });
+  expect(partyProblem({ ...form, pincode: '000000' })?.box).toBe('pincode');
+  expect(partyProblem({ ...form, address: 'a'.repeat(499) })?.box).toBe('address');
+});

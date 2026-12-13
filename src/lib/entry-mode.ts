@@ -32,7 +32,7 @@ const OPEN: Record<EntryMode, readonly EntryButton[]> = {
 
 /**
  * The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be
- * printed. `without` is what a screen does not have yet (the Party Master prints in the reports step);
+ * printed. `without` is what a screen does not offer;
  * `also` is what a screen opens beyond Durga's mode (Payment Entry: New beside a payment shown).
  */
 export function openButtons(

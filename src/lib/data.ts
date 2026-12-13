@@ -23,9 +23,11 @@ import * as r from '@/lib/schemas/receipts';
  * them as JSON numbers, which JavaScript reads as floating point.
  */
 export const CUSTOMER_COLUMNS =
-  'id,name,gstin,phone,state_code,is_sez,credit_days,address,opening_balance::text,is_active,party_code,mobile,email,contact_person,contact_mobile,gst_date::text';
+  'id,name,gstin,phone,state_code,is_sez,credit_days,address,opening_balance::text,is_active,party_code,mobile,email,contact_person,contact_mobile,gst_date::text,street_place,post_office,pincode,taluk,district,party_type,fax,website';
 export const STUD_COLUMNS =
-  'id,product_no,name,sku_code,search_text,diameter_mm::text,length_mm::text,thread_type,material_grade,hsn_sac,gst_rate_percent::text,unit_weight_kg::text,unit_weight_is_manual,default_rate_per_piece::text,default_rate_per_kg::text,is_active';
+  'id,product_no,name,sku_code,search_text,diameter_mm::text,length_mm::text,thread_type,material_grade,hsn_sac,gst_rate_percent::text,unit_weight_kg::text,unit_weight_is_manual,default_rate_per_piece::text,default_rate_per_kg::text,is_active,short_description,group_id,purchase_unit,stock_unit,conversion_factor::text,location,opening_stock::text,stock_date::text,min_stock::text,max_stock::text,reorder_level::text,reorder_qty::text';
+export const PIN_CODE_COLUMNS = 'id,pincode,post_office,taluk,district,state_code';
+export const ITEM_GROUP_COLUMNS = 'id,group_code,group_name,product_code,hsn_sac,size_length::text,rate::text';
 export const LOT_COLUMNS =
   'id,customer_id,party_dc_no,party_dc_date,material_grade,description,inward_weight_kg::text,outward_weight_kg::text,scrap_weight_kg::text,balance_weight_kg::text,status,close_reason,notes';
 export const COMPANY_COLUMNS =
@@ -68,8 +70,26 @@ const from = (page: number): number => (page - 1) * PAGE_SIZE;
 
 export async function listCustomers(db: SupabaseClient, q: string, page: number): Promise<Page<m.Customer>> {
   let request = db.from('customers').select(CUSTOMER_COLUMNS).order('name').order('id').range(from(page), from(page) + PAGE_SIZE);
-  if (q) request = request.ilike('search_text', likePattern(q)); // party code, name, phone, mobile or GSTIN (012)
+  if (q) request = request.ilike('search_text', likePattern(q)); // party code, name, phone, mobile, GSTIN, PIN or district
   return toPage(m.customerRow, must(await request), page);
+}
+
+/** Pincode Directory (020): sorted by pincode then post office. */
+export async function listPinCodes(db: SupabaseClient, q: string, page: number, pin?: string): Promise<Page<m.PinCode>> {
+  let request = db.from('pin_codes').select(PIN_CODE_COLUMNS).order('pincode').order('post_office').order('id').range(from(page), from(page) + PAGE_SIZE);
+  if (q) request = request.ilike('search_text', likePattern(q));
+  if (pin) request = request.eq('pincode', pin);
+  return toPage(m.pinCodeRow, must(await request), page);
+}
+
+/** Item Group Master (020): every group, sorted by code. */
+export async function listItemGroups(db: SupabaseClient, q = ''): Promise<m.ItemGroup[]> {
+  // readTable pages by id. Sort only after all pages have been read.
+  const rows = await readTable(db, 'item_groups', ITEM_GROUP_COLUMNS, m.itemGroupRow);
+  rows.sort((a, b) => a.group_code.localeCompare(b.group_code));
+  const needle = q.trim().toUpperCase();
+  if (!needle) return rows;
+  return rows.filter((row) => row.group_code.includes(needle) || row.group_name.includes(needle));
 }
 
 /** By ID. A typed ID puts that product before everything else that matches. */

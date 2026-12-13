@@ -41,6 +41,8 @@ async function withPatience<T>(work: Promise<T>): Promise<T | 'late'> {
  * security boundary: every row is still guarded by RLS and the access list.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  // Only these static information pages are public. No account or database reads.
+  if (['/about', '/privacy', '/terms'].includes(request.nextUrl.pathname)) return NextResponse.next();
   if (CRON_PATHS.has(request.nextUrl.pathname)) {
     return NextResponse.next({ request });
   }

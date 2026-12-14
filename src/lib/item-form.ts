@@ -137,6 +137,7 @@ const REFUSED: readonly [RegExp, ItemBox, string | null][] = [
   [/^The weight does not match/, 'kg', null],
   [/^A stud needs/, 'diameter', null],
   [/^Give the product a name/, 'name', ITEM_SAY.enterName],
+  [/^Max Stock must/, 'maxStock', null],
 ];
 
 /** What a refused Save or Update says, and the box it is about; anything else keeps its words. */

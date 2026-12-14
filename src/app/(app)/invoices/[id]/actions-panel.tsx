@@ -202,7 +202,7 @@ export function EditBill({ doc }: { doc: InvoiceDocument }) {
                       inputLabel={named('Product or ID')}
                       placeholder={i === 0 ? 'Product name, ID or code' : 'Add another item'}
                       text={line.text}
-                      search={searchStuds}
+                      search={(q) => searchStuds(q, { id: doc.invoice.customer_id, on: doc.invoice.invoice_date })}
                       onText={(text) => patchLine(line.key, (old) => f.typeText(old, text, form.type))}
                       onPick={(option) => patchLine(line.key, (old) => f.pickStud(old, option.value, form.type))}
                     />

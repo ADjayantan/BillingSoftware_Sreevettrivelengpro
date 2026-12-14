@@ -9,7 +9,7 @@ export const PASS_SAY = {
   notMatched: 'New Password and Confirm Password Not Matched',
   empty: 'Type the New Password',
   tooShort: 'The password needs 8 or more letters, digits or signs',
-  tooLong: 'The password is too long: 72 letters at most',
+  tooLong: 'The password is too long: 72 bytes at most (24 Tamil letters)',
   same: 'That is already the password. Nothing changed.',
   weak: 'The cloud finds this password too easy. Use a longer one, with letters and digits.',
   notHere: "The cloud's settings do not allow a password change here.",

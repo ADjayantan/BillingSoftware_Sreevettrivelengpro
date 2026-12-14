@@ -20,11 +20,29 @@ import { whatsappLink } from '@/lib/whatsapp';
 
 const QUOTE_TEMP_ID = 'OFFLINE-00000000-0000-4000-8000-000000000000';
 
+function quoteChargeLines(quote: QuoteRow): string[] {
+  const out: string[] = [];
+  const packingPaise = decimalToPaise(quote.packing_charge);
+  const freightPaise = decimalToPaise(quote.delivery_charge);
+  if (packingPaise > 0) out.push(`Packing: ${formatInr(packingPaise)}`);
+  if (freightPaise > 0) {
+    const label =
+      quote.freight_paid_by === 'buyer_to_pay'
+        ? 'Freight (payable directly to transporter)'
+        : quote.delivery_taxable
+          ? 'Freight'
+          : 'Freight (recovered at cost, no GST)';
+    out.push(`${label}: ${formatInr(freightPaise)}`);
+  }
+  return out;
+}
+
 function buildQuoteWhatsApp(quote: QuoteRow, companyName: string): string {
   const code = quoteCode(quote.quote_no);
   const itemLines = quote.lines
     .map((l, i) => `${i + 1}. ${l.description} — ${l.quantity} ${l.billing_unit} @ Rs.${l.rate}/${l.billing_unit}`)
     .join('\n');
+  const chargeLines = quoteChargeLines(quote);
   const message = [
     `Quotation ${code} from ${companyName}`,
     `Customer: ${quote.customer_snapshot.name}`,
@@ -32,11 +50,12 @@ function buildQuoteWhatsApp(quote: QuoteRow, companyName: string): string {
     '',
     'Items:',
     itemLines,
+    ...(chargeLines.length > 0 ? ['', ...chargeLines] : []),
     '',
     `Total (incl. GST): ${formatInr(decimalToPaise(quote.grand_total))}`,
     quote.notes ? `Note: ${quote.notes}` : null,
   ]
-    .filter(Boolean)
+    .filter((line): line is string => line !== null)
     .join('\n');
   return whatsappLink(quote.customer_snapshot.phone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
@@ -85,6 +104,10 @@ export function QuotesScreen({
   const bill = preview.bill ?? null;
   const amounts = bill?.detail.amounts ?? null;
   const typedLines = form.lines.filter((line) => !f.isBlank(line));
+  const priced =
+    form.customer && /^\d{4}-\d{2}-\d{2}$/.test(form.invoiceDate)
+      ? { id: form.customer.id, on: form.invoiceDate }
+      : null;
 
   async function saveQuote(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -122,6 +145,7 @@ export function QuotesScreen({
     }
     setQuotes((old) => [res.data, ...old]);
     setForm(f.newBill(QUOTE_TEMP_ID, today));
+    setValidUntil(defaultValidUntil);
     setChargesOpen(false);
     setOpenForm(false);
     setBanner(`Quotation ${quoteCode(res.data.quote_no)} for ${res.data.customer_snapshot.name} is saved.`);
@@ -272,7 +296,11 @@ export function QuotesScreen({
                 type="date"
                 required
                 value={form.invoiceDate}
-                onChange={(e) => patch({ invoiceDate: e.target.value })}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  patch({ invoiceDate: next });
+                  if (next && next > validUntil) setValidUntil(next);
+                }}
               />
             </Field>
             <Field label="Valid until">
@@ -307,7 +335,7 @@ export function QuotesScreen({
                       inputLabel={named('Product or ID')}
                       placeholder={i === 0 ? 'Product name, ID or code' : 'Add another item'}
                       text={line.text}
-                      search={searchStuds}
+                      search={(q) => searchStuds(q, priced)}
                       onText={(text) => patchLine(line.key, (old) => f.typeText(old, text, form.type))}
                       onPick={(option) => patchLine(line.key, (old) => f.pickStud(old, option.value, form.type))}
                     />
@@ -524,6 +552,11 @@ export function QuotesScreen({
                       {quote.lines.map((line, idx) => (
                         <li key={idx} className="truncate">
                           <b>{line.description}</b> · {line.quantity} {line.billing_unit} × ₹{line.rate} ({line.gst_rate}% GST)
+                        </li>
+                      ))}
+                      {quoteChargeLines(quote).map((charge) => (
+                        <li key={charge} className="truncate text-[13px] text-muted">
+                          + {charge}
                         </li>
                       ))}
                     </ul>

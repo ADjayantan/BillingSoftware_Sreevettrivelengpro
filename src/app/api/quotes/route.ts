@@ -14,6 +14,7 @@ export const POST = route(async ({ request, supabase }) => {
   const custRows = must(await supabase.from('customers').select(CUSTOMER_COLUMNS).eq('id', input.customer_id).limit(1));
   const [customer] = parseRow(z.array(customerRow), custRows);
   if (!customer) throw new ApiError(404, 'NOT_FOUND', 'Customer not found');
+  if (!customer.is_active) throw new ApiError(422, 'INVALID', `${customer.name} is marked DE-ACTIVE in Party Master`);
 
   const bill = composeBill(
     {

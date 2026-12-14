@@ -141,9 +141,16 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
 
     // Packing and delivery stand at the head of a bill only when all its lines have one rate
     let highestRate = '0';
+    let principalHsnKey: string | null = null;
     for (const item of invItems) {
       const r = normRate(item.tax_rate_percent);
-      if (Number(r) >= Number(highestRate)) highestRate = r;
+      const isKg = item.billing_unit === 'kg';
+      const uqc: 'PCS-PIECES' | 'KGS-KILOGRAMS' = isKg ? 'KGS-KILOGRAMS' : 'PCS-PIECES';
+      const hsnKey = `${item.hsn_sac}|${uqc}|${r}`;
+      if (principalHsnKey === null || Number(r) > Number(highestRate)) {
+        highestRate = r;
+        principalHsnKey = hsnKey;
+      }
 
       const lineTaxable = decimalToPaise(item.line_total) - decimalToPaise(item.discount_amount);
       const lineCgst = decimalToPaise(item.cgst_amount);
@@ -164,9 +171,6 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
       rateBuckets.set(r, bucket);
 
       // HSN summary aggregation
-      const isKg = item.billing_unit === 'kg';
-      const uqc: 'PCS-PIECES' | 'KGS-KILOGRAMS' = isKg ? 'KGS-KILOGRAMS' : 'PCS-PIECES';
-      const hsnKey = `${item.hsn_sac}|${uqc}|${r}`;
       const qtyMicro = isKg
         ? BigInt(Math.round(Number(item.total_weight_kg ?? '0') * 1_000_000))
         : BigInt(item.qty_pieces ?? 0) * 1_000_000n;
@@ -194,6 +198,7 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
     }
 
     // Include header-level packing/delivery charges and header tax difference into the highest rate bucket
+    // and into the principal supply's Table 12 HSN row (composite supply, CGST Section 8 / 15(2)(c)).
     const itemsTaxableSum = [...rateBuckets.values()].reduce((acc, b) => acc + b.taxablePaise, 0);
     const itemsCgstSum = [...rateBuckets.values()].reduce((acc, b) => acc + b.cgstPaise, 0);
     const itemsSgstSum = [...rateBuckets.values()].reduce((acc, b) => acc + b.sgstPaise, 0);
@@ -205,8 +210,11 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
     const invSgstPaise = decimalToPaise(inv.sgst);
     const invIgstPaise = decimalToPaise(inv.igst);
     const invGrandPaise = decimalToPaise(inv.grand_total);
+    const deltaCgst = invCgstPaise - itemsCgstSum;
+    const deltaSgst = invSgstPaise - itemsSgstSum;
+    const deltaIgst = invIgstPaise - itemsIgstSum;
 
-    if (invChargesPaise > 0 || invCgstPaise !== itemsCgstSum || invIgstPaise !== itemsIgstSum) {
+    if (invChargesPaise > 0 || deltaCgst !== 0 || deltaSgst !== 0 || deltaIgst !== 0) {
       const target = rateBuckets.get(highestRate) ?? {
         ratePercent: highestRate,
         taxablePaise: 0,
@@ -215,10 +223,18 @@ export function buildGstr1Report(data: MonthData, companyGstin: string | null): 
         igstPaise: 0,
       };
       target.taxablePaise += invChargesPaise;
-      target.cgstPaise += invCgstPaise - itemsCgstSum;
-      target.sgstPaise += invSgstPaise - itemsSgstSum;
-      target.igstPaise += invIgstPaise - itemsIgstSum;
+      target.cgstPaise += deltaCgst;
+      target.sgstPaise += deltaSgst;
+      target.igstPaise += deltaIgst;
       rateBuckets.set(highestRate, target);
+
+      const principalHsn = principalHsnKey ? hsnMap.get(principalHsnKey) : undefined;
+      if (principalHsn) {
+        principalHsn.taxablePaise += invChargesPaise;
+        principalHsn.cgstPaise += deltaCgst;
+        principalHsn.sgstPaise += deltaSgst;
+        principalHsn.igstPaise += deltaIgst;
+      }
     }
 
     const rates = [...rateBuckets.values()].sort((a, b) => Number(a.ratePercent) - Number(b.ratePercent));
@@ -383,7 +399,7 @@ export function toGstr1PortalJson(report: Gstr1Report): Record<string, unknown> 
       val: num(inv.invoiceValuePaise),
       pos: inv.placeOfSupply,
       rchrg: 'N',
-      inv_typ: inv.isSez ? 'SEWP' : 'R',
+      inv_typ: inv.isSez ? (inv.igstPaise > 0 ? 'SEWP' : 'SEWOP') : 'R',
       itms: inv.rates.map((r, idx) => ({
         num: idx + 1,
         itm_det: {
@@ -452,8 +468,13 @@ export function toGstr1PortalJson(report: Gstr1Report): Record<string, unknown> 
   };
 }
 
+const FORMULA_START = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
 const csvCell = (val: string | number | null | undefined): string => {
-  const s = val === null || val === undefined ? '' : String(val);
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'number') return String(val);
+  const s = FORMULA_START.test(val) && !PLAIN_NUMBER.test(val) ? `'${val}` : val;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const csvRow = (cells: ReadonlyArray<string | number | null | undefined>): string => cells.map(csvCell).join(',');
@@ -493,7 +514,7 @@ export function toGstr1AuditorCsv(report: Gstr1Report): string {
           paiseToDecimal(inv.invoiceValuePaise),
           `${inv.placeOfSupply}-${stateLabel(inv.placeOfSupply)}`,
           'N',
-          inv.isSez ? 'SEZ Supplies with payment' : 'Regular B2B',
+          inv.isSez ? (inv.igstPaise > 0 ? 'SEZ Supplies with payment' : 'SEZ Supplies without payment') : 'Regular B2B',
           r.ratePercent,
           paiseToDecimal(r.taxablePaise),
           paiseToDecimal(r.cgstPaise),

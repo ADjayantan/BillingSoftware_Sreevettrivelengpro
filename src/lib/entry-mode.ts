@@ -59,7 +59,6 @@ export const SAY = {
   deleteAsk: 'Are you Sure To Cancel This Bill. The number stays',
   lastDate: 'Check Last Invoice Date',
   checkItem: 'Check Item Code or Item Description',
-  enterQuantity: 'Enter Quantity',
   enterRate: 'Enter Rate',
   // StudFlow's own: a person types the GST % (specs/company-products.md).
   enterGst: 'Enter GST %',

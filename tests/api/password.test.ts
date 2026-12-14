@@ -129,7 +129,7 @@ describe('a new password (POST /api/password)', () => {
   it.each([
     ['nothing typed', '', '', 'EMPTY', 'Type the New Password'],
     ['7 letters', 'Durga26', 'Durga26', 'TOO_SHORT', 'The password needs 8 or more letters, digits or signs'],
-    ['73 bytes', 'a'.repeat(73), 'a'.repeat(73), 'TOO_LONG', 'The password is too long: 72 letters at most'],
+    ['73 bytes', 'a'.repeat(73), 'a'.repeat(73), 'TOO_LONG', 'The password is too long: 72 bytes at most (24 Tamil letters)'],
     ['two passwords', SECRET, `${SECRET}!`, 'NOT_MATCHED', 'New Password and Confirm Password Not Matched'],
   ])('checks the boxes before asking Supabase: %s', async (_, password, confirm, code, message) => {
     const reply = await call(await passwordRoute(), { json: { password, confirm } });

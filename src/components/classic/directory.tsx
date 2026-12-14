@@ -112,6 +112,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
     setBusy(false);
     if (!response.ok) {
       say(isDown(response) ? words.needsInternet : response.code === 'IN_USE' && words.inUse ? words.inUse : response.message);
+      focus(/Post Office/i.test(response.message) ? '[data-box="postOffice"]' : '[data-box]');
       return;
     }
     const row = remove ? null : response.data;

@@ -8,7 +8,12 @@ import type { PinCode } from '@/lib/schemas/masters';
 
 export interface OfficeQuery { field: 'pincode' | 'postOffice' | 'taluk' | 'district'; value: string }
 
-export function OfficeLookup({ query, onChoose }: { query: OfficeQuery; onChoose: (row: PinCode) => void }) {
+export function OfficeLookup({ query, onChoose, onAutoChoose }: {
+  query: OfficeQuery;
+  onChoose: (row: PinCode) => void;
+  /** Single exact PIN match: return true when applied and closed, false to keep the list open. */
+  onAutoChoose?: ((row: PinCode) => boolean) | undefined;
+}) {
   const [result, setResult] = useState<{ query: OfficeQuery; rows: PinCode[]; note: string } | null>(null);
   useEffect(() => {
     let stale = false;
@@ -19,13 +24,20 @@ export function OfficeLookup({ query, onChoose }: { query: OfficeQuery; onChoose
       if (stale) return;
       if (!reply.ok) { setResult({ query, rows: [], note: reply.message }); return; }
       const { rows, hasMore } = reply.data;
-      if (exact && !hasMore && rows.length === 1 && rows[0]) { onChoose(rows[0]); return; }
+      if (exact && !hasMore && rows.length === 1 && rows[0]) {
+        if (onAutoChoose) {
+          if (onAutoChoose(rows[0])) return;
+        } else {
+          onChoose(rows[0]);
+          return;
+        }
+      }
       const note = !rows.length ? 'No match. Type the office details to add it when saving.' :
         hasMore ? 'First 50 matches. Type more to narrow the list.' : 'Double-click or press Enter to fill the address.';
       setResult({ query, rows, note });
     }, 220);
     return () => { stale = true; clearTimeout(timer); };
-  }, [query, onChoose]);
+  }, [query, onChoose, onAutoChoose]);
   if (query !== result?.query) return <span role="status">Looking up post offices…</span>;
   return (
     <section className="cbox chead" aria-label="Matching post offices">

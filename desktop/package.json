@@ -29,5 +29,10 @@
   },
   "allowScripts": {
     "electron-winstaller@5.4.4": true
+  },
+  "overrides": {
+    "@electron/asar": "^4.3.4",
+    "glob": "^14.0.6",
+    "tar": "^8.1.8"
   }
 }

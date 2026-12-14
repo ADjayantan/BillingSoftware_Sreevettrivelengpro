@@ -11,7 +11,7 @@ describe("the words of Durga's Password Change", () => {
       notMatched: 'New Password and Confirm Password Not Matched',
       empty: 'Type the New Password',
       tooShort: 'The password needs 8 or more letters, digits or signs',
-      tooLong: 'The password is too long: 72 letters at most',
+      tooLong: 'The password is too long: 72 bytes at most (24 Tamil letters)',
       same: 'That is already the password. Nothing changed.',
       weak: 'The cloud finds this password too easy. Use a longer one, with letters and digits.',
       notHere: "The cloud's settings do not allow a password change here.",
@@ -34,7 +34,7 @@ describe("the words of Durga's Password Change", () => {
 describe('the check of a new password', () => {
   const empty = { code: 'EMPTY', say: 'Type the New Password', focus: 'password' };
   const short = { code: 'TOO_SHORT', say: 'The password needs 8 or more letters, digits or signs', focus: 'password' };
-  const long = { code: 'TOO_LONG', say: 'The password is too long: 72 letters at most', focus: 'password' };
+  const long = { code: 'TOO_LONG', say: 'The password is too long: 72 bytes at most (24 Tamil letters)', focus: 'password' };
   const notMatched = { code: 'NOT_MATCHED', say: 'New Password and Confirm Password Not Matched', focus: 'confirm' };
 
   it.each([

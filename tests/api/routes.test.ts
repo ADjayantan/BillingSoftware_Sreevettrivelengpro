@@ -576,7 +576,12 @@ describe('quotations, GSTR-1 auditor exports, and expenses & suppliers', () => {
     expect(reply.status).toBe(201);
     return reply.data.id as string;
   };
-  const convert = async (id: string) => call((await import('@/app/api/quotes/[id]/convert/route')).POST, { method: 'POST', params: { id } });
+  const convert = async (id: string, invoiceDate = '2026-11-23') =>
+    call((await import('@/app/api/quotes/[id]/convert/route')).POST, {
+      method: 'POST',
+      params: { id },
+      json: { invoice_date: invoiceDate },
+    });
 
   it.each([
     { kind: 'mixed rates', extra: { lines: [quoteLine, { ...quoteLine, description: 'Other goods', gst_rate: '5' }] }, paise: 25800 },
@@ -652,14 +657,35 @@ describe('quotations, GSTR-1 auditor exports, and expenses & suppliers', () => {
     });
     const quoteId = created.data.id as string;
 
-    // 1-Click Convert to Tax Invoice
-    const converted = await call(convertRoute.POST, { method: 'POST', params: { id: quoteId } });
+    // 1-Click Convert to Tax Invoice (using test DB's current date 2026-11-23, not backdated 2026-11-20)
+    const converted = await call(convertRoute.POST, {
+      method: 'POST',
+      params: { id: quoteId },
+      json: { invoice_date: '2026-11-23' },
+    });
     expect(converted).toMatchObject({
       status: 201,
       data: {
         invoice_no: expect.stringMatching(/^INV\/26-27\/\d{4}$/),
         dc_no: null,
       },
+    });
+    const issuedDate = await db.query('select invoice_date::text as d from public.invoices where id = $1', [
+      converted.data.invoice_id,
+    ]);
+    expect(issuedDate.rows).toEqual([{ d: '2026-11-23' }]);
+
+    // Refuses backdating a conversion earlier than the latest issued invoice in the same FY
+    const olderTry = await call(quotesRoute.POST, { json: quoteBody });
+    expect(
+      await call(convertRoute.POST, {
+        method: 'POST',
+        params: { id: olderTry.data.id as string },
+        json: { invoice_date: '2026-11-20' },
+      }),
+    ).toMatchObject({
+      status: 422,
+      error: { code: 'BILL_INVALID', message: 'Check Last Invoice Date' },
     });
 
     // Clicking convert a second time is idempotent and returns the same invoice
@@ -681,6 +707,22 @@ describe('quotations, GSTR-1 auditor exports, and expenses & suppliers', () => {
     expect(await call(convertRoute.POST, { method: 'POST', params: { id: secondId } })).toMatchObject({
       status: 422,
     });
+
+    // Deactivated (DE-ACTIVE) customer cannot receive a new quote or convert an open quote
+    const openQuote = await call(quotesRoute.POST, { json: quoteBody });
+    await db.query('update public.customers set is_active = false where id = $1', [md.tnCustomerId]);
+    try {
+      expect(await call(quotesRoute.POST, { json: quoteBody })).toMatchObject({ status: 422 });
+      expect(
+        await call(convertRoute.POST, {
+          method: 'POST',
+          params: { id: openQuote.data.id as string },
+          json: { invoice_date: '2026-11-23' },
+        }),
+      ).toMatchObject({ status: 422 });
+    } finally {
+      await db.query('update public.customers set is_active = true where id = $1', [md.tnCustomerId]);
+    }
   });
 
   it('builds GSTR-1 report and exports GST Portal JSON and Auditor CSV', async () => {

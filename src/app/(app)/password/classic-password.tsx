@@ -80,10 +80,18 @@ export default function ClassicPassword() {
     sending.current = false;
     setBusy(false);
     if (result.ok) {
+      let who = details ?? null;
+      if (!who) {
+        const fresh = await api<SignedIn>('/api/signed-in');
+        if (fresh.ok) {
+          who = fresh.data;
+          setDetails(fresh.data);
+        }
+      }
       setPassword('');
       setConfirm('');
       setSay(PASS_SAY.changed);
-      setNote(PASS_SAY.othersOut(whoOf(details ?? null)));
+      setNote(PASS_SAY.othersOut(whoOf(who)));
       put('password');
     } else if (isDown(result) || result.code === 'TOO_MANY') {
       // Not known to have changed: both kept, to press Update again; it will say.

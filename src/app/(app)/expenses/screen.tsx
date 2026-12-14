@@ -114,10 +114,14 @@ export function ExpensesScreen({
     }
     setDescription('');
     setBillNo('');
+    setSupplierId('');
+    setSupplierName('');
     setMaterialGrade('');
     setWeightKg('');
     setTaxableAmount('');
     setGstAmount('0');
+    setPaymentMode('bank_transfer');
+    setPaymentStatus('paid');
     setOpenExpenseForm(false);
     setBanner(`Saved ${EXPENSE_CATEGORY_LABELS[res.data.category].toLowerCase()}: ${res.data.description}.`);
     router.refresh();
@@ -354,7 +358,13 @@ export function ExpensesScreen({
                 className="field"
                 placeholder="Vendor or shop name"
                 value={supplierName}
-                onChange={(e) => setSupplierName(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSupplierName(next);
+                  if (supplierId && next.trim() !== (suppliers.find((s) => s.id === supplierId)?.name ?? '')) {
+                    setSupplierId('');
+                  }
+                }}
               />
             </Field>
           </div>

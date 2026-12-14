@@ -54,11 +54,27 @@ export default function ClassicParty() {
   const router = useRouter();
   const page = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState<PartyForm>(blankParty);
+  const formNow = useRef(form);
+  formNow.current = form;
   /** The party found or just saved; null while a new one is typed. */
   const [officeQuery, setOfficeQuery] = useState<OfficeQuery | null>(null);
   const chooseOffice = useCallback((row: PinCode) => {
     setOfficeQuery(null);
     setForm((old) => ({ ...old, pincode: row.pincode, postOffice: row.post_office, taluk: row.taluk, district: row.district, state: row.state_code }));
+  }, []);
+  const autoChooseOffice = useCallback((row: PinCode): boolean => {
+    const typedOffice = formNow.current.postOffice.trim().toUpperCase();
+    const keepTyped = typedOffice !== '' && typedOffice !== row.post_office;
+    if (!keepTyped) setOfficeQuery(null);
+    setForm((old) => ({
+      ...old,
+      pincode: row.pincode,
+      postOffice: keepTyped ? old.postOffice : row.post_office,
+      taluk: keepTyped && old.taluk.trim() ? old.taluk : row.taluk,
+      district: keepTyped && old.district.trim() ? old.district : row.district,
+      state: row.state_code,
+    }));
+    return !keepTyped;
   }, []);
   const [shown, setShown] = useState<Customer | null>(null);
   const [editing, setEditing] = useState(false);
@@ -485,7 +501,7 @@ export default function ClassicParty() {
           </div>
         </section>
 
-        {officeQuery && !readOnly && !busy && !question && <OfficeLookup query={officeQuery} onChoose={chooseOffice} />}
+        {officeQuery && !readOnly && !busy && !question && <OfficeLookup query={officeQuery} onChoose={chooseOffice} onAutoChoose={autoChooseOffice} />}
         <div className="cfoot">
           <span className="cdelhint">Code {code === '' ? 'on Save' : code}</span>
           {said?.place === 'foot' ? <span role="status" className="csay">{said.words}</span> : null}

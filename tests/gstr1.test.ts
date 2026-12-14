@@ -3,9 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { toApiError } from '@/lib/api/http';
 import { buildSyncPayload, composeBill } from '@/lib/bill-draft';
-import { buildGstr1Report, type Gstr1Report } from '@/lib/gstr1';
+import { buildGstr1Report, toGstr1AuditorCsv, toGstr1PortalJson, type Gstr1Report } from '@/lib/gstr1';
+import { itemRefusal } from '@/lib/item-form';
 import { readMonth } from '@/lib/month-data';
+import type { MonthData } from '@/lib/month-workbook';
 import { billDraft, type BillDraftInput } from '@/lib/schemas/invoices';
 import { ACTORS, GSTIN, createTestDb, queryAs, seedMasterData, syncInvoice, type MasterData, type SyncResult } from './db/harness';
 import { pgliteFetch } from './support/postgrest';
@@ -52,12 +55,16 @@ describe('what is taxable', () => {
     expect([all.totals.taxablePaise, all.totals.invoiceValuePaise]).toEqual([Number(rows[0]!.taxable), Number(rows[0]!.value)]);
   });
 
-  it('packing on a bill of one rate is under that rate', async () => {
+  it('packing on a bill of one rate is under that rate, and Table 12 HSN totals reconcile to B2B/B2C totals', async () => {
     const twelve = await issue({ lines: [line({ gst_rate: '12' })], packing: '100' });
-    const eighteen = await issue({ packing: '100' });
+    const eighteen = await issue({ packing: '100', freight: '200' });
     const all = await report();
     expect(rates(all, twelve.invoice_no)).toEqual([['12', 70_000, 4_200, 4_200, 0]]);
-    expect(rates(all, eighteen.invoice_no)).toEqual([['18', 70_000, 6_300, 6_300, 0]]);
+    expect(rates(all, eighteen.invoice_no)).toEqual([['18', 90_000, 8_100, 8_100, 0]]);
+    expect(all.hsn.reduce((sum, r) => sum + r.taxablePaise, 0)).toBe(all.totals.taxablePaise);
+    expect(all.hsn.reduce((sum, r) => sum + r.cgstPaise, 0)).toBe(all.totals.cgstPaise);
+    expect(all.hsn.reduce((sum, r) => sum + r.sgstPaise, 0)).toBe(all.totals.sgstPaise);
+    expect(all.hsn.reduce((sum, r) => sum + r.igstPaise, 0)).toBe(all.totals.igstPaise);
   });
 });
 
@@ -88,6 +95,143 @@ describe('the papers of the month (Table 13)', () => {
     await queryAs(db, ACTORS.staff, `update public.invoices set cancelled_at = now(), cancellation_reason = 'wrong lot' where id = $1`, [wrong.invoice_id]);
     expect((await report()).docs.find((doc) => doc.nature === CHALLANS)).toEqual({
       nature: CHALLANS, fromNo: 'DC/26-27/0001', toNo: 'DC/26-27/0004', totalCount: 4, cancelledCount: 2, netCount: 2,
+    });
+  });
+});
+
+describe('SEZ classification, CSV formula protection, and stock range constraint mapping', () => {
+  it('marks 0-IGST SEZ LUT supplies as SEWOP and neutralizes spreadsheet formula prefixes in Auditor CSV', () => {
+    const sample: MonthData = {
+      month: '2026-12-01',
+      company: 'Sre Vettrivel Engineering Products',
+      invoices: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          invoice_no: 'INV/26-27/0001',
+          invoice_seq: 1,
+          bill_type: 'supply',
+          invoice_date: '2026-12-10',
+          due_date: '2027-01-09',
+          place_of_supply: '33',
+          is_sez: false,
+          customer_snapshot: { name: '=CMD|calc!A0 Industries', gstin: '33AAAFK0000A1ZP', address: 'Coimbatore', phone: null },
+          subtotal: '1000.00',
+          discount_amount: '0.00',
+          packing_charge: '0.00',
+          delivery_charge: '0.00',
+          cgst: '90.00',
+          sgst: '90.00',
+          igst: '0.00',
+          round_off: '0.00',
+          grand_total: '1180.00',
+          amount_paid: '0.00',
+          payment_status: 'unpaid',
+          po_no: null,
+          po_date: null,
+          notes: null,
+          cancelled_at: null,
+          cancellation_reason: null,
+        },
+        {
+          id: '00000000-0000-4000-8000-000000000002',
+          invoice_no: 'INV/26-27/0002',
+          invoice_seq: 2,
+          bill_type: 'supply',
+          invoice_date: '2026-12-11',
+          due_date: '2027-01-10',
+          place_of_supply: '33',
+          is_sez: true,
+          customer_snapshot: { name: 'SEZ LUT Export Unit', gstin: '33AAACZ0000D1ZA', address: 'Keeranatham SEZ', phone: null },
+          subtotal: '5000.00',
+          discount_amount: '0.00',
+          packing_charge: '0.00',
+          delivery_charge: '0.00',
+          cgst: '0.00',
+          sgst: '0.00',
+          igst: '0.00',
+          round_off: '0.00',
+          grand_total: '5000.00',
+          amount_paid: '5000.00',
+          payment_status: 'paid',
+          po_no: null,
+          po_date: null,
+          notes: null,
+          cancelled_at: null,
+          cancellation_reason: null,
+        },
+      ],
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000011',
+          invoice_id: '00000000-0000-4000-8000-000000000001',
+          line_no: 1,
+          stud_item_id: null,
+          description: '@HT Stud Bolt M16x120',
+          hsn_sac: '731815',
+          material_grade: 'EN8',
+          size_text: 'M16x120',
+          billing_unit: 'pcs',
+          qty_pieces: 50,
+          total_weight_kg: '9.469800',
+          unit_rate: '20.00',
+          tax_rate_percent: '18.00',
+          line_total: '1000.00',
+          discount_amount: '0.00',
+          cgst_amount: '90.00',
+          sgst_amount: '90.00',
+          igst_amount: '0.00',
+          dc_no: null,
+        },
+        {
+          id: '00000000-0000-4000-8000-000000000012',
+          invoice_id: '00000000-0000-4000-8000-000000000002',
+          line_no: 1,
+          stud_item_id: null,
+          description: 'SS 304 Stud M12x75',
+          hsn_sac: '731815',
+          material_grade: 'SS 304',
+          size_text: 'M12x75',
+          billing_unit: 'pcs',
+          qty_pieces: 250,
+          total_weight_kg: '16.650000',
+          unit_rate: '20.00',
+          tax_rate_percent: '0.00',
+          line_total: '5000.00',
+          discount_amount: '0.00',
+          cgst_amount: '0.00',
+          sgst_amount: '0.00',
+          igst_amount: '0.00',
+          dc_no: null,
+        },
+      ],
+      elsewhere: [],
+      deliveries: [],
+      sentNow: [],
+      returns: [],
+      receipts: [],
+      parties: [],
+    };
+    const built = buildGstr1Report(sample, '33AMCPD1051C1Z3');
+    const json = toGstr1PortalJson(built) as { b2b: Array<{ ctin: string; inv: Array<{ inv_typ: string }> }> };
+    const sezEntry = json.b2b.find((b) => b.ctin === '33AAACZ0000D1ZA');
+    expect(sezEntry?.inv[0]?.inv_typ).toBe('SEWOP');
+
+    const csv = toGstr1AuditorCsv(built);
+    expect(csv).toContain("'=CMD|calc!A0 Industries");
+    expect(csv).toContain("'@HT Stud Bolt M16x120");
+    expect(csv).toContain('SEZ Supplies without payment');
+  });
+
+  it('translates stud_items_stock_range into an actionable Max Stock refusal', () => {
+    const err = toApiError({
+      code: '23514',
+      message: 'new row for relation "stud_items" violates check constraint "stud_items_stock_range"',
+    });
+    expect(err.status).toBe(422);
+    expect(err.message).toBe('Max Stock must be at least Min Stock');
+    expect(itemRefusal({ code: err.code, message: err.message })).toEqual({
+      box: 'maxStock',
+      say: 'Max Stock must be at least Min Stock',
     });
   });
 });

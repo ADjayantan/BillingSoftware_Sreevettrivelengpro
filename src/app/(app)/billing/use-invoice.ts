@@ -208,7 +208,11 @@ export function useInvoice(s: BillEditorState) {
     setSay(next !== 'DIRECT' && !form.customer ? BILL_SAY.party : null);
   }
 
-  const search = isFound ? searchStuds : s.searchGoods;
+  const priced =
+    form.customer && /^\d{4}-\d{2}-\d{2}$/.test(form.invoiceDate)
+      ? { id: form.customer.id, on: form.invoiceDate }
+      : null;
+  const search = isFound ? (q: string) => searchStuds(q, priced) : s.searchGoods;
   const searchItems = async (q: string): Promise<Option<StudItem | PendingRow>[]> =>
     typedLine.mode === 'DIRECT' ? search(q) : pendingMatches(pendingRows, typedLine.refNo, q).map(pendingOption);
 

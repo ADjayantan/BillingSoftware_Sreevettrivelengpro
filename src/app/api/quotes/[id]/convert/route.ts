@@ -4,10 +4,11 @@ import { ApiError, must, parse, parseRow, route } from '@/lib/api/http';
 import { buildSyncPayload, composeBill, type SendableDraft } from '@/lib/bill-draft';
 import { CUSTOMER_COLUMNS, getQuote } from '@/lib/data';
 import { triggerInvoiceArchiveAsync } from '@/lib/drive-backup';
-import { addDays, istDate } from '@/lib/india';
+import { SAY } from '@/lib/entry-mode';
+import { addDays, financialYear, istDate } from '@/lib/india';
 import { decimalToPaise } from '@/lib/money';
 import { booksLater } from '@/lib/month-books';
-import { id } from '@/lib/schemas/common';
+import { id, isoDate } from '@/lib/schemas/common';
 import { syncResult } from '@/lib/schemas/invoices';
 import { customerRow } from '@/lib/schemas/masters';
 import { quoteCode } from '@/lib/quote-code';
@@ -24,12 +25,16 @@ function filesLater(supabase: SupabaseClient, invoiceId: string): void {
   });
 }
 
+const convertAsk = z.object({ invoice_date: isoDate.optional() });
+
 /**
  * 1-Click Quotation -> Tax Invoice & Delivery Challan conversion.
  * Idempotent on `client_temp_id = 'OFFLINE-' + quote.id`: clicking twice never issues a duplicate bill.
  */
-export const POST = route<{ id: string }>(async ({ supabase, params }) => {
+export const POST = route<{ id: string }>(async ({ request, supabase, params }) => {
   const quoteId = parse(id, params.id);
+  const rawAsk: unknown = await request.json().catch(() => ({}));
+  const ask = parse(convertAsk, rawAsk && typeof rawAsk === 'object' ? rawAsk : {});
   const quote = await getQuote(supabase, quoteId);
 
   if (quote.status === 'cancelled') {
@@ -47,10 +52,21 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
   const custRows = must(await supabase.from('customers').select(CUSTOMER_COLUMNS).eq('id', quote.customer_id).limit(1));
   const [customer] = parseRow(z.array(customerRow), custRows);
   if (!customer) throw new ApiError(404, 'NOT_FOUND', 'Customer not found');
+  if (!customer.is_active) throw new ApiError(422, 'INVALID', `${customer.name} is marked DE-ACTIVE in Party Master`);
 
-  const today = istDate(new Date());
-  const oldestAllowed = addDays(today, -30);
-  const invoiceDate = quote.quote_date >= oldestAllowed && quote.quote_date <= today ? quote.quote_date : today;
+  const invoiceDate = ask.invoice_date ?? istDate(new Date());
+  const latestRows = must(
+    await supabase
+      .from('invoices')
+      .select('invoice_date')
+      .eq('fiscal_year', financialYear(invoiceDate).slice(2))
+      .order('invoice_seq', { ascending: false })
+      .limit(1),
+  );
+  const lastIssued = (latestRows[0] as { invoice_date?: string } | undefined)?.invoice_date ?? null;
+  if (lastIssued && invoiceDate < lastIssued) {
+    throw new ApiError(422, 'BILL_INVALID', SAY.lastDate);
+  }
   const dueDate = addDays(invoiceDate, customer.credit_days);
   const code = quoteCode(quote.quote_no);
   const withSource = quote.notes ? `${quote.notes} (From ${code})` : `From quotation ${code}`;
@@ -71,7 +87,7 @@ export const POST = route<{ id: string }>(async ({ supabase, params }) => {
     delivery_taxable: quote.delivery_taxable,
     charges_gst_rate: quote.charges_gst_rate,
     delivery: {
-      transport_mode: 'own_vehicle',
+      transport_mode: quote.freight_paid_by === 'buyer_to_pay' ? 'transporter' : 'own_vehicle',
       vehicle_no: null,
       driver_name: null,
       driver_phone: null,

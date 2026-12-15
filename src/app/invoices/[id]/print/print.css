@@ -19,3 +19,10 @@
   .preview .packet[data-paper='a4'] .sheet { max-width: 210mm; }
   .preview .packet[data-paper='a5'] .sheet { max-width: 148mm; }
 }
+
+.packet,
+.sheet,
+.sheet svg {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}

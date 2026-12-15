@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { DesktopDownload } from '@/components/desktop-download';
 import { Notice } from '@/components/field';
 import { PageHead } from '@/components/page-head';
@@ -7,7 +8,7 @@ import { getCompany } from '@/lib/data';
 import { driveInfo } from '@/lib/drive-backup';
 import { DRIVE_NOT_HERE_YET, DRIVE_WORDS, driveStateLine, driveWord } from '@/lib/drive-words';
 import { istDate } from '@/lib/india';
-import { sampleBill } from '@/lib/sample-bill';
+import { SAMPLE_INVOICE_ID, sampleBill } from '@/lib/sample-bill';
 import { createClient } from '@/lib/supabase/server';
 import { DriveButtons } from './drive-buttons';
 import { CompanyForm } from './form';
@@ -46,7 +47,13 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
         <section className="mt-8" aria-label="How your bill looks">
           <h2 className="card-title mb-1 text-xl">How your bill looks</h2>
           <p className="mb-3 text-muted">A sample with the details that are saved. Check every word and number: this is what customers get.</p>
-          <div className="max-w-3xl border border-line bg-white [&_svg]:h-auto [&_svg]:w-full"><Sheets sheets={billSheets(sampleBill(company, istDate(new Date())))} paper="a4" /></div>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Link className="btn btn-primary" prefetch={false} href={`/invoices/${SAMPLE_INVOICE_ID}/print?paper=a4`}>Print sample A4</Link>
+            <Link className="btn" prefetch={false} href={`/invoices/${SAMPLE_INVOICE_ID}/print?paper=a5`}>Print sample A5</Link>
+            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a4`} download>Sample PDF (A4)</a>
+            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a5`} download>Sample PDF (A5)</a>
+          </div>
+          <div className="company-sample-pages max-w-3xl border border-line bg-white [&_svg]:h-auto [&_svg]:w-full"><Sheets sheets={billSheets(sampleBill(company, istDate(new Date())))} paper="a4" /></div>
         </section>
       ) : null}
     </>

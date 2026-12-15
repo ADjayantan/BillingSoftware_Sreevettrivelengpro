@@ -1817,9 +1817,38 @@ body {
       overflow: hidden;
       border: 0;
       break-inside: avoid;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .crpt-pages .sheet + .sheet {
       break-before: page;
+    }
+    html:has(.company-sample-pages) body *:not(:has(.company-sample-pages), .company-sample-pages, .company-sample-pages *) {
+      display: none !important;
+    }
+    html:has(.company-sample-pages),
+    html:has(.company-sample-pages) body,
+    html:has(.company-sample-pages) :has(.company-sample-pages),
+    .company-sample-pages {
+      display: block !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      border: 0 !important;
+      background: none !important;
+    }
+    .company-sample-pages .sheet {
+      width: 210mm;
+      height: 296mm;
+      margin: 0;
+      overflow: hidden;
+      border: 0;
+      break-inside: avoid;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
   }
 

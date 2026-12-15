@@ -5,11 +5,14 @@ import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { Sheets } from '@/components/sheets';
 import { billSheets } from '@/lib/bill-sheets';
+import { getCompany } from '@/lib/data';
+import { istDate } from '@/lib/india';
 import { invoiceMessages, loadChallan, loadInvoice } from '@/lib/load-invoice';
 import { buildChallan, buildDocuments, type PrintDocument } from '@/lib/print-documents';
 import { ApiError } from '@/lib/api/http';
 import { batchFormPath, COPY_TYPES } from '@/lib/print-batch-form';
 import { printBatch } from '@/lib/print-batch';
+import { SAMPLE_INVOICE_ID, sampleBill } from '@/lib/sample-bill';
 import { createClient } from '@/lib/supabase/server';
 import { PrintButton } from './print-button';
 import './print.css';
@@ -39,6 +42,8 @@ interface Props {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const parsed = printQuery.safeParse(await searchParams);
   if (!parsed.success) return { title: 'Print' };
+  const { id } = await params;
+  if (id === SAMPLE_INVOICE_ID) return { title: 'Sample Tax Invoice' };
   const { challan, batchTo } = parsed.data;
   if (batchTo) return { title: challan ? 'Delivery Challans' : 'Sales Invoices' };
   return { title: challan ? (await loadChallan(params)).delivery.dc_no : (await loadInvoice(params)).invoice.invoice_no };
@@ -47,6 +52,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function PrintPage({ params, searchParams }: Props) {
   const parsed = printQuery.safeParse(await searchParams);
   if (!parsed.success) notFound();
+  const { id } = await params;
   const asked = parsed.data;
   const { paper, copies } = asked;
   const address = (change: Partial<Record<'paper' | 'docs' | 'copies', string>>): string => {
@@ -54,6 +60,7 @@ export default async function PrintPage({ params, searchParams }: Props) {
     query.delete('auto'); // choosing a paper or copy never starts a second print by itself
     return `?${query}`;
   };
+  const pdfHref = `/api/invoices/${encodeURIComponent(id)}/pdf${address({})}`;
   const choice = (change: Parameters<typeof address>[0], label: string, on: boolean) => (
     <Link key={label} prefetch={false} aria-current={on ? 'true' : undefined} className={`btn ${on ? 'btn-primary' : ''}`} href={address(change)}>{label}</Link>
   );
@@ -66,12 +73,19 @@ export default async function PrintPage({ params, searchParams }: Props) {
         {choice({ paper: 'a5' }, 'A5', paper === 'a5')}
         {which}
         {choice({ copies: copies === 'all' ? 'original' : 'all' }, 'All copies', copies === 'all')}
-        <PrintButton auto={Boolean(asked.batchTo && asked.auto)} />
+        <PrintButton auto={Boolean((asked.batchTo || id === SAMPLE_INVOICE_ID) && asked.auto)} />
+        <a className="btn" href={pdfHref} download>PDF</a>
         {send}
       </nav>
       <main className="preview"><Sheets sheets={billSheets(documents)} paper={paper} /></main>
     </>
   );
+
+  if (id === SAMPLE_INVOICE_ID && !asked.batchTo && !asked.challan) {
+    const company = await getCompany(await createClient());
+    if (!company) redirect('/company');
+    return page(<Link className="btn" href="/company">← Company</Link>, sampleBill(company, istDate(new Date()), copies), null, null);
+  }
 
   if (asked.batchTo) {
     const kind = asked.challan ? 'challan' : 'invoice';

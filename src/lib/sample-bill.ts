@@ -3,10 +3,12 @@
  * before there is a first bill. SAMPLE stands across it and for its number. Pure.
  */
 import { buildDocuments, type PrintDocument } from './print-documents';
+import type { CopyType } from './print-batch-form';
 import type { InvoiceDocument } from './schemas/invoices';
 import type { Company } from './schemas/masters';
 
-const NOBODY = '00000000-0000-4000-8000-000000000000';
+export const SAMPLE_INVOICE_ID = '00000000-0000-4000-8000-000000000000';
+const NOBODY = SAMPLE_INVOICE_ID;
 
 /** Its figures are written down, not worked out: 100 × 42.50 + 40 × 118.75 = 9,000, and 9% twice. */
 function sampleDocument(company: Company, today: string): InvoiceDocument {
@@ -28,5 +30,5 @@ function sampleDocument(company: Company, today: string): InvoiceDocument {
   };
 }
 
-export const sampleBill = (company: Company, today: string): PrintDocument[] =>
-  buildDocuments(sampleDocument(company, today), { documents: 'invoice', copies: 'original' }).map((document) => ({ ...document, stamp: 'SAMPLE' }));
+export const sampleBill = (company: Company, today: string, copies: CopyType = 'original'): PrintDocument[] =>
+  buildDocuments(sampleDocument(company, today), { documents: 'invoice', copies }).map((document) => ({ ...document, stamp: 'SAMPLE' }));

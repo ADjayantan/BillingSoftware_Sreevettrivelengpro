@@ -52,7 +52,15 @@ export function Sheets({ sheets, paper }: { sheets: readonly Sheet[]; paper: Pap
     <div className="packet" data-paper={paper}>
       {sheets.map((sheet) => (
         <article className="sheet" key={sheet.key}>
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${width * FINE} ${height * FINE}`} role="img" aria-label={sheet.label} fontFamily={FONT}>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={`0 0 ${width * FINE} ${height * FINE}`}
+            role="img"
+            aria-label={sheet.label}
+            fontFamily={FONT}
+            shapeRendering="geometricPrecision"
+            textRendering="geometricPrecision"
+          >
             {sheet.ops.map(mark)}
           </svg>
         </article>

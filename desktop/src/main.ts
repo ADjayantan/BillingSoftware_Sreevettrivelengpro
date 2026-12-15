@@ -327,6 +327,7 @@ function printWith(window: BrowserWindow, paper: Paper, printer: string | null):
         ...(printer === null ? {} : { deviceName: printer }),
         pageSize: PAPER_SIZE[paper],
         margins: { marginType: 'none' },
+        dpi: { horizontal: 600, vertical: 600 },
         printBackground: true,
         landscape: false,
         copies: 1,

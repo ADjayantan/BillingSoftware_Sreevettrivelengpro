@@ -15,7 +15,7 @@ export const PAPERS = {
 export type Paper = keyof typeof PAPERS;
 
 export const INKS = {
-  ink: '#17694c', red: '#c42a43', black: '#111111', grey: '#3a3a3a', white: '#ffffff',
+  ink: '#0d5038', red: '#a3162c', black: '#000000', grey: '#1f1f1f', white: '#ffffff',
   /** Behind headings, the Vel behind the rows, the disc of the gear. */
   tint: '#cfe8da', vel: '#ddefe4', rose: '#f0a3ad', blush: '#f7d3d8',
 } as const;
@@ -88,7 +88,7 @@ export interface TextStyle {
   outline?: TextOp['outline'];
 }
 
-const LINE = 0.17;
+const LINE = 0.21;
 /** Below this share of their size letters are not made smaller, only narrower. */
 const SMALLEST = 0.7;
 /** A quarter circle as a Bézier curve. */

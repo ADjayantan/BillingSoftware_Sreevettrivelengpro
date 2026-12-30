@@ -137,11 +137,17 @@ describe('the page for screen and printer', () => {
     expect(markup).toContain('&lt;img src=x onerror=alert(1)&gt; &amp;');
   });
 
-  it('tells every text its width, so that no font can run over', () => {
-    const markup = html('a4');
-    for (const [, attributes = '', text = ''] of markup.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)) {
-      if ([...text].length > 1) expect(attributes, text).toMatch(/textLength="[\d.]+" lengthAdjust="spacingAndGlyphs"/);
-    }
+  it('keeps normal text unstretched for sharp printing, and squeezes only narrowed or overlong text', () => {
+    const markup = html('a4', [
+      page((pen) => {
+        pen.text('INV/26-27/0001', 10, 20, { size: 2.6, face: 'bold', ink: 'red' });
+        pen.text('HSN CODE', 10, 30, { size: 2, face: 'bold', narrow: 0.86 });
+        pen.text('BANK DETAILS', 3, 60, { size: 1.6, up: true });
+      }),
+    ]);
+    const tags = [...markup.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)];
+    expect(tags.find(([, , t]) => t === 'INV/26-27/0001')?.[1]).not.toContain('lengthAdjust');
+    expect(tags.find(([, , t]) => t === 'HSN CODE')?.[1]).toMatch(/textLength="[\d.]+" lengthAdjust="spacingAndGlyphs"/);
     expect(markup).toContain('transform="rotate(-90 ');
     expect(markup).not.toMatch(/NaN|undefined|Infinity/);
   });

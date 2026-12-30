@@ -16,6 +16,7 @@ const pdfQuery = z.object({
   copies: z.enum(COPY_TYPES).catch('original'),
   batchTo: z.uuid().optional(),
   challan: z.literal('1').optional().catch(undefined),
+  inline: z.literal('1').optional().catch(undefined),
 });
 
 const safeFile = (title: string): string => `${title.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'Invoice'}.pdf`;
@@ -62,10 +63,11 @@ export const GET = route<{ id: string }>(async ({ request, supabase, params }) =
   }
 
   const pdfBytes = sheetsToPdf(billSheets(documents), title, paper);
+  const disposition = asked.inline ? 'inline' : 'attachment';
   return new Response(new Uint8Array(pdfBytes), {
     headers: {
       'content-type': 'application/pdf',
-      'content-disposition': `attachment; filename="${safeFile(title)}"`,
+      'content-disposition': `${disposition}; filename="${safeFile(title)}"`,
       'cache-control': 'no-store',
     },
   });

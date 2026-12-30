@@ -33,13 +33,21 @@ export function Sheets({ sheets, paper }: { sheets: readonly Sheet[]; paper: Pap
         />
       );
     }
-    const [x, y] = [at(op.x), at(op.y)];
+    const squeeze = Boolean(op.squeezed) && [...op.text].length > 1;
+    const anchorX = !squeeze && !op.up && op.align === 'right'
+      ? op.x + op.width
+      : !squeeze && !op.up && op.align === 'center'
+        ? op.x + op.width / 2
+        : op.x;
+    const [x, y] = [at(anchorX), at(op.y)];
     return (
       <text
         key={key} x={x} y={y} fontSize={long(op.size)} fill={INKS[op.ink]}
         {...(op.face === 'regular' ? {} : { fontWeight: 700 })}
         {...(op.face === 'script' ? { fontFamily: SCRIPT, fontStyle: 'italic' } : {})}
-        {...([...op.text].length > 1 ? { textLength: long(op.width), lengthAdjust: 'spacingAndGlyphs' } : {})}
+        {...(!squeeze && !op.up && op.align === 'right' ? { textAnchor: 'end' } : {})}
+        {...(!squeeze && !op.up && op.align === 'center' ? { textAnchor: 'middle' } : {})}
+        {...(squeeze ? { textLength: long(op.width), lengthAdjust: 'spacingAndGlyphs' } : {})}
         {...(op.up ? { transform: `rotate(-90 ${x} ${y})` } : {})}
         {...(op.outline ? { stroke: INKS[op.outline.ink], strokeWidth: long(op.outline.weight), paintOrder: 'stroke' } : {})}
       >

@@ -74,7 +74,8 @@ export default async function PrintPage({ params, searchParams }: Props) {
         {which}
         {choice({ copies: copies === 'all' ? 'original' : 'all' }, 'All copies', copies === 'all')}
         <PrintButton auto={Boolean((asked.batchTo || id === SAMPLE_INVOICE_ID) && asked.auto)} />
-        <a className="btn" href={pdfHref} download>PDF</a>
+        <a className="btn" href={`${pdfHref}&inline=1`} target="_blank" rel="noopener noreferrer">Open PDF</a>
+        <a className="btn" href={pdfHref} download>Save PDF</a>
         {send}
       </nav>
       <main className="preview"><Sheets sheets={billSheets(documents)} paper={paper} /></main>

@@ -15,9 +15,9 @@ export const PAPERS = {
 export type Paper = keyof typeof PAPERS;
 
 export const INKS = {
-  ink: '#0d5038', red: '#a3162c', black: '#000000', grey: '#1f1f1f', white: '#ffffff',
+  ink: '#0d5038', red: '#0b3d91', black: '#000000', grey: '#1f1f1f', white: '#ffffff',
   /** Behind headings, the Vel behind the rows, the disc of the gear. */
-  tint: '#cfe8da', vel: '#ddefe4', rose: '#f0a3ad', blush: '#f7d3d8',
+  tint: '#cfe8da', vel: '#ddefe4', rose: '#9cc0f9', blush: '#d6e4fb',
 } as const;
 export type Ink = keyof typeof INKS;
 
@@ -35,8 +35,10 @@ export interface TextOp {
   size: number;
   face: Face;
   ink: Ink;
-  /** It is made exactly this wide, whatever font the reader has. */
+  /** It is made exactly this wide when squeezed so no font can overflow its box. */
   width: number;
+  align?: 'center' | 'right';
+  squeezed?: true;
   up?: true;
   outline?: { ink: Ink; weight: number };
 }
@@ -104,9 +106,12 @@ export class Pen {
     const natural = textWidth(said, face, style.size) * narrow;
     const size = natural > max ? style.size * Math.max(SMALLEST, max / natural) : style.size;
     const width = Math.min(max, (natural * size) / style.size);
+    const squeezed = width < textWidth(said, face, size) - 1e-6;
     const op: TextOp = {
       kind: 'text', text: said, y, size, face, ink, width,
       x: align === 'left' ? x : align === 'right' ? x - width : x - width / 2,
+      ...(align !== 'left' ? { align } : {}),
+      ...(squeezed ? { squeezed: true } : {}),
       ...(up ? { up } : {}), ...(outline ? { outline } : {}),
     };
     this.ops.push(op);

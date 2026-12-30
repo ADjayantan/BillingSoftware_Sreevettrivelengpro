@@ -50,8 +50,8 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Link className="btn btn-primary" prefetch={false} href={`/invoices/${SAMPLE_INVOICE_ID}/print?paper=a4`}>Print sample A4</Link>
             <Link className="btn" prefetch={false} href={`/invoices/${SAMPLE_INVOICE_ID}/print?paper=a5`}>Print sample A5</Link>
-            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a4`} download>Sample PDF (A4)</a>
-            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a5`} download>Sample PDF (A5)</a>
+            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a4&inline=1`} target="_blank" rel="noopener noreferrer">Open PDF (A4)</a>
+            <a className="btn" href={`/api/invoices/${SAMPLE_INVOICE_ID}/pdf?paper=a5&inline=1`} target="_blank" rel="noopener noreferrer">Open PDF (A5)</a>
           </div>
           <div className="company-sample-pages max-w-3xl border border-line bg-white [&_svg]:h-auto [&_svg]:w-full"><Sheets sheets={billSheets(sampleBill(company, istDate(new Date())))} paper="a4" /></div>
         </section>

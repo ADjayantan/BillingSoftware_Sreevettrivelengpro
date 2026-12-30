@@ -1,7 +1,7 @@
 // The Classic Item Master (specs/durga-item-plan.md, task 2) in a real Edge against the practice copy:
 // a stud typed with the keyboard alone, an item without a size, Durga's checks and questions (the same
 // description, a taken code), Find by Product ID, own code, name and from the list, Edit and Update
-// (nothing changed, a change, a measured weight, a size half typed), Status DE-ACTIVE on the bill and in
+// (nothing changed, a change, a dated balance, a cancelled rate edit), Status DE-ACTIVE on the bill and in
 // this PC's copy, Delete with and without bills, every box inside its frame from 1024 to 1536 px, a
 // phone, and Durga's own file missing (her one line). Pictures in pictures-classic/.
 // Run on fresh data:
@@ -41,12 +41,6 @@ const press = async (key, code, vk, modifiers = 0) => {
 };
 const alt = (letter) => press(letter, `Key${letter.toUpperCase()}`, letter.toUpperCase().charCodeAt(0), 1);
 /** Space as a keyboard sends it: a tick box turns on the key's way up. */
-const space = async () => {
-  const base = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 };
-  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...base });
-  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
-  await sleep(250);
-};
 const enter = async () => {
   await page.key('Enter');
   await sleep(300);
@@ -83,8 +77,6 @@ const at = () => page.run(`(() => { const el = document.activeElement; if (!el) 
   if (el.dataset.box) return el.dataset.box; if (el.dataset.alt) return 'alt-' + el.dataset.alt;
   return el.getAttribute('aria-label') || el.id || el.tagName.toLowerCase(); })()`);
 const value = (box) => page.run(`document.querySelector('.citem [data-box="${box}"]')?.value ?? null`);
-const ticked = (box) => page.run(`document.querySelector('.citem [data-box="${box}"]')?.checked ?? null`);
-const closed = (box) => page.run(`document.querySelector('.citem [data-box="${box}"]')?.disabled ?? null`);
 const said = () => page.run(`document.querySelector('.citem .csay')?.textContent ?? ''`);
 const saying = (words) => until(`document.querySelector('.citem .csay')?.textContent === ${JSON.stringify(words)}`);
 const question = () => page.run(`document.querySelector('dialog.cdialog[open] p')?.textContent ?? ''`);
@@ -92,7 +84,6 @@ const asked = (words) => until(`document.querySelector('dialog.cdialog[open] p')
 const answered = () => until(`!document.querySelector('dialog.cdialog[open]')`);
 const working = () => page.run(`[...document.querySelectorAll('.citem .cbtns button')].filter((b) => !b.disabled).map((b) => b.textContent.trim())`);
 const productId = () => page.run(`document.querySelector('.citem output.cinvno')?.textContent ?? ''`);
-const thousand = () => page.run(`document.querySelector('.citem .citem-calc')?.textContent ?? ''`);
 const showing = (id) => until(`document.querySelector('.citem output.cinvno')?.textContent === ${JSON.stringify(id)} && !document.querySelector('#c-find')`);
 const list = () => page.run(`[...document.querySelectorAll('.citem-list tbody tr')].map((r) => ({
   code: r.cells[0].textContent, name: r.cells[1].querySelector('.cpm-name > span')?.textContent ?? '', hsn: r.cells[2].textContent, gst: r.cells[3].textContent,
@@ -118,10 +109,10 @@ const copyIs = async (id, wanted, ms = 10000) => {
   }
   return false;
 };
-const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
-const EDIT = ['Update', 'Cancel', 'Exit'];
+const START = ['New', 'Groups', 'Find', 'Cancel', 'Exit'];
+const NEW = ['Groups', 'Save', 'Cancel', 'Exit'];
+const FOUND = ['Groups', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const EDIT = ['Groups', 'Update', 'Cancel', 'Exit'];
 const SAVE_ASK = 'Are you Sure To Save this Entry';
 
 // Every box keeps inside its frame and shows all its words; the codes of the list are whole; nothing
@@ -194,43 +185,35 @@ try {
   check((await at()) === 'hsn', 'Enter: on to HSN Code');
   await type('731815');
   await enter();
-  check((await at()) === 'gst', 'then GST %');
+  check((await at()) === 'gst', 'Enter goes straight to the total IGST rate');
+  check(await page.run(`[...document.querySelectorAll('.citem-tax label')].map(el=>el.textContent.trim()).join(',') === 'CGST %,SGST %,IGST %'`), 'all three GST boxes beside HSN');
   await type('18');
+  check(await value('cgst') === '9' && await value('sgst') === '9', 'total rate fills both halves');
+  await retype('cgst', '2.5');
+  check(await value('sgst') === '2.5' && await value('gst') === '5', 'editing CGST fills SGST and the total');
+  await retype('sgst', '9');
+  check(await value('cgst') === '9' && await value('gst') === '18', 'editing SGST fills CGST and the total');
   await enter();
   check((await at()) === 'name', 'then Description');
   await type('MS Stud M12 X 75');
   await enter();
-  check((await at()) === 'stud', `then the Stud tick, Status passed (${await at()})`);
-  check((await closed('diameter')) === true && (await value('diameter')) === '', 'not ticked: the size boxes are closed and empty');
-  await space();
-  check((await ticked('stud')) === true && (await closed('diameter')) === false, 'Space ticks it: the size boxes open');
+  check(await page.run(`document.querySelector('.citem .chead #item-group') !== null`), 'group is in item details');
+  check(await page.run(`[...document.querySelectorAll('.citem .creg :is(input,select,output,button)')].map(x=>x.dataset.box).join(',') === 'ratePiece,rateKg'`), 'only rate per piece and rate per kg in green');
+  check(await page.run(`[...document.querySelectorAll('.citem .citems :is(input,select,output,button)')].map(x=>x.dataset.box).join(',') === 'stockDate,openingStock'`), 'only stock date and balance in yellow');
+  check((await at()) === 'groupId', 'Enter: Item Group');
   await enter();
-  check((await at()) === 'diameter', 'Enter: on to Dia mm');
-  await type('1');
-  check((await thousand()) === '' && (await value('kg')) === '', 'Dia 1, no length yet: no weight, nothing breaks');
-  await type('2');
-  await enter();
-  check((await at()) === 'length', 'then Length mm');
-  await type('75');
-  check(await until(`document.querySelector('.citem [data-box="kg"]')?.value === '0.066584'`), `the steel formula: ${await value('kg')} kg a piece`);
-  check((await closed('kg')) === true, 'Kg / Piece is the formula\'s, closed');
-  check((await thousand()) === '1000 NOS = 66.584464 KGS', `and the weight of 1000: ${await thousand()}`);
-  await enter();
-  check((await at()) === 'thread' && (await value('thread')) === 'ISO metric RH', 'then Thread, ISO metric RH to start with');
-  await enter();
-  check((await at()) === 'grade', 'then Grade');
-  await type('ms');
-  await enter();
-  check((await at()) === 'ratePiece', `Kg / Piece and Measured weight passed: Rate / Piece (${await at()})`);
+  check((await at()) === 'ratePiece', 'then Rate / Piece');
   await type('4.50');
   await enter();
   await type('68');
   await enter();
-  for (const field of ['shortDescription', 'groupId', 'purchaseUnit', 'stockUnit', 'conversion', 'location', 'openingStock', 'stockDate', 'minStock', 'maxStock', 'reorderLevel', 'reorderQty']) {
-    check((await at()) === field, 'Enter goes to ' + field);
-    await enter();
-  }
-  check((await at()) === 'alt-s', `Enter on Re-Order Qty: the cursor on Save (${await at()})`);
+  check((await at()) === 'stockDate', 'Enter from Rate / Kg goes to Stock Date');
+  await setBox('#stockDate', '2026-05-20');
+  await enter();
+  check((await at()) === 'openingStock', 'then Balance Stock');
+  await type('50.25');
+  await enter();
+  check((await at()) === 'alt-s', 'Enter from Balance Stock focuses Save');
   await picture('item-new-typed-1366');
   await enter();
   check(await asked(SAVE_ASK), `Enter on Save asks: ${await question()}`);
@@ -240,8 +223,8 @@ try {
   const stud = await product(Number(studId.slice(1)));
   check((await productId()) === studId && stud?.sku_code === 'MS-M12-75', `the ID shows beside Item Code: ${await productId()}`);
   check(eq(await working(), FOUND) && (await at()) === 'alt-e', `saved: Edit next, ${(await working()).join(', ')}`);
-  check(stud?.name === 'MS Stud M12 X 75' && stud.hsn_sac === '731815' && stud.gst_rate_percent === '18.00' && stud.diameter_mm === '12.000' && stud.length_mm === '75.00'
-    && stud.thread_type === 'ISO metric RH' && stud.material_grade === 'MS' && stud.unit_weight_kg === '0.066584' && stud.unit_weight_is_manual === false
+  check(stud?.name === 'MS Stud M12 X 75' && stud.hsn_sac === '731815' && stud.gst_rate_percent === '18.00' && stud.diameter_mm === null && stud.length_mm === null
+    && stud.thread_type === null && stud.material_grade === null && stud.unit_weight_kg === null && stud.stock_date === '2026-05-20' && Number(stud.opening_stock) === 50.25 && stud.min_stock === null && stud.max_stock === null && stud.unit_weight_is_manual === false
     && stud.default_rate_per_piece === '4.500000' && stud.default_rate_per_kg === '68.000000' && stud.is_active, `the cloud keeps what was typed: ${JSON.stringify(stud)}`);
   check(await until(`document.querySelector('.citem-list tr[aria-selected="true"]')?.cells[0].textContent === 'MS-M12-75'`), 'the list shows it, chosen');
   check(await copyIs(stud.id, true), 'and this PC\'s copy has it, for a bill made without the cloud');
@@ -253,19 +236,18 @@ try {
 
   // ---- An item without a size: its description is needed
   await enter();
-  check((await at()) === 'hsn', 'Enter on an empty Item Code: on to HSN (the ID stands in)');
+  check((await at()) === 'hsn', 'Enter moves on to HSN; a code is required before Save');
   await type('3926');
   await enter();
   await type('18');
   await alt('s');
+  check(await saying('Enter Item Code') && (await at()) === 'code', 'Save needs a manual item code');
+  await type('WASHER-12');
+  await alt('s');
   check(await saying('Empty Item Description not Accepted') && (await at()) === 'name', `no description and no size: ${await said()} (${await at()})`);
   await type('Plastic Washer 12 mm');
   await enter();
-  check((await at()) === 'stud', 'then the Stud tick');
-  await enter();
-  check((await at()) === 'kg' && (await closed('kg')) === false, `not a stud: Kg / Piece is for typing (${await at()})`);
-  await type('0.0125');
-  check((await thousand()) === '1000 NOS = 12.5 KGS', `a weight typed: ${await thousand()}`);
+  check((await at()) === 'groupId', 'the group is optional');
   await enter();
   check((await at()) === 'ratePiece', 'then Rate / Piece');
   await type('1.20');
@@ -275,11 +257,12 @@ try {
   check(await until(`document.querySelector('.citem .csay')?.textContent.startsWith('Item Master Entry Saved. And the Product ID is : P')`), `Y: ${await said()}`);
   const washerId = (await said()).split(' : ').pop();
   const washer = await product(Number(washerId.slice(1)));
-  check(washer?.sku_code === washerId && washer.diameter_mm === null && washer.unit_weight_kg === '0.012500' && washer.unit_weight_is_manual === true, `kept with its ID as its code and its weight: ${washer?.sku_code}, ${washer?.unit_weight_kg}`);
-  check(await until(`[...document.querySelectorAll('.citem-list tbody tr')].some((r) => r.cells[0].textContent === ${JSON.stringify(washerId)})`), 'the list shows its ID as its Item Code');
+  check(washer?.sku_code === 'WASHER-12' && washer.diameter_mm === null && washer.unit_weight_kg === null && washer.unit_weight_is_manual === false, `manual code with no assumed weight: ${washer?.sku_code}, ${washer?.unit_weight_kg}`);
+  check(await until(`[...document.querySelectorAll('.citem-list tbody tr')].some((r) => r.cells[0].textContent === ${JSON.stringify("WASHER-12")})`), 'the list shows its manual Item Code');
 
   // ---- The same description twice: Durga asks, No goes back to the box
   await alt('n');
+  await type('WASHER-TWIN');
   await enter();
   await type('3926');
   await enter();
@@ -402,39 +385,26 @@ try {
   check(await saying('Item Master Entry Saved'), `Yes: ${await said()}`);
   check((await product(stud.product_no))?.gst_rate_percent === '12.00' && (await value('gst')) === '12', 'GST 12 kept in the cloud and shown');
   check((await page.run('window.__puts')) === putsBefore + 1, 'one PUT');
+  check(await value('cgst') === '6' && await value('sgst') === '6', 'updating an old item also updates both halves');
 
-  // ---- A measured weight, and back to the formula
+  // ---- The dated balance can be zero, and must not be negative.
   await alt('e');
-  await mouse('.citem [data-box="measured"]');
-  check((await closed('kg')) === false, 'Measured weight ticked: Kg / Piece opens for typing');
-  await retype('kg', '0.07');
-  check((await thousand()) === '1000 NOS = 70 KGS', `the weight of 1000 by it: ${await thousand()}`);
+  await retype('openingStock', '-1');
+  await alt('u');
+  check((await said()).includes('Enter stock') && await at() === 'openingStock', 'negative balance blocked');
+  await retype('openingStock', '0');
   await alt('u');
   await asked(SAVE_ASK);
   await enter();
-  await saying('Item Master Entry Saved');
-  let kept = await product(stud.product_no);
-  check(kept.unit_weight_kg === '0.070000' && kept.unit_weight_is_manual === true, `kept as measured: ${kept.unit_weight_kg}`);
+  check(await saying('Item Master Entry Saved'), 'new balance saved');
+  const kept = await product(stud.product_no);
+  check(kept.stock_date === '2026-05-20' && kept.opening_stock !== null && Number(kept.opening_stock) === 0 && Number(kept.default_rate_per_kg) === 68, 'date, zero balance and kg rate reloaded');
   await alt('e');
-  await mouse('.citem [data-box="measured"]');
-  check((await closed('kg')) === true && (await value('kg')) === '0.066584', 'untick it: the formula\'s weight again');
-  await alt('u');
-  await asked(SAVE_ASK);
-  await enter();
-  await saying('Item Master Entry Saved');
-  kept = await product(stud.product_no);
-  check(kept.unit_weight_kg === '0.066584' && kept.unit_weight_is_manual === false, `kept by the formula: ${kept.unit_weight_kg}`);
-
-  // ---- A size half typed breaks nothing; Cancel in Edit puts the item back
-  await alt('e');
-  await retype('diameter', '12.');
-  check((await value('kg')) === '' && (await thousand()) === '', 'Dia "12.": no weight while it is half typed');
-  await type('5');
-  check((await thousand()).startsWith('1000 NOS = 72.24'), `Dia 12.5: ${await thousand()}`);
+  await retype('rateKg', '99');
   await alt('n');
-  check(await saying('Press Update or Cancel first'), `Alt+N in Edit: ${await said()}`);
+  check(await saying('Press Update or Cancel first'), 'Alt+N in Edit: finish the edit first');
   await alt('c');
-  check(await showing(studId) && (await value('diameter')) === '12' && eq(await working(), FOUND), 'Cancel in Edit: the item as it was');
+  check(await showing(studId) && (await value('rateKg')) === '68.00' && eq(await working(), FOUND), 'Cancel restores the previous rate');
 
   // ---- Status DE-ACTIVE: kept and marked here, gone from the bill and this PC's copy
   await alt('e');
@@ -529,7 +499,7 @@ try {
 
   // ---- Durga's own file cannot load (a PC offline before its first use here): her one line instead.
   // Only her file is held back, so the page around it still runs.
-  const held = await filesHolding(page, 'citem-check');
+  const held = await filesHolding(page, 'citem-rates');
   await page.cdp('Network.enable');
   await page.cdp('Network.setBypassServiceWorker', { bypass: true });
   await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });

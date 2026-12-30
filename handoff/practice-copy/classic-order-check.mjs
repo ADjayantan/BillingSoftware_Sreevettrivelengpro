@@ -1,4 +1,4 @@
-// Durga's Customer Order (specs/durga-order-plan.md, task 4) in a real Edge against the practice copy:
+// Durga's Purchase Order (specs/durga-order-plan.md, task 4) in a real Edge against the practice copy:
 // Alt+T, O opens it; an order typed with the keyboard alone (Ref No, item, quantity, rate, Durga's
 // sentences, Tax Details, Save); a party of another state; Find, a line changed with the aqua buttons and
 // with the Delete key, Update; an order that is partly on a challan keeps what the challan has; Delete;
@@ -12,7 +12,7 @@ const k = await goodsKit(9471, 'order');
 const { page, check, until, alt, ctrlEnter, yes, no, del, press, enter, type, typeOver, put, mouse, setBox, api, box, PARTY, ITEM, at, cursorOn, value, text, output, number, said, saying, question, asked, working, works, grid, list, heads, listed, options, find, party, picture, local } = k;
 
 const FOUND = ['Edit', 'Delete', 'Cancel', 'Exit'];
-const saved = (words, no) => `Customer Order ${words} successfully. Order No. ${no}`;
+const saved = (words, no) => `Purchase Order ${words} successfully. Order No. ${no}`;
 const taxes = async () => [await value('discount'), await value('cgst'), await value('sgst'), await value('igst'), await value('other')];
 const figures = async () => ({
   gross: await output('Grand Total'), discount: await output('Discount amount'), taxable: await output('Taxable Amount'),
@@ -33,7 +33,7 @@ await k.walk(async () => {
   await page.go(`${APP}/home`, `document.querySelector('.classic-bar')`);
   await alt('t');
   await press('o', 'KeyO', 79);
-  check(await until(`location.pathname === '/orders' && document.querySelector('.cord')`, 15000), 'Alt+T, O: the Customer Order');
+  check(await until(`location.pathname === '/orders' && document.querySelector('.cord')`, 15000), 'Alt+T, O: the Purchase Order');
   check(await cursorOn('party'), `the cursor starts in Party Code (${await at()})`);
   check(eq(await working(), START) && (await number()) === 'On Save', `Start: ${(await working()).join(', ')}; Order Number "${await number()}"`);
   check((await value('date')) === today, `Order Date is today, ${await value('date')}`);
@@ -133,7 +133,7 @@ await k.walk(async () => {
   await enter();
   check(await asked('Are you Sure To Save'), `Enter on Save: "${await question()}"`);
   await no();
-  check(await saying('Customer Order Not Saved') && (await grid()).length === 3 && (await orders()).length === 3, `No: "${await said()}", all still there`);
+  check(await saying('Purchase Order Not Saved') && (await grid()).length === 3 && (await orders()).length === 3, `No: "${await said()}", all still there`);
   await ctrlEnter();
   check(await asked('Are you Sure To Save'), 'Ctrl+Enter asks too');
   await yes();
@@ -161,7 +161,7 @@ await k.walk(async () => {
   await local('down');
   await alt('s');
   await yes();
-  check(await saying('Customer Order Not Saved. Customer Order needs the internet'), `the cloud is down: "${await said()}"`);
+  check(await saying('Purchase Order Not Saved. Purchase Order needs the internet'), `the cloud is down: "${await said()}"`);
   check((await grid()).length === 1 && (await works(NEW)), 'nothing is lost');
   await local('up');
   await alt('s');
@@ -204,16 +204,16 @@ await k.walk(async () => {
   await alt('u');
   check(await asked('Are you Sure To Update'), `Alt+U again: "${await question()}"`);
   await no();
-  check(await saying('Customer Order Not Modified'), `No: "${await said()}"`);
+  check(await saying('Purchase Order Not Modified'), `No: "${await said()}"`);
   await alt('u');
   await yes();
-  check(await saying('Customer Order Not Modified. This order has more on challans and bills already'), `fewer than the challan has: "${await said()}"`);
+  check(await saying('Purchase Order Not Modified. This order has more on challans and bills already'), `fewer than the challan has: "${await said()}"`);
   check(eq(await working(), EDIT) && (await grid())[0]?.[2] === '100', 'still in Edit');
   await mouse('.cord-scroll tbody tr:nth-child(1)');
   await del();
   await alt('u');
   await yes();
-  check(await saying('Customer Order Not Modified. A line that is on a challan or a bill stays on its order'), `that line taken away: "${await said()}"`);
+  check(await saying('Purchase Order Not Modified. A line that is on a challan or a bill stays on its order'), `that line taken away: "${await said()}"`);
   await alt('c');
   check(await asked('Clear this order? It has not been saved.'), `Cancel asks: "${await question()}"`);
   await yes();
@@ -236,15 +236,15 @@ await k.walk(async () => {
   await alt('d');
   check(await asked('Are you Sure Delete This Entry'), `Alt+D: "${await question()}"`);
   await yes();
-  check(await saying('Customer Order Not Deleted. This order is on a challan or a bill'), `an order in use: "${await said()}"`);
+  check(await saying('Purchase Order Not Deleted. This order is on a challan or a bill'), `an order in use: "${await said()}"`);
   await find('4');
   await cursorOn('alt-e');
   await alt('d');
   await no();
-  check(await saying('Customer Order Not Deleted'), `No: "${await said()}"`);
+  check(await saying('Purchase Order Not Deleted'), `No: "${await said()}"`);
   await alt('d');
   await yes();
-  check(await saying('Customer Order Deleted successfully') && (await listed(['0005', '0003', '0002', '0001'])), `Yes: "${await said()}"; the list: ${(await list()).map((r) => r[0]).join(' ')}`);
+  check(await saying('Purchase Order Deleted successfully') && (await listed(['0005', '0003', '0002', '0001'])), `Yes: "${await said()}"; the list: ${(await list()).map((r) => r[0]).join(' ')}`);
 
   // ---- The party list at the right; a long order on every width
   await mouse('.cord .cparties tbody tr:nth-child(1)', 2);

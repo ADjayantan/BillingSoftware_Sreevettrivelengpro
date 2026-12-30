@@ -188,8 +188,24 @@ export async function goodsKit(port, name) {
       check(bad.length === 0, `${width} × ${height}, ${what}: every box inside its frame, every word whole${bad.length ? `: ${bad.join('; ')}` : ''}`);
       const over = await page.run('document.documentElement.scrollHeight - innerHeight');
       check(tall || height < 742 || over <= 0, `${width} × ${height}, ${what}: the page ${over <= 0 ? 'fits the window' : `is ${over} px taller than the window`}`);
-      const rows = await page.run(`(() => { const el = document.querySelector('${W} .cord-scroll'); const head = el.querySelector('thead').getBoundingClientRect().height; return Math.floor((el.clientHeight - head) / 30); })()`);
-      check(rows >= (height < 768 ? 3 : 4), `${width} × ${height}, ${what}: the grid shows ${rows} items`);
+      // Measure capacity in single-line items, even for an empty grid. A fixed 30px estimate
+      // loses a whole row at 768px. The middle row has the same collapsed borders as real items.
+      const rows = await page.run(`(() => {
+        const el = document.querySelector('${W} .cord-scroll');
+        const room = el.clientHeight - el.querySelector('thead').getBoundingClientRect().height;
+        const probe = el.querySelector('table').cloneNode(false);
+        probe.style.cssText = 'position:absolute;top:0;visibility:hidden;pointer-events:none';
+        const body = probe.createTBody();
+        for (let i = 0; i < 3; i++) body.insertRow().insertCell().textContent = 'Item';
+        el.append(probe);
+        try {
+          const line = body.rows[1].getBoundingClientRect().height;
+          return line > 0 ? Math.floor(room / line) : 0;
+        } finally {
+          probe.remove();
+        }
+      })()`);
+      check(rows >= (height < 768 ? 3 : 4), `${width} × ${height}, ${what}: the grid fits ${rows} single-line items`);
       await picture(`${name}-${what}-${width}x${height}`);
     }
     await page.size(1366, 768);

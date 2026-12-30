@@ -140,7 +140,7 @@ await k.walk(async () => {
   check((await text(ITEM)) === '' && (await value('quantity')) === '', 'another Ref No: that line goes');
   await mouse(box('rate'));
   await enter();
-  check(await saying('Ref No not found in Pending Customer Order list') && (await cursorOn('refNo')), `nobody's Ref No: "${await said()}"`);
+  check(await saying('Ref No not found in Pending Purchase Order list') && (await cursorOn('refNo')), `nobody's Ref No: "${await said()}"`);
   await typeOver('');
   await mouse(box('rate'));
   await enter();
@@ -170,10 +170,10 @@ await k.walk(async () => {
   check(eq((await grid()).map((r) => r[8]), ['DIRECT']) && (await said()) === 'The items of the other party’s order are taken off', `another party: "${await said()}"`);
   await cursorOn('mode');
   await down();
-  check(await until(`document.querySelector('.cord .cpend .cnote')?.textContent === 'No Pending Customer Orders'`), 'a party with no order: "No Pending Customer Orders"');
+  check(await until(`document.querySelector('.cord .cpend .cnote')?.textContent === 'No Pending Purchase Orders'`), 'a party with no order: "No Pending Purchase Orders"');
   await mouse(box('rate'));
   await enter();
-  check(await saying('No Pending Customer Orders') && (await cursorOn('mode')), `and Enter says so too: "${await said()}"`);
+  check(await saying('No Pending Purchase Orders') && (await cursorOn('mode')), `and Enter says so too: "${await said()}"`);
   await alt('c');
   check(await asked('Clear this challan? It has not been saved.'), `Cancel asks: "${await question()}"`);
   await yes();

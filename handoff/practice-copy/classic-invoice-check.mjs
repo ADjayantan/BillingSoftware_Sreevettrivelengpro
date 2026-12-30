@@ -105,6 +105,8 @@ await k.walk(async () => {
   check(await cursorOn('Prepared'), `Transport, then Prepared (${await at()})`);
   await enter();
   await enter();
+  check(await page.run(`document.querySelectorAll('.csi-tax .cgst input').length === 3 && document.querySelector('[data-box="igst"]').disabled && !document.querySelector('[data-box="sgst"]').disabled`), 'three tax boxes, only the two local rates enabled');
+  check(await output('IGST Tax') === '0.00', 'no IGST added to local totals');
   check(await cursorOn('cgst'), `Dispatched, then CGST (${await at()})`);
   await enter();
   await enter();
@@ -486,7 +488,8 @@ await k.walk(async () => {
   await put(a.sku_code);
   await put('10');
   await enter();
-  check((await value('igst')) === '18' && (await output('IGST Tax')) === '76.50' && (await page.run(`!document.querySelector(${J(box('cgst'))})`)), `IGST ${await value('igst')}%: ${await output('IGST Tax')}`);
+  check((await value('igst')) === '18' && (await output('IGST Tax')) === '76.50' && (await page.run(`document.querySelector(${J(box('cgst'))}).disabled && document.querySelector(${J(box('sgst'))}).disabled && !document.querySelector(${J(box('igst'))}).disabled`)), `IGST ${await value('igst')}%: ${await output('IGST Tax')}`);
+  check(await output('CGST Tax') === '0.00' && await output('SGST Tax') === '0.00', 'no local tax added to IGST');
   await alt('c');
   await asked('Clear this bill? It has not been saved.');
   await yes();

@@ -224,6 +224,9 @@ try {
   await enter();
   await type('Kongu Pump Works, second shed');
   await alt('s');
+  check(await until(`document.querySelector('dialog[aria-label="Compare parties"]')?.textContent.includes('This party code already exists')`), 'an exact code opens the existing party for comparison');
+  check(await page.run(`document.querySelector('dialog[aria-label="Compare parties"] tfoot button')?.textContent.includes('${kongu.party_code}') && !document.querySelector('dialog[aria-label="Compare parties"]')?.textContent.includes('save separately')`), 'only the existing party can be opened');
+  await press('n', 'KeyN', 78);
   check(await saying('Party Code Already Found'), `a code another party has: ${await said()}`);
   check((await at()) === 'code', `and the cursor goes to the code (${await at()})`);
   await alt('c');
@@ -244,14 +247,15 @@ try {
   await enter(); // no phone
   await type(annai.phone);
   await alt('s');
-  const annaiAsk = `This Phone or Mobile number already Found: ${annai.party_code} Annai Tools. Save it anyway?`;
+  const annaiAsk = 'Possible duplicate. Is this a separate party?';
+  check(await until(`document.querySelector('dialog[aria-label="Compare parties"]')?.textContent.includes(${JSON.stringify(annai.party_code)})`), 'phone match shows the actual existing party');
   check(await until(`document.querySelector('dialog.cdialog[open] p')?.textContent === ${JSON.stringify(annaiAsk)}`), `the mobile of Annai Tools: ${await question()}`);
   await picture('party-same-phone-1366');
   await press('n', 'KeyN', 78);
   check(await until(`!document.querySelector('dialog.cdialog[open]')`) && (await at()) === 'mobile' && eq(await working(), NEW), `No: nothing saved, the cursor on Mobile No. (${await at()})`);
   await alt('s');
   check(await until(`document.querySelector('dialog.cdialog[open]')`), 'Save again: asked again');
-  await enter(); // Yes has the cursor
+  await press('y', 'KeyY', 89);
   check(await until(`document.querySelector('.cparty .csay')?.textContent.startsWith('Party Code Successfully Saved')`), `Yes: saved all the same (${await said()})`);
   const sampleCode = (await said()).split(' : ').pop();
   check(/^S\d{3}$/.test(sampleCode), `S and the next number: ${sampleCode}`);

@@ -41,7 +41,7 @@ try {
   const [bill] = await sql(`select id from public.invoices where cancelled_at is null order by invoice_date desc, invoice_seq desc limit 1`);
   if (!bill) throw new Error('no bill to open: run fill.mjs first');
   const routes = [
-    '/billing', '/orders', '/dispatch', '/invoice-print', '/dc-print', '/money', `/invoices/${bill.id}`, '/customers', '/stud-master', '/rate-master', '/password',
+    '/billing', '/orders', '/dispatch', '/invoice-print', '/dc-print', '/money', `/invoices/${bill.id}`, '/customers', '/stud-master', '/item-groups', '/rate-master', '/password',
     '/pin-codes', '/reports/pin-code', '/reports/party-master', '/reports/item-master',
     '/reports/sales-register', '/reports/payment-pending', '/reports/order-register', '/reports/order-pending', '/reports/sales-invoice-pending', '/reports/dc-register',
     '/quotes', '/expenses', '/gstr1', '/home', '/login',

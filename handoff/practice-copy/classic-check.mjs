@@ -76,19 +76,27 @@ check(order === 'Master|Master - Report|Transaction|Transaction - Reports|Utilit
 const drawnTop = await page.run(`[...document.querySelectorAll('.classic-bar > [data-key="r"] > summary')].map((e) => e.innerText).join('|')`);
 check(drawnTop === 'Master - Report|Transaction - Reports', `menus drawn with their spaces: ${drawnTop}`);
 await picture('home-1536');
+const visibleMenu = () => page.run(`[...document.querySelectorAll('.classic-bar > details[open] .cm-item')].map(a => a.innerText).join('|')`);
+await alt('m');
+check((await visibleMenu()) === 'Item Master|Groups|Party Master|Metal Rates|Company', 'Master keeps Groups and Metal Rates without Pin Code Master or Rate Master');
+await picture('shop-masters-1536');
+await press('Escape', 'Escape', 27);
+await alt('r');
+check((await visibleMenu()) === 'Item Master|Party Master', 'Master - Report only offers items and parties');
+await press('Escape', 'Escape', 27);
 
 await alt('t');
 check((await openMenu()) === 't', 'Alt+T opens Transaction');
 check((await focused()) === 'Invoice', 'the first item, Invoice, has the focus');
 // Drawn only while open: a closed <details> draws nothing, so innerText is read now.
 const drawnItems = await page.run(`[...document.querySelectorAll('[data-key="t"] .cm-item')].map((a) => a.innerText).join('|')`);
-check(drawnItems === 'Invoice|Purchase Entry|Payment Entry|Customer Order|Delivery Challan|Job Work', `items drawn with their spaces: ${drawnItems}`);
+check(drawnItems === 'Invoice|Purchase Entry|Payment Entry|Purchase Order|Delivery Challan', `items drawn with their spaces: ${drawnItems}`);
 await picture('transaction-menu-1536');
 await press('ArrowDown', 'ArrowDown', 40);
 check((await focused()) === 'Purchase Entry', 'Down moves to Purchase Entry');
 await press('ArrowUp', 'ArrowUp', 38);
 await press('ArrowUp', 'ArrowUp', 38);
-check((await focused()) === 'Job Work', 'Up from the first comes round to the last');
+check((await focused()) === 'Delivery Challan', 'Up from the first comes round to the last');
 await press('ArrowRight', 'ArrowRight', 39);
 check((await openMenu()) === 'r' && (await focused()) === 'Sales', 'Right opens Transaction - Reports, its Sales submenu first');
 await press('ArrowLeft', 'ArrowLeft', 37);

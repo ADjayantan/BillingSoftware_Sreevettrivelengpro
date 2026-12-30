@@ -512,12 +512,9 @@ export default function ClassicParty() {
             />
             <label className="clabel" htmlFor="p-gstdate">GST Date</label>
             <input id="p-gstdate" className="cfield" data-box="gstDate" type="date" disabled={readOnly} value={form.gstDate} onChange={(event) => patch({ gstDate: event.target.value })} />
-            <label className="clabel" htmlFor="p-days">Credit Days</label>
-            <input id="p-days" className="cfield cnum" data-box="creditDays" inputMode="numeric" autoComplete="off" maxLength={3} disabled={readOnly} value={form.creditDays} onChange={(event) => patch({ creditDays: event.target.value.trim() })} />
             <label className="clabel" htmlFor="p-opening">Opening Bal. ₹</label>
             <input id="p-opening" className="cfield cnum" data-box="opening" inputMode="decimal" autoComplete="off" maxLength={15} disabled={readOnly} value={form.opening} onChange={(event) => patch({ opening: event.target.value.trim() })} onKeyDown={onLastKey} />
-            <span aria-hidden="true" />
-            <label className="cpm-check">
+            <label className="cpm-check col-span-2">
               <input type="checkbox" data-enter-skip disabled={readOnly} checked={form.sez} onChange={(event) => patch({ sez: event.target.checked })} /> SEZ unit (IGST)
             </label>
           </div>

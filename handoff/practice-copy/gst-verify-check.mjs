@@ -156,15 +156,16 @@ try {
   check(await until(`document.querySelector('.cver .csay')?.textContent.startsWith(${JSON.stringify(SAVED)})`), `Save creates the party: ${await top()}`);
   const code = (await top()).split(' : ').pop();
   check(/^K\d{3}$/.test(code), `the database gave its code: ${code}`);
-  check(eq(await boxes('code', 'name', 'address', 'state', 'gstin', 'gstDate', 'creditDays', 'opening', 'phone'), {
+  check(eq(await boxes('code', 'name', 'address', 'state', 'gstin', 'gstDate', 'opening', 'phone'), {
     code, name: 'KAVERI PUMP INDUSTRIES', address: 'SF No. 12/3, Kaveri Complex, Ground Floor\nSample Mill Road, Sample Nagar, Peelamedu\nCoimbatore - 641004',
-    state: '33', gstin: KAVERI, gstDate: '2018-07-01', creditDays: '30', opening: '0.00', phone: '',
+    state: '33', gstin: KAVERI, gstDate: '2018-07-01', opening: '0.00', phone: '',
   }), `its name, address, state, GST No and GST Date stand in the boxes: ${JSON.stringify(await boxes('name', 'address', 'state', 'gstin', 'gstDate'))}`);
   check(eq(await working(), FOUND) && (await at()) === 'alt-e', `a party shown, Edit next: ${(await working()).join(', ')} (${await at()})`);
   check((await page.run(`document.querySelector('#p-verify').value`)) === '' && (await foot()) === '', 'the box at the top is empty again; the foot says nothing else');
   check(await until(`document.querySelector('.cpm-list tr[aria-selected="true"]')?.cells[0].textContent === ${JSON.stringify(code)}`), 'the list shows it, chosen');
   const rows = await parties(KAVERI);
   const [saved] = rows;
+  check(saved?.credit_days === 30 && await page.run("!document.querySelector('#p-days')"), 'GST entry keeps the default term without a Credit Days box');
   check(rows.length === 1 && saved.mobile === '9000000000' && saved.email === 'office@example.test' && saved.contact_person === 'Sample Contact', 'one party with all additional details saved');
   check(saved?.party_code === code && saved.name === 'KAVERI PUMP INDUSTRIES' && saved.is_active && !saved.is_sez, 'the cloud has it');
   check(eq(await asked(), [KAVERI]), 'one check was spent');

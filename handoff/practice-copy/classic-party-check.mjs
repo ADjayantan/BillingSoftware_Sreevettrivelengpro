@@ -167,8 +167,8 @@ try {
   await enter();
   check((await at()) === 'gstDate', 'GST Date');
   await enter();
-  check((await at()) === 'creditDays' && (await value('creditDays')) === '30', 'Credit Days, 30 to start with');
-  await enter();
+  check((await at()) === 'opening', 'Enter from GST Date moves directly to Opening Balance');
+  check(await page.run(`!document.querySelector('.cparty [data-box="creditDays"]') && !document.querySelector('.creg').textContent.includes('Credit Days')`), 'no credit term control on the party screen');
   await type('1500');
   await enter();
   check((await at()) === 'alt-s', `Enter on Opening Bal.: the cursor on Save (${await at()})`);
@@ -176,6 +176,7 @@ try {
   await enter();
   check(await until(`document.querySelector('.cparty .csay')?.textContent.startsWith('Party Code Successfully Saved. And the Party Code is : ')`), `Enter on Save: ${await said()}`);
   const velanCode = (await said()).split(' : ').pop();
+  check((await partyNamed('Velan Pump Spares')).credit_days === 30, 'new parties keep the original default credit term');
   check(/^V\d{3}$/.test(velanCode) && (await value('code')) === velanCode, `the database gave the code: ${velanCode}`);
   check((await page.run(`document.querySelector('.cparty .cdelhint').textContent`)) === `Code ${velanCode}`, 'the foot shows it');
   check(eq(await working(), FOUND) && (await at()) === 'alt-e', `saved: Edit next, ${(await working()).join(', ')}`);
@@ -308,12 +309,13 @@ try {
   check(await showing('Velan Pump Spares'), 'Velan Pump Spares found by its code');
   await alt('e');
   check(eq(await working(), EDIT) && (await at()) === 'name', `Alt+E: Edit, the cursor on Name (${await at()})`);
-  for (let i = 0; i < 23 && (await at()) !== 'creditDays'; i += 1) await enter();
-  check((await at()) === 'creditDays', 'Enter walks through the boxes to Credit Days');
-  await type('45');
+  for (let i = 0; i < 23 && (await at()) !== 'opening'; i += 1) await enter();
+  check((await at()) === 'opening', 'Enter walks through the boxes to Opening Balance');
+  await setBox('#p-opening', '1600');
   await alt('u');
   check(await saying('Party Details are Modified Successfully'), `Alt+U: ${await said()}`);
-  check((await value('creditDays')) === '45' && (await value('address')) === velanAddress && (await value('code')) === velanCode, `Credit Days 45; the address and the code as they were: ${JSON.stringify(await value('address'))}`);
+  const updated = await partyNamed('Velan Pump Spares');
+  check(updated.credit_days === 30 && (await value('opening')) === '1600.00' && (await value('address')) === velanAddress && (await value('code')) === velanCode, 'updating the opening balance keeps the term, address and code');
   check(eq(await working(), FOUND), 'Find mode again');
   await alt('e');
   await type('Velan Pumps');

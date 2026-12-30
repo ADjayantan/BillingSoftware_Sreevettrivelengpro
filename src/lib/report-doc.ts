@@ -28,6 +28,8 @@ export interface ReportRow {
 }
 
 export interface ReportDoc {
+  /** Item and Party Master use a ruled table. Transaction reports keep their grouped layout. */
+  layout?: 'master-table';
   itemGroups?: readonly { id: string; label: string }[];
   title: string;
   company: { name: string; address: string | null };

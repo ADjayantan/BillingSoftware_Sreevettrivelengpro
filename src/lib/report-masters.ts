@@ -24,7 +24,7 @@ export function partyMaster({ head, parties }: { head: ReportHead; parties: read
       [...new Set([party.phone, party.mobile].map((value) => formatPhone(value?.trim() ?? '')).filter(Boolean))].join(' / '),
     ],
   }));
-  return finish(REPORTS['party-master'].title, head, PARTIES, rows, null, [`Parties: ${parties.length}`]);
+  return { ...finish(REPORTS['party-master'].title, head, PARTIES, rows, null, [`Parties: ${parties.length}`]), layout: 'master-table' };
 }
 
 export function itemMaster({ head, products, byLocation = false }: {
@@ -40,7 +40,7 @@ export function itemMaster({ head, products, byLocation = false }: {
       ...(byLocation ? [product.location ?? ''] : []),
     ],
   }));
-  return finish(REPORTS['item-master'].title, head, columns, rows, null, [`Items: ${products.length}`]);
+  return { ...finish(REPORTS['item-master'].title, head, columns, rows, null, [`Items: ${products.length}`]), layout: 'master-table' };
 }
 
 export function pinMaster(head: ReportHead, offices: readonly PinCode[]): ReportDoc {

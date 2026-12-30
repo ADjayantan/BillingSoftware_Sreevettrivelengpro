@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportDoc, ReportRow } from '@/lib/report-doc';
 import { itemMaster, partyMaster } from '@/lib/report-masters';
+import { reportSheets } from '@/lib/report-sheets';
+import { problems, read, said, times } from './support/sheet-problems';
 import { paymentInvoiceWise, paymentPending, paymentRegister } from '@/lib/report-money';
 import { byText, pickRange, type ReportHead } from '@/lib/report-rows';
 import { dcRegister, salesRegister, salesReport } from '@/lib/report-sales';
@@ -329,6 +331,55 @@ describe('Payment Register, Invoice Wise', () => {
 });
 
 describe('the master reports', () => {
+  it('rules the master columns through the last row on each page, clear of long details and counts', () => {
+    const address = 'Practice Works, Industrial Estate, Second Cross Road, Sample Nagar, Coimbatore';
+    const parties = Array.from({ length: 64 }, (_, i) => ({ ...A, party_code: `T${100 + i}`, address, mobile: K.mobile, phone: K.phone }));
+    const partyPages = reportSheets(partyMaster({ head, parties }));
+    expect(partyPages.length).toBeGreaterThan(1);
+    for (const sheet of partyPages) {
+      const verticals = sheet.ops.filter((op) => op.kind === 'line' && op.x1 === op.x2);
+      expect(verticals).toHaveLength(7);
+      const entries = read(sheet).filter((op) => /^T1\d\d$/.test(op.text));
+      expect(entries.length).toBeGreaterThan(0);
+      const bottom = Math.max(...entries.map((op) => op.y));
+      for (const op of verticals) {
+        if (op.kind !== 'line') throw new Error('Expected a column border');
+        expect(op.y1).toBeLessThan(read(sheet).find((t) => t.text === 'Party Code')!.y);
+        expect(op.y2).toBeGreaterThan(bottom);
+        expect(op.y2).toBeLessThan(read(sheet).find((t) => t.text.startsWith('Parties:'))?.y ?? 143);
+      }
+      expect(problems(sheet)).toEqual([]);
+    }
+    for (const p of parties) expect(times(partyPages, p.party_code)).toBe(1);
+    expect(said(partyPages).replace(/\s/g, '')).toContain(address.replace(/\s/g, ''));
+    expect(times([partyPages.at(-1)!], 'Parties: 64')).toBe(1);
+  });
+
+  it('gives each item a full row, including a wrapped code, zero stock and optional Location', () => {
+    const sku = 'A'.repeat(40);
+    for (const byLocation of [false, true]) {
+      const pages = reportSheets(itemMaster({ head, byLocation, products: [
+        { ...P1, sku_code: sku, opening_stock: '0', stock_unit: 'NOS' }, P2,
+      ] }));
+      const sheet = pages[0]!;
+      const rules = sheet.ops.filter((op) => op.kind === 'line');
+      expect(rules.filter((op) => op.x1 === op.x2)).toHaveLength(byLocation ? 5 : 4);
+      const stock = read(sheet).find((op) => op.text === '0 NOS')!;
+      const next = read(sheet).find((op) => op.text === 'P0002')!;
+      expect(rules.some((op) => op.x1 === 0 && op.x2 === 100 && op.y1 > stock.y && op.y1 < next.y)).toBe(true);
+      expect(said(pages).replace(/\s/g, '')).toContain(sku);
+      expect(problems(sheet)).toEqual([]);
+    }
+  });
+
+  it('keeps the empty message clear of column rules', () => {
+    for (const report of [partyMaster({ head, parties: [] }), itemMaster({ head, products: [] })]) {
+      const [page] = reportSheets(report);
+      expect(said([page!])).toContain('No Records Found');
+      expect(problems(page!)).toEqual([]);
+    }
+  });
+
   it('Party Master: every party in the order given, DE-ACTIVE marked, GST and contact details', () => {
     const doc = partyMaster({ head, parties: [A, K, M] });
     expect(doc.title).toBe('PARTY MASTER REPORT');

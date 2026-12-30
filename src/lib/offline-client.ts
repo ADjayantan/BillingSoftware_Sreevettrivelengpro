@@ -161,7 +161,7 @@ export async function chooseDifferent(id: string): Promise<void> {
 
 // ---- Masters -----------------------------------------------------------------
 export const cachedCustomers = (q: string) => masters.cachedCustomers(db, q);
-export const cachedStuds = (q: string) => masters.cachedStuds(db, q);
+export const cachedStuds = (q: string, group?: string, limit?: number) => masters.cachedStuds(db, q, group, limit);
 export const cachedOpenLots = (customerId: string) => masters.cachedOpenLots(db, customerId);
 export const keepProduct = (product: StudItem): Promise<void> => masters.keepProduct(db, product);
 export const forgetProduct = (id: string): Promise<void> => masters.forgetProduct(db, id);

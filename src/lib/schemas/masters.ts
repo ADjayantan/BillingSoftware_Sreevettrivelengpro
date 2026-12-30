@@ -1,6 +1,7 @@
 import { PARTY_TYPES, DURGA_UNITS } from '../master-options';
 import { z } from 'zod';
-import { validItemCode } from '../stud-code';
+import { ITEM_CODE_HINT, validItemCode } from '../stud-code';
+import { productCodePattern } from '../group-form';
 import { isValidGstin } from '@/lib/india';
 import * as c from './common';
 
@@ -9,8 +10,7 @@ export { PARTY_TYPES, DURGA_UNITS, type PartyType, type DurgaUnit } from '../mas
 
 const gstin = z
   .string()
-  .trim()
-  .toUpperCase()
+  .transform((value) => value.replace(/\s+/g, '').toUpperCase())
   .pipe(z.union([z.literal('').transform(() => null), z.string().refine(isValidGstin, 'This GSTIN is not valid: check each character')]));
 
 /**
@@ -110,7 +110,7 @@ const ownCode = z
   .string()
   .trim()
   .toUpperCase()
-  .refine((code) => code === '' || validItemCode(code), 'Use letters, digits and . _ / - (no spaces)')
+  .refine((code) => code === '' || validItemCode(code), ITEM_CODE_HINT)
   .refine((code) => !/^P\d+$/.test(code),'Codes like P0007 are product IDs, given automatically: use another code')
   .nullish()
   .transform((code) => code || null);
@@ -131,7 +131,7 @@ export const studItemInput = z
     default_rate_per_piece: c.rupees.nullish().transform(orNull),
     default_rate_per_kg: c.rupees.nullish().transform(orNull),
     is_active: z.boolean().default(true),
-    // Migration 020: Durga Part 3 Item Master extra fields (kept optional for legacy/StudCode callers).
+    // Migration 020: Durga Part 3 Item Master extra fields (kept optional for existing clients).
     short_description: orKept(plainText(40)),
     group_id: orKept(z.string().trim().pipe(z.union([blank, c.id]))),
     purchase_unit: z.enum(DURGA_UNITS).optional(),
@@ -216,10 +216,14 @@ export const pinCodeRow = z.object({
 export type PinCode = z.infer<typeof pinCodeRow>;
 
 // ---- Item Group Master (020) ------------------------------------------------
+// Older clients send category numbers. Never coerce a typed code such as 001 to a number.
+const groupProductCode = z.union([z.string(), z.number().int().min(0).max(9)])
+  .transform((code) => String(code).trim().toUpperCase()).pipe(z.string().regex(productCodePattern, 'Check Product Code'));
+
 export const itemGroupInput = z.object({
   group_code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,5}$/, 'Check Group Code'),
   group_name: z.string().trim().min(1, 'Enter Group Name').max(40).toUpperCase(),
-  product_code: z.number().int().min(0).max(9),
+  product_code: groupProductCode,
   hsn_sac: z.string().trim().pipe(z.union([blank, c.hsnSac])).nullish().transform(orNull),
   size_length: z
     .string()
@@ -239,7 +243,7 @@ export const itemGroupRow = z.object({
   id: c.id,
   group_code: z.string(),
   group_name: z.string(),
-  product_code: z.number().int(),
+  product_code: groupProductCode,
   hsn_sac: z.string().nullable(),
   size_length: z.string().nullable(),
   rate: z.string().nullable(),

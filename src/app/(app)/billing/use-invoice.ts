@@ -10,7 +10,7 @@ import { api } from '@/lib/api-client';
 import * as f from '@/lib/bill-form';
 import * as e from '@/lib/classic-entry';
 import { editingWords, findTarget, foundWords, newBillMode, SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
-import { searchStuds, type Option } from '@/lib/master-search';
+import { groupItems, searchStuds, type Option, type OptionPage } from '@/lib/master-search';
 import { paiseToDecimal } from '@/lib/money';
 import { pendingLeft, pendingMatches, pendingOption } from '@/lib/pending';
 import type { FoundBill } from '@/lib/schemas/home';
@@ -30,9 +30,9 @@ interface Question {
   asksWhy?: boolean;
 }
 
-/** Where each box is: the find boxes are inputs inside their places, and the tax is one box or two. */
+/** Where each box is: the find boxes are inputs inside their places, and tax starts at the first applicable rate. */
 const BOX: Record<string, string> = {
-  party: '[data-place="party"] input', newParty: '[data-save]', address: '[data-place="address"]', code: '[data-place="item"] input', tax: '[data-box="cgst"], [data-box="igst"]',
+  party: '[data-place="party"] input', newParty: '[data-save]', address: '[data-place="address"]', code: '[data-place="item"] input', tax: '[data-box="cgst"]:enabled, [data-box="igst"]:enabled',
 };
 const cursorOn = (box: string): void => cursorTo(BOX[box] ?? `[data-box="${box}"]`);
 const FIRST_PENDING = '.cpend tbody tr';
@@ -213,8 +213,10 @@ export function useInvoice(s: BillEditorState) {
       ? { id: form.customer.id, on: form.invoiceDate }
       : null;
   const search = isFound ? (q: string) => searchStuds(q, priced) : s.searchGoods;
-  const searchItems = async (q: string): Promise<Option<StudItem | PendingRow>[]> =>
-    typedLine.mode === 'DIRECT' ? search(q) : pendingMatches(pendingRows, typedLine.refNo, q).map(pendingOption);
+  const searchItems = async (q: string, group?: string): Promise<Option<StudItem | PendingRow>[] | OptionPage<StudItem | PendingRow>> => {
+    if (typedLine.mode !== 'DIRECT') return pendingMatches(pendingRows, typedLine.refNo, q).map(pendingOption);
+    return group ? groupItems(q, group, priced) : search(q);
+  };
 
   function pickItem(item: StudItem | PendingRow): void {
     if ('source_id' in item) takeRow(item);
@@ -490,11 +492,13 @@ export function useInvoice(s: BillEditorState) {
     else cancel();
   }
 
+  // Clear the missing-tax warning as soon as the corrected invoice calculates.
+  const message = say === BILL_SAY.tax && !('problem' in v.preview) ? null : say;
   return {
     ...v, found, isFound, cancelled, mode, shut, busy, today, finding, findText, setFindText, listTurn, partyCode, entry, line, rows, pending, pendingRows, ordering, showsPending, rateBox, extrasOpen, toggleExtras,
     /** What lies at the bottom: the tax box, or the saved bills. */
     showsTax: isFound || (!finding && (mode !== 'start' || taxOpen)),
-    question, reason, typeReason, message: say ?? (isFound ? null : s.error), lineTyped,
+    question, reason, typeReason, message: message ?? (isFound ? null : s.error), lineTyped,
     ask, press, pickParty, typeParty, pickFromList, typeEntry, chooseMode, showPending: () => setPendingOpen(true), searchItems, pickItem, openPending, putLine,
     removeLine, openLine, noMoreItems, openRate, closeRate, closeBoxes, takeRate, openTax, askSave, onIssued, clear, findBill, openBill,
   };

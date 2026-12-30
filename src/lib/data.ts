@@ -89,16 +89,22 @@ export async function listItemGroups(db: SupabaseClient, q = ''): Promise<m.Item
   rows.sort((a, b) => a.group_code.localeCompare(b.group_code));
   const needle = q.trim().toUpperCase();
   if (!needle) return rows;
-  return rows.filter((row) => row.group_code.includes(needle) || row.group_name.includes(needle));
+  return rows.filter((row) => row.group_code.includes(needle) || row.group_name.includes(needle) || row.product_code.includes(needle));
 }
 
 /** By ID. A typed ID puts that product before everything else that matches. */
-export async function listStudItems(db: SupabaseClient, q: string, page: number): Promise<Page<m.StudItem>> {
+export async function listStudItems(db: SupabaseClient, q: string, page: number, group?: string, activeOnly = false): Promise<Page<m.StudItem>> {
   const no = typedProductNo(q);
-  const asked: unknown[] = no === null ? [] : must(await db.from('stud_items').select(STUD_COLUMNS).eq('product_no', no));
+  // Apply the same group to the exact ID match and every page of text matches.
+  const items = () => {
+    let query = db.from('stud_items').select(STUD_COLUMNS);
+    if (activeOnly) query = query.eq('is_active', true);
+    return group ? query.eq('group_id', group) : query;
+  };
+  const asked: unknown[] = no === null ? [] : must(await items().eq('product_no', no));
   // It takes the first place of page 1, so everyone else moves down by one.
   const shift = asked.length;
-  let request = db.from('stud_items').select(STUD_COLUMNS).order('product_no').range(Math.max(0, from(page) - shift), from(page) + PAGE_SIZE - shift);
+  let request = items().order('product_no').range(Math.max(0, from(page) - shift), from(page) + PAGE_SIZE - shift);
   if (q) request = request.ilike('search_text', likePattern(q));
   if (no !== null) request = request.neq('product_no', no);
   const others: unknown[] = must(await request);
@@ -219,7 +225,7 @@ const goodsLine = <T extends z.output<typeof ord.goodsRow>>({ unit_rate, ...row 
 /** A Customer Order, with its party and its lines' Item Codes. */
 export async function getOrder(db: SupabaseClient, orderId: string): Promise<ord.OrderFound> {
   const [order] = parseRow(z.array(ord.orderHead), must(await db.from('customer_orders').select(ORDER_COLUMNS).eq('id', orderId).limit(1)));
-  if (order === undefined) throw new ApiError(404, 'NOT_FOUND', 'Customer order not found');
+  if (order === undefined) throw new ApiError(404, 'NOT_FOUND', 'Purchase order not found');
   const { customer_id, ...head } = order;
   const [party, goods] = await Promise.all([
     partyOf(db, customer_id),

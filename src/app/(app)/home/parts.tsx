@@ -28,7 +28,7 @@ export function Doings({ toCollect, toSend }: { toCollect: number; toSend: numbe
   );
   return (
     <nav aria-label="What do you want to do" className="grid grid-cols-3 gap-2.5 side:grid-cols-4 side:gap-3.5">
-      {doing('/billing', 'plus', 'New bill', 'Sale or job work', true)}
+      {doing('/billing', 'plus', 'New bill', 'Sales invoice', true)}
       {doing('/money', 'wallet', 'Money received', `${bills(toCollect)} to collect`)}
       {doing('/dispatch', 'truck', 'Send goods', toSend === 0 ? 'Nothing waiting' : `${toSend} waiting`)}
       {doing('/invoices', 'print', 'Find and print', 'By name or number')}

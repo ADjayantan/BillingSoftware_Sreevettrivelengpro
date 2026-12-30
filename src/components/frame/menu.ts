@@ -27,9 +27,10 @@ export const MENU: readonly MenuGroup[] = [
     head: 'Goods',
     entries: [
       { href: '/stud-master', label: 'Products', icon: 'box' },
+      { href: '/item-groups', label: 'Groups', icon: 'box' },
       { href: '/dispatch', label: 'Send goods', icon: 'truck' },
       { href: '/dc-print', label: 'DC Print', icon: 'print' },
-      { href: '/job-work', label: 'Job work', icon: 'work' },
+      { href: '/orders', label: 'Purchase Order', icon: 'edit' },
       { href: '/rates', label: 'Metal rates', icon: 'trend' },
     ],
   },

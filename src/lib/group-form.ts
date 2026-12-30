@@ -18,7 +18,10 @@ export const GROUP_CATEGORIES = [
   'CAPITAL GOODS',
 ] as const;
 
-export const categoryName = (code: number): string => GROUP_CATEGORIES[code] ?? 'FINISHED ITEMS';
+export const categoryName = (code: string | number): string =>
+  /^[0-9]$/.test(String(code)) ? GROUP_CATEGORIES[Number(code)] ?? String(code) : String(code);
+
+export const productCodePattern = /^[A-Z0-9][A-Z0-9._/| -]{0,39}$/;
 
 export const GROUP_SAY = {
   checkCode: 'Check Group Code',
@@ -88,7 +91,7 @@ export function groupProblem(form: GroupForm): { box: GroupBox; say: string } | 
   if (!/^[A-Z0-9]{1,5}$/.test(code)) return { box: 'code', say: GROUP_SAY.checkCode };
   const name = cleanName(form.name);
   if (name === '' || name.length > 40) return { box: 'name', say: GROUP_SAY.enterName };
-  if (!/^[0-9]$/.test(form.productCode)) return { box: 'productCode', say: 'Choose a Product Code from 0 to 9' };
+  if (!productCodePattern.test(form.productCode.trim().toUpperCase())) return { box: 'productCode', say: 'Enter a Product Code of up to 40 characters, like SS-01' };
   const hsn = form.hsn.trim();
   if (hsn !== '' && !/^(\d{4}|\d{6}|\d{8})$/.test(hsn)) return { box: 'hsn', say: 'HSN/SAC has 4, 6 or 8 digits' };
   const size = form.size.trim();
@@ -101,7 +104,7 @@ export function groupProblem(form: GroupForm): { box: GroupBox; say: string } | 
 export const groupBody = (form: GroupForm) => ({
   group_code: form.code.trim().toUpperCase(),
   group_name: cleanName(form.name),
-  product_code: Number(form.productCode),
+  product_code: form.productCode.trim().toUpperCase(),
   hsn_sac: form.hsn.trim() || null,
   size_length: form.size.trim() || null,
   rate: form.rate.trim() || null,

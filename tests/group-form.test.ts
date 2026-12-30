@@ -13,6 +13,26 @@ describe('Durga Group Master', () => {
     expect(categoryName(9)).toBe('CAPITAL GOODS');
   });
 
+  it('allows manual codes while preserving leading zeros and legacy selections', () => {
+    const group = { ...blankGroup(), code: 'SS', name: 'Parts', productCode: ' ss-001 ' };
+    expect(groupProblem(group)).toBeNull();
+    expect(itemGroupInput.parse(groupBody(group)).product_code).toBe('SS-001');
+    expect(groupBody({ ...group, productCode: '002' }).product_code).toBe('002');
+    expect(groupProblem({ ...group, productCode: '' })?.box).toBe('productCode');
+    expect(groupProblem({ ...group, productCode: 'A'.repeat(41) })?.box).toBe('productCode');
+  });
+
+  it.each([
+    ['', '', null, null],
+    ['150', '', '150', null],
+    ['', '25.50', null, '25.50'],
+    ['75', '0', '75', '0'],
+  ] as const)('accepts independent optional size "%s" and rate "%s"', (size, rate, expectedSize, expectedRate) => {
+    const form = { ...blankGroup(), code: 'GR', name: 'Parts', size, rate };
+    expect(groupProblem(form)).toBeNull();
+    expect(itemGroupInput.parse(groupBody(form))).toMatchObject({ size_length: expectedSize, rate: expectedRate });
+  });
+
   it('validates group code, name, category and optional HSN/size/rate', () => {
     const empty = blankGroup();
     expect(isBlankGroup(empty)).toBe(true);
@@ -27,7 +47,7 @@ describe('Durga Group Master', () => {
     expect(parsed).toEqual({
       group_code: 'STD',
       group_name: 'THREADED STUDS',
-      product_code: 2,
+      product_code: '2',
       hsn_sac: '7318',
       size_length: '150',
       rate: '42.5',

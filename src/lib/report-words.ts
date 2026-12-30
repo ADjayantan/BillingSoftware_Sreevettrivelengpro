@@ -87,10 +87,10 @@ export const REPORTS: Readonly<Record<ReportName, ReportScreen>> = {
     reportFor: [date('DC DATE')],
   },
   'order-register': {
-    ...band, name: 'Order Register', title: 'CUSTOMER ORDER REGISTER', heading: 'CUSTOMER ORDER REGISTER', reportFor: orders,
+    ...band, name: 'Order Register', title: 'PURCHASE ORDER REGISTER', heading: 'PURCHASE ORDER REGISTER', reportFor: orders,
   },
   'order-pending': {
-    ...band, name: 'Order Pending', title: 'CUSTOMER ORDER PENDING REPORT', heading: 'CUSTOMER ORDER PENDING REPORT', reportFor: orders,
+    ...band, name: 'Order Pending', title: 'PURCHASE ORDER PENDING REPORT', heading: 'PURCHASE ORDER PENDING REPORT', reportFor: orders,
   },
   'party-master': {
     ...band, name: 'Party Master Report', title: 'PARTY MASTER REPORT', heading: 'PARTY MASTER REPORT', look: 'plain', ink: 'black', buttons: 'plain',

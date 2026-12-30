@@ -115,15 +115,16 @@ export async function knownMatches(db: OfflineDb, form: CustomerForm): Promise<{
 }
 
 /** The same order as the cloud gives: the ID typed, an own code, then by ID. */
-export async function cachedStuds(db: OfflineDb, q: string): Promise<StudItem[]> {
+export async function cachedStuds(db: OfflineDb, q: string, group?: string, limit = RESULTS): Promise<StudItem[]> {
   const best: { row: StudItem; rank: number }[] = [];
   await db.cached_stud_items.each((kept) => {
+    if (group && kept.group_id !== group) return;
     const row = revivedProduct(kept);
     const rank = findRank(row, q);
     if (rank > 2) return;
     const at = best.findIndex((other) => other.rank > rank || (other.rank === rank && other.row.product_no > row.product_no));
     best.splice(at < 0 ? best.length : at, 0, { row, rank });
-    if (best.length > RESULTS) best.pop();
+    if (best.length > limit) best.pop();
   });
   return best.map(({ row }) => row);
 }

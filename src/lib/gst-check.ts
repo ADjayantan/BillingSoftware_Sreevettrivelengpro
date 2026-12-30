@@ -8,7 +8,8 @@ import { cleanGstin } from './customer-form';
 import { GST_STATES, isValidGstin } from './india';
 
 export const GST_SAY = {
-  hint: 'Type a GST No: Verify checks it first, then Add saves the party',
+  hint: 'Verify the GST No, then press Add to fill the form. Press Save when ready.',
+  partyFilled: 'Details filled. Check or edit them, then press Save.',
   empty: 'Type the GST No',
   notValid: 'This GST No is not valid: check each character',
   checking: 'Checking the GST No…',

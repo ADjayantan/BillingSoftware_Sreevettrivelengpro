@@ -76,7 +76,7 @@ describe('the checks before a line goes to the grid', () => {
     ['no quantity', direct({ quantity: '' }), 'quantity', 'Enter Order Quantity'],
     ['no rate', direct({ rate: '' }), 'rate', 'Enter Rate'],
     ['ORDER: no Ref No', typeMode(blankEntry(TODAY), 'ORDER'), 'refNo', 'Enter Ref Number for this Entry'],
-    ['ORDER: a Ref No of no order', { ...typeMode(blankEntry(TODAY), 'ORDER'), refNo: 'PO/9' }, 'refNo', 'Ref No not found in Pending Customer Order list'],
+    ['ORDER: a Ref No of no order', { ...typeMode(blankEntry(TODAY), 'ORDER'), refNo: 'PO/9' }, 'refNo', 'Ref No not found in Pending Purchase Order list'],
     ['ORDER: no line of the order chosen', { ...typeMode(blankEntry(TODAY), 'ORDER'), refNo: 'po/1187' }, 'code', 'Check Item Code for this Order'],
     ['ORDER: more than is left', order({ quantity: '351' }), 'quantity', 'Quantity is Higher than Pending Quantity'],
     ['ORDER: no quantity', order({ quantity: '' }), 'quantity', 'Enter Order Quantity'],
@@ -86,7 +86,7 @@ describe('the checks before a line goes to the grid', () => {
   });
 
   it('says so when the party has no pending order, and leaves it to the cloud while the list is not here', () => {
-    expect(problem(typeMode(blankEntry(TODAY), 'ORDER'), [], [])).toEqual({ box: 'mode', say: 'No Pending Customer Orders' });
+    expect(problem(typeMode(blankEntry(TODAY), 'ORDER'), [], [])).toEqual({ box: 'mode', say: 'No Pending Purchase Orders' });
     expect(problem(order({ quantity: '351' }), [], null)).toBeNull();
     expect(problem(typeMode(blankEntry(TODAY), 'ORDER'), [], null)).toEqual({ box: 'refNo', say: 'Enter Ref Number for this Entry' });
     expect(problem({ ...typeMode(blankEntry(TODAY), 'ORDER'), refNo: 'PO/1187' }, [], null)).toEqual({ box: 'code', say: 'Check Item Code for this Order' });

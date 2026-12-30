@@ -3,7 +3,7 @@ import { api, isDown, type ApiResult } from './api-client';
 import { connection } from './connection';
 import { stateLabel } from './india';
 import { offlineEngine, type OfflineEngine } from './offline';
-import { findRank, isStud, productDetail, productLabel, typedProductNo } from './products';
+import { findRank, isStud, lineText, productDetail, productLabel, typedProductNo } from './products';
 import type { Customer, JobWorkLot, StudItem } from './schemas/masters';
 
 export interface Option<T> {
@@ -15,6 +15,11 @@ export interface Option<T> {
   loose?: true;
   /** What was typed names this one exactly (a party's code): nothing new to add. */
   exact?: true;
+}
+
+export interface OptionPage<T> {
+  options: Option<T>[];
+  more?: () => Promise<OptionPage<T>>;
 }
 
 /** More than this is not a list to choose from. */
@@ -95,6 +100,34 @@ export async function searchStuds(q: string, party?: PricedFor | null): Promise<
       // Somebody who typed a number means that ID, not whatever has the number in its name.
       ...(byId && rank >= 2 ? { loose: true as const } : {}),
     }));
+}
+
+/** A group can contain more than the twelve usual suggestions. Load another page on scroll. */
+export async function groupItems(q: string, group: string, party: PricedFor | null, page = 1): Promise<OptionPage<StudItem>> {
+  const params = new URLSearchParams({ q, group, active: '1', page: String(page), ...(party ? { party: party.id, on: party.on } : {}) });
+  let result: { rows: StudItem[]; hasMore: boolean } | undefined;
+  if (!skipCloud()) {
+    const response = await api<{ rows: StudItem[]; hasMore: boolean }>('/api/stud-items?' + params, 'GET', undefined, SEARCH_TIMEOUT);
+    if (response.ok) result = response.data;
+    else if (!isDown(response) && response.status < 500) return { options: [] };
+  }
+  if (!result) {
+    const engine = await offlineEngine();
+    if (!engine) return { options: [] };
+    const end = page * 50;
+    const found = await engine.cachedStuds(q, group, end + 1).catch(() => []);
+    result = { rows: found.slice(end - 50, end), hasMore: found.length > end };
+  }
+  const byId = typedProductNo(q) !== null;
+  const options = result.rows
+    .filter((row) => row.is_active && row.group_id === group)
+    .map((row) => ({ row, rank: findRank(row, q) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ row, rank }) => ({
+      key: row.id, label: row.sku_code, detail: lineText(row, 'supply'), value: row,
+      ...(byId && rank >= 2 ? { loose: true as const } : {}),
+    }));
+  return result.hasMore ? { options, more: () => groupItems(q, group, party, page + 1) } : { options };
 }
 
 /** For AI fill: the one stud whose own code has these words in it. Null when there are none or several. */

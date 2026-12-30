@@ -28,26 +28,26 @@ describe('the Classic menu bar', () => {
     ]);
   });
 
-  it("offers Durga's masters, including Pin Code Master", () => {
+  it("shows only the masters used by the shop", () => {
     expect(shape(CLASSIC_MENU[0]?.items)).toEqual([
-      ['Item Master', 'I', '/stud-master'], ['Party Master', 'P', '/customers'], ['Pin Code Master', 'C', '/pin-codes'], ['Rate Master', 'R', '/rate-master'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
+      ['Item Master', 'I', '/stud-master'], ['Groups', 'G', '/item-groups'], ['Party Master', 'P', '/customers'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
     ]);
   });
 
-  it("offers Durga's transactions, her own Customer Order among them (specs/durga-order-plan.md)", () => {
+  it("offers Durga's transactions, her own Purchase Order among them (specs/durga-order-plan.md)", () => {
     expect(shape(CLASSIC_MENU[2]?.items)).toEqual([
-      ['Invoice', 'I', '/billing'], ['Purchase Entry', 'R', '/expenses'], ['Payment Entry', 'P', '/money'], ['Customer Order', 'O', '/orders'], ['Delivery Challan', 'D', '/dispatch'], ['Job Work', 'J', '/job-work'],
+      ['Invoice', 'I', '/billing'], ['Purchase Entry', 'R', '/expenses'], ['Payment Entry', 'P', '/money'], ['Purchase Order', 'O', '/orders'], ['Delivery Challan', 'D', '/dispatch'],
     ]);
   });
 
   it("offers Durga's reports in Durga's submenus (specs/durga-report-plan.md)", () => {
     expect(shape(CLASSIC_MENU[1]?.items)).toEqual([
-      ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'], ['Pin Code Master', 'C', '/reports/pin-code'],
+      ['Item Master', 'I', '/reports/item-master'], ['Party Master', 'P', '/reports/party-master'],
     ]);
     expect(shape(CLASSIC_MENU[3]?.items)).toEqual([
       ['Sales', 'S', [['Invoice Print', 'P', '/invoice-print'], ['Sales Register', 'R', '/reports/sales-register'], ['Sales Report', 'S', '/reports/sales-report'], ['Sales Invoice Pending', 'D', '/reports/sales-invoice-pending']]],
       ['Payment', 'P', [['Payment Register', 'R', '/reports/payment-register'], ['Payment Pending', 'P', '/reports/payment-pending'], ['Payment Reg - Invoice', 'I', '/reports/payment-invoice']]],
-      ['Customer Order', 'O', [['Order Register', 'R', '/reports/order-register'], ['Order Pending', 'P', '/reports/order-pending']]],
+      ['Purchase Order', 'O', [['Order Register', 'R', '/reports/order-register'], ['Order Pending', 'P', '/reports/order-pending']]],
       ['Delivery Challan', 'D', [['DC Print', 'D', '/dc-print'], ['DC Register', 'R', '/reports/dc-register']]],
       ['GSTR-1', 'G', '/gstr1'],
       ['Excel Books', 'E', '/books'],
@@ -99,7 +99,7 @@ describe('the Classic menu bar', () => {
       for (const item of menuLinks(menu)) expect(html).toContain(`href="${item.href}"`);
     }
     expect(html.match(/<details name="classic-menu"/g)).toHaveLength(CLASSIC_MENU.filter((menu) => menu.items).length);
-    // Durga's Sales, Payment, Customer Order and Delivery Challan each have their own list.
+    // Durga's Sales, Payment, Purchase Order and Delivery Challan each have their own list.
     expect(html.match(/<details name="classic-sub" class="cm-sub" data-key="[a-z]"><summary class="cm-subname">/g)).toHaveLength(4);
     expect(html).not.toContain('aria-current');
     expect(html).not.toMatch(/@/);
@@ -110,7 +110,7 @@ describe('the Classic menu bar', () => {
     expect(html).toContain('<span>Transaction - <u>R</u>eports</span>');
     expect(html).toContain('<span>Master - <u>R</u>eport</span>');
     expect(html).toContain('<span>Payment Reg - <u>I</u>nvoice</span>');
-    expect(html).toContain('<span>Customer <u>O</u>rder</span>');
+    expect(html).toContain('<span>Purchase <u>O</u>rder</span>');
   });
 });
 

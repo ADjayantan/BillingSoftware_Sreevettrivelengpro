@@ -9,7 +9,7 @@ import { autosave } from '@/lib/autosave';
 import * as f from '@/lib/bill-form';
 import { connection, setConnection } from '@/lib/connection';
 import { LIMITS, cachedCustomers, cachedOpenLots, cachedStuds, forgetProduct, keepProduct, refreshMasters, type FetchMasters } from '@/lib/master-cache';
-import { onlyStudByCode, openLots, searchCustomers, searchStuds } from '@/lib/master-search';
+import { groupItems, onlyStudByCode, openLots, searchCustomers, searchStuds } from '@/lib/master-search';
 import { productCode } from '@/lib/products';
 import * as store from '@/lib/offline-db';
 import { drainQueue, judge, type CreateCustomer, type SendBill } from '@/lib/offline-sync';
@@ -597,17 +597,17 @@ describe('search falls back to this PC', () => {
     expect(await onlyStudByCode('Hex nut M12 GI')).toBeNull(); // a product without a size
     expect(await onlyStudByCode('M12X150 EN8')).toBeNull(); // its size, not its code
     expect(await onlyStudByCode('nothing')).toBeNull();
-    const add = (n: number) =>
+    const add = (n: number, start = 1) =>
       pg.query(
         `insert into public.stud_items (sku_code, diameter_mm, length_mm, thread_type, material_grade, hsn_sac, gst_rate_percent, unit_weight_kg, unit_weight_is_manual)
-         select 'TWIN-' || i, 8, 45, 'Full thread', 'MS', '731815', 18, 0.02, true from generate_series(1, $1) as i`,
-        [n],
+         select 'TWIN-' || i, 8, 45, 'Full thread', 'MS', '731815', 18, 0.02, true from generate_series($2::int, $1::int + $2::int - 1) as i`,
+        [n, start],
       );
     try {
       await add(1);
       expect((await onlyStudByCode('twin'))?.sku_code).toBe('TWIN-1');
       await pg.query("delete from public.stud_items where sku_code like 'TWIN-%'");
-      await add(2);
+      await add(2, 2);
       expect(await onlyStudByCode('twin')).toBeNull();
       // More matches than a list shows: one of them being a stud by code proves nothing.
       await pg.query("insert into public.stud_items (name, hsn_sac, gst_rate_percent) select 'Twin ' || i, '7318', 18 from generate_series(1, 30) as i");
@@ -641,6 +641,32 @@ describe('search falls back to this PC', () => {
     } finally {
       await pg.query('delete from public.party_rates');
     }
+  });
+
+  it('offers every active code in the chosen group across pages, with party pricing and an offline fallback', async () => {
+    const [{ id: group } = { id: '' }] = (await pg.query<{ id: string }>(
+      "insert into public.item_groups(group_code,group_name,product_code) values ('SS','Stainless Steel',2) returning id")).rows;
+    await pg.query(`insert into public.stud_items (group_id, sku_code, name, hsn_sac, gst_rate_percent, default_rate_per_piece, is_active)
+      select $1, 'SS-' || i, 'Test washer ' || i, '7318', 18, 4, i > 0 from generate_series(0, 52) as i`, [group]);
+    await pg.query(`insert into public.party_rates(customer_id, stud_item_id, unit, rate, rate_date, discount_percent, cgst_percent, sgst_percent, igst_percent, packing, transport)
+      select $1, id, 'pcs', 8.50, '2026-11-01', 0, 9, 9, 0, 0, 0 from public.stud_items where sku_code='SS-52'`, [md.tnCustomerId]);
+    const party = { id: md.tnCustomerId, on: TEST_TODAY };
+    await refreshMasters(pc, fetchMasters, Date.now() + 90_000_000);
+    for (const status of ['up', 'down'] as const) {
+      wire = status;
+      const first = await groupItems('', group, party);
+      const last = await first.more?.();
+      expect(first.options).toHaveLength(50);
+      expect(last?.options.map((o) => o.label)).toEqual(['SS-51', 'SS-52']);
+      expect(last?.more).toBeUndefined();
+      expect(first.options.every((o) => o.value.group_id === group && o.value.is_active)).toBe(true);
+      expect(Number(last?.options[1]?.value.default_rate_per_piece)).toEqual(status === 'up' ? 8.5 : 4);
+      expect((await groupItems('ss-51', group, party)).options.map((o) => o.label)).toEqual(['SS-51']);
+      expect((await groupItems('M12X150', group, party)).options).toEqual([]);
+    }
+    wire = '401';
+    setConnection('online');
+    expect((await groupItems('', group, party)).options).toEqual([]);
   });
 
   it('does not make every keystroke wait for a dead network, and comes back by itself', async () => {

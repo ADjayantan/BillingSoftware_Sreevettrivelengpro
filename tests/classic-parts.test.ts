@@ -121,6 +121,12 @@ describe("Durga's Tax Details on a bill", () => {
   /** The value of the input, or of the output, with this name. */
   const box = (html: string, name: string): string | undefined => new RegExp(`<input[^>]*aria-label="${name}"[^>]*?value="([^"]*)"`).exec(html)?.[1] ?? new RegExp(`<output[^>]*aria-label="${name}"[^>]*>(.*?)</output>`).exec(html)?.[1];
 
+  const editableTaxes = (html: string): string[] => {
+    const fields = [...html.matchAll(/<input[^>]*data-box="(cgst|sgst|igst)"[^>]*>/g)];
+    expect(fields.map((match) => match[1])).toEqual(['cgst', 'sgst', 'igst']);
+    return fields.filter((match) => !/\bdisabled\b/.test(match[0])).map((match) => match[1] ?? '');
+  };
+
   it('works out what is typed: 9,250.00 less 2%, and freight 250.00, with CGST and SGST 9%', () => {
     const html = draw([line(1)], { discount: '2', freight: '250' });
     expect(['Grand Total', 'Discount %', 'Discount', 'Taxable Amt', 'CGST Tax %', 'CGST Tax', 'SGST Tax %', 'SGST Tax', 'Rounded Off', 'Bill total'].map((name) => [name, box(html, name)])).toEqual([
@@ -128,19 +134,31 @@ describe("Durga's Tax Details on a bill", () => {
       ['Bill total', '₹10,992.00'],
     ]);
     expect(html).toContain('◉ TN Sales');
-    expect(html).not.toContain('IGST');
+    expect(editableTaxes(html)).toEqual(['cgst', 'sgst']);
+    expect([box(html, 'IGST Tax %'), box(html, 'IGST Tax')]).toEqual(['', '0.00']);
   });
 
   it('has IGST for a party of another state', () => {
     const html = draw([line(1)], { customer: { ...party, state_code: '29' } });
     expect([box(html, 'IGST Tax %'), box(html, 'IGST Tax'), box(html, 'Bill total')]).toEqual(['18', '1,665.00', '₹10,915.00']);
     expect(html).toContain('◉ Other State Sales');
-    expect(html).not.toContain('CGST');
+    expect(editableTaxes(html)).toEqual(['igst']);
+    expect([box(html, 'CGST Tax'), box(html, 'SGST Tax')]).toEqual(['0.00', '0.00']);
+  });
+
+  it('keeps all three boxes visible for an SEZ party with only IGST editable', () => {
+    const html = draw([line(1)], { customer: { ...party, is_sez: true } });
+    expect(editableTaxes(html)).toEqual(['igst']);
+    expect([box(html, 'CGST Tax %'), box(html, 'SGST Tax %'), box(html, 'IGST Tax %')]).toEqual(['', '', '18']);
   });
 
   it('asks for the GST % with a red box, and says which when the items have two', () => {
     const asked = draw([line(1, { gst: '', gstFrom: '' })]);
     expect(asked).toMatch(/<input[^>]*class="[^"]*cdue[^"]*"[^>]*aria-label="CGST Tax %"/);
+    expect(asked.match(/\bcdue\b/g)).toHaveLength(2);
+    const away = draw([line(1, { gst: '', gstFrom: '' })], { customer: { ...party, state_code: '29' } });
+    expect(away.match(/\bcdue\b/g)).toHaveLength(1);
+    expect(away).toMatch(/<input[^>]*class="[^"]*cdue[^"]*"[^>]*aria-label="IGST Tax %"/);
     expect(box(asked, 'Bill total')).toBe('₹ —');
     const two = draw([line(1), line(2, { gst: '12' })]);
     expect(two).not.toContain('cdue');

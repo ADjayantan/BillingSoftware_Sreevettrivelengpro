@@ -146,6 +146,30 @@ describe('a customer made at the counter', () => {
     expect([await named('Sri Balaji Fabricators'), await named('Double Click Works')].map((ids) => ids.length)).toEqual([1, 1]);
   });
 
+  it('compares manual entries by name, full address and both phone boxes, with one ID per draft', async () => {
+    const first = counter({ name: 'Arudhra Enterprises', party_code: 'AR001', address: '5, Demo Road, Erode', mobile: '9000000073' });
+    const result = await add(first);
+    expect(result.status).toBe(201);
+    const next = counter({ name: 'ARUDHRA ENTERPRISES', party_code: '', address: '13 Demo Street, Salem' });
+    for (const attempt of [
+      next,
+      counter({ name: 'Testing Address', party_code: '', address: '5 Demo Road Erode' }),
+      counter({ name: 'Testing Number', party_code: '', phone: '+91 90000-00073' }),
+    ]) {
+      const response = await add(attempt);
+      expect(response.status).toBe(409);
+      expect(details(response)?.candidates).toContainEqual(expect.objectContaining({ id: first.id, mobile: '9000000073', address: first.address }));
+    }
+    expect(await add(counter({ name: 'Code Taken', party_code: 'ar001', different_from: [first.id] }))).toMatchObject({ status: 409, error: { details: { existing: { id: first.id } } } });
+    expect(await add(counter({ name: 'GST Taken', party_code: '', address: 'Demo', gstin: GSTIN.tn.toLowerCase().replace(/^33/, ' 33 '), different_from: [md.tnCustomerId] }))).toMatchObject({ status: 409, error: { code: 'CUSTOMER_EXISTS' } });
+    expect(await named(next.name)).toHaveLength(0);
+    const confirmed = { ...next, different_from: [first.id] };
+    const [a, b] = await Promise.all([add(confirmed), add(confirmed)]);
+    expect(a.data.id).toBe(next.id);
+    expect(b.data.id).toBe(next.id);
+    expect(await named(next.name)).toHaveLength(1);
+  });
+
   it('is never overwritten by sending other details under the same id', async () => {
     const body = counter({ name: 'Original Party' });
     await add(body);
@@ -309,6 +333,48 @@ describe('products', () => {
     expect(seen.slice(1)).toEqual([...seen.slice(1)].sort((a, b) => a - b));
     const all = (await find('')).rows.map((row) => row.product_no);
     expect(all).toEqual([...all].sort((a, b) => a - b));
+  });
+
+  it('saves both rates and stock limits without making up dimensions or a weight', async () => {
+    const { POST } = await import('@/app/api/stud-items/route');
+    const created = await call(POST, { json: { ...nut, sku_code: 'RATES-01', default_rate_per_piece: '2.15',
+      default_rate_per_kg: '25', manual_unit_weight_kg: null, stock_date: '2026-05-20', min_stock: '3', max_stock: '15' } });
+    expect(created).toMatchObject({ status: 201, data: { diameter_mm: null, length_mm: null, unit_weight_kg: null,
+      default_rate_per_piece: '2.150000', default_rate_per_kg: '25.000000', stock_date: '2026-05-20', min_stock: '3.000', max_stock: '15.000' } });
+  });
+
+  it('keeps many items per group, filters before paging and rejects codes across groups', async () => {
+    const groups = await import('@/app/api/item-groups/route');
+    const { GET } = await import('@/app/api/stud-items/route');
+    const create = async (code: string) => {
+      const result = await call(groups.POST, { json: { group_code: code, group_name: code + ' parts', product_code: 2 } });
+      expect(result.status).toBe(201);
+      return result.data.id as string;
+    };
+    const plastic = await create('PLAST');
+    const metal = await create('METAL');
+    const list = async (group: string, q = '', page = 1) =>
+      (await call(GET, { search: '?' + new URLSearchParams({ group, q, page: String(page) }) })).data as unknown as { rows: Listed[]; hasMore: boolean };
+    const bush = await add({ ...nut, name: 'Nylon bush', group_id: plastic, sku_code: 'PL-001' });
+    const clip = await add({ ...nut, name: 'Nylon clip', group_id: plastic, sku_code: 'PL-002' });
+    expect(bush.status).toBe(201);
+    expect(clip.status).toBe(201);
+    expect(await add({ ...nut, group_id: metal, sku_code: ' pl-001 ' })).toMatchObject({ status: 409 });
+    expect(await add({ ...nut, group_id: metal, sku_code: 'A|150X12|1' })).toMatchObject({ status: 400 });
+    const bolt = await add({ ...nut, group_id: metal, sku_code: 'A|150X12|001' });
+    expect(bolt.status).toBe(201);
+    expect((await list(plastic)).rows.map((r) => r.sku_code)).toEqual(['PL-001', 'PL-002']);
+    expect((await list(plastic, 'clip')).rows).toMatchObject([{ sku_code: 'PL-002' }]);
+    expect((await list(metal, productCode(bush.data.product_no as number))).rows).toEqual([]);
+    expect((await list(plastic, productCode(bush.data.product_no as number))).rows).toMatchObject([{ sku_code: 'PL-001' }]);
+    expect((await call(GET, { search: '?group=bad' })).status).toBe(400);
+    await db.query(`insert into public.stud_items (name,sku_code,group_id,hsn_sac,gst_rate_percent)
+      select 'Plastic cap', 'CAP-' || i, $1, '3926', 18 from generate_series(1, 49) as i`, [plastic]);
+    const first = await list(plastic);
+    expect(first.rows).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+    expect(await list(plastic, '', 2)).toMatchObject({ rows: [{ sku_code: 'CAP-49' }], hasMore: false });
+    expect((await list(metal)).rows).toMatchObject([{ sku_code: 'A|150X12|001' }]);
   });
 
   it('are nobody else’s business', async () => {

@@ -83,7 +83,7 @@ export const rateListQuery = z.object({ item: c.id, page: c.listQuery.shape.page
 
 /** A bill's party and date: products priced as the party buys them on that day. */
 export const partyOn = z.object({ party: c.id.optional(), on: c.isoDate.optional() });
-export const pricedQuery = c.listQuery.extend(partyOn.shape);
+export const pricedQuery = c.listQuery.extend({ ...partyOn.shape, group: c.id.optional(), active: z.literal('1').optional() });
 
 /** A row of party_rates_on: the newest rate of an item and unit dated on or before the bill's date. */
 export const rateOn = z.object({ stud_item_id: c.id, unit: z.enum(['pcs', 'kg']), rate: z.string(), discount_percent: z.string() });

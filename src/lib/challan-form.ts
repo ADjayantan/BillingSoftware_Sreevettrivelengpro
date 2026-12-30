@@ -18,8 +18,8 @@ export const DC_SAY = {
   enterNumber: 'Enter DC No',
   editFirst: 'Item Modification only in Edit Mode. Click Edit',
   // From a customer's order.
-  noPending: 'No Pending Customer Orders',
-  unknownRef: 'Ref No not found in Pending Customer Order list',
+  noPending: 'No Pending Purchase Orders',
+  unknownRef: 'Ref No not found in Pending Purchase Order list',
   orderItem: 'Check Item Code for this Order',
   tooMany: 'Quantity is Higher than Pending Quantity',
   // Durga says "& Stock": StudFlow keeps no stock on a challan.

@@ -21,13 +21,14 @@ describe('the menu', () => {
     expect(new Set(MENU.flatMap((group) => group.entries).map(({ href }) => href)).size).toBe(MENU.flatMap((group) => group.entries).length);
   });
 
-  it('reaches every page that is a place of its own', () => {
-    // A screen of the Classic look alone (the Rate Master, specs/durga-rate-plan.md; the reports,
-    // specs/durga-report-plan.md) is reached from Durga's menu bar.
+  it('reaches all active pages and omits the retired menu entries', () => {
+    // Old links may still be used to look up historical data.
     const classic = CLASSIC_MENU.flatMap(menuLinks).map(({ href }) => pageOf(href));
     const reached = new Set([...entries.map(({ href }) => pageOf(href)), ...classic, pageOf('/find'), pageOf('/more')]);
     const places = files('src/app/(app)').filter((file) => file.endsWith('/page.tsx') && !file.includes('['));
-    expect(places.filter((file) => !reached.has(file))).toEqual([]);
+    expect(places.filter((file) => !reached.has(file)).sort()).toEqual(['/job-work', '/pin-codes', '/rate-master', '/reports/pin-code'].map(pageOf).sort());
+    expect(classic).not.toContain(pageOf('/reports/pin-code'));
+    expect(classic).toContain(pageOf('/orders'));
   });
 });
 

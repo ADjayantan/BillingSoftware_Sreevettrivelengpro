@@ -32,9 +32,8 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     key: 'M',
     items: [
       { label: 'Item Master', key: 'I', href: '/stud-master' },
+      { label: 'Groups', key: 'G', href: '/item-groups' },
       { label: 'Party Master', key: 'P', href: '/customers' },
-      { label: 'Pin Code Master', key: 'C', href: '/pin-codes' },
-      { label: 'Rate Master', key: 'R', href: '/rate-master' },
       { label: 'Metal Rates', key: 'T', href: '/rates' },
       { label: 'Company', key: 'O', href: '/company' },
     ],
@@ -45,7 +44,6 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
     items: [
       { label: 'Item Master', key: 'I', href: '/reports/item-master' },
       { label: 'Party Master', key: 'P', href: '/reports/party-master' },
-      { label: 'Pin Code Master', key: 'C', href: '/reports/pin-code' },
     ],
   },
   {
@@ -56,9 +54,8 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
       // The owner, 1 Dec 2026: purchases stay in Expenses & Suppliers.
       { label: 'Purchase Entry', key: 'R', href: '/expenses' },
       { label: 'Payment Entry', key: 'P', href: '/money' },
-      { label: 'Customer Order', key: 'O', href: '/orders' },
+      { label: 'Purchase Order', key: 'O', href: '/orders' },
       { label: 'Delivery Challan', key: 'D', href: '/dispatch' },
-      { label: 'Job Work', key: 'J', href: '/job-work' },
     ],
   },
   {
@@ -86,7 +83,7 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
         ],
       },
       {
-        label: 'Customer Order',
+        label: 'Purchase Order',
         key: 'O',
         items: [
           { label: 'Order Register', key: 'R', href: '/reports/order-register' },

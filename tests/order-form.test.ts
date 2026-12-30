@@ -1,4 +1,4 @@
-// Durga's Customer Order (specs/durga-order-plan.md, task 4): her words, the Tax Details box, the checks
+// Durga's Purchase Order (specs/durga-order-plan.md, task 4): her words, the Tax Details box, the checks
 // before Save, what goes to the cloud and what Find opens.
 import { describe, expect, it } from 'vitest';
 import { blankEntry, putLine, takeStud } from '@/lib/goods-entry';
@@ -32,28 +32,28 @@ const taxes = ({ cgst, sgst, igst }: OrderForm) => ({ cgst, sgst, igst });
 const ready = withLines(chooseParty(blankOrder(ID, TODAY), kongu), line(stud, '500', '18.50'), line({ ...stud, id: lowTax.id, sku_code: 'P0015' }, '200', '42'), line({ ...stud, id: noTax.id, sku_code: 'P0018' }, '100', '78'));
 
 describe("Durga's words", () => {
-  it("asks and answers as Durga's Customer Order does", () => {
+  it("asks and answers as Durga's Purchase Order does", () => {
     expect(ORDER_SAY).toMatchObject({
       editFirst: 'Edit is not Activated. Click Edit Option before Double Click the Item',
       refNo: 'Enter Refno For this Entry',
       enterNumber: 'Enter Order No',
       checkTax: 'Check Tax Details Before Update this Entry. Click Tax Button',
       updateAsk: 'Are you Sure To Update',
-      modified: 'Customer Order Modified successfully',
-      notModified: 'Customer Order Not Modified',
+      modified: 'Purchase Order Modified successfully',
+      notModified: 'Purchase Order Not Modified',
       noTax: 'Tax Details not Entered. Click Tax Button',
       saveAsk: 'Are you Sure To Save',
-      saved: 'Customer Order Saved successfully',
-      notSaved: 'Customer Order Not Saved',
+      saved: 'Purchase Order Saved successfully',
+      notSaved: 'Purchase Order Not Saved',
       deleteAsk: 'Are you Sure Delete This Entry',
-      deleted: 'Customer Order Deleted successfully',
-      notDeleted: 'Customer Order Not Deleted',
+      deleted: 'Purchase Order Deleted successfully',
+      notDeleted: 'Purchase Order Not Deleted',
       quantity: 'Enter Order Quantity',
     });
   });
 
   it('names the order after it', () => {
-    expect(saidOrder(ORDER_SAY.saved, 'ORD/26-27/0007', TODAY)).toBe('Customer Order Saved successfully. Order No. 0007');
+    expect(saidOrder(ORDER_SAY.saved, 'ORD/26-27/0007', TODAY)).toBe('Purchase Order Saved successfully. Order No. 0007');
   });
 });
 

@@ -5,10 +5,11 @@ import { Directory } from '@/components/classic/directory';
 import { blankGroup, categoryName, GROUP_CATEGORIES, GROUP_SAY, groupBody, groupFromRow, groupProblem, isBlankGroup, unchangedGroup, type GroupForm } from '@/lib/group-form';
 import type { ItemGroup } from '@/lib/schemas/masters';
 
-export const groupColumns = ['Code', 'Group Name', 'Product Category', 'HSN / SAC', 'Size (mm)', 'Rate'];
+export const groupColumns = ['Code', 'Group Name', 'Product Code', 'HSN No', 'Size', 'Rate'];
 export const groupCells = (row: ItemGroup) => [row.group_code, row.group_name, categoryName(row.product_code), row.hsn_sac ?? '', row.size_length ?? '', row.rate ?? ''];
 
-export function GroupMaster({ initial, exit, onChange }: {
+export function GroupMaster({ initial, exit, onChange, savedAction }: {
+  savedAction?: { label: string; run: (group: ItemGroup) => void } | undefined;
   initial: ItemGroup | undefined;
   exit: () => void;
   onChange: (row: ItemGroup | null, id: string) => void;
@@ -20,24 +21,49 @@ export function GroupMaster({ initial, exit, onChange }: {
     return () => box?.close();
   }, []);
   return (
-    <dialog className="cdialog master-popup" ref={dialog} aria-label="Group Master"
+    <dialog className="cdialog master-popup group-popup" ref={dialog} aria-label="Group Master"
       onCancel={(e) => { e.preventDefault(); dialog.current?.querySelector<HTMLButtonElement>('[data-alt="x"]')?.click(); }}>
       <Directory<ItemGroup, GroupForm> title="Group Master" path="/api/item-groups" blank={blankGroup} empty={isBlankGroup} from={groupFromRow}
         same={unchangedGroup} problem={groupProblem} body={groupBody} words={{ ...GROUP_SAY, added: GROUP_SAY.saved }}
         match={(row, query) => row.group_code === query.trim().toUpperCase()}
-        initial={initial} columns={groupColumns} cells={groupCells} exit={exit} onChange={onChange}
-        fields={(form, change, locked) => <>
-          {([['code', 'Group Code', 5], ['name', 'Group Name', 40], ['hsn', 'HSN / SAC', 8], ['size', 'Size (mm)', 8], ['rate', 'Rate', 14]] as const).map(([box, label, limit]) =>
-            <div key={box} className="contents">
-              <label className="clabel" htmlFor={'group-' + box}>{label}</label>
+        initial={initial} savedAction={savedAction} columns={groupColumns} cells={groupCells} exit={exit} onChange={onChange}
+        fields={(form, change, locked, rows) => {
+          const field = (box: 'code' | 'name' | 'hsn' | 'size' | 'rate', label: string, limit: number) => (
+            <label className="group-field">
+              <span className="clabel">
+                {label}
+                {(box === 'size' || box === 'rate') && <small className="block text-xs font-normal text-[#37543c]">Optional</small>}
+              </span>
               <input id={'group-' + box} className="cfield uppercase" data-box={box} disabled={locked} autoFocus={box === 'code'}
-                maxLength={limit} value={form[box]} onChange={(e) => change({ [box]: e.target.value })} />
-            </div>)}
-          <label className="clabel" htmlFor="category">Product Code</label>
-          <select id="category" className="cfield" data-box="productCode" data-last disabled={locked} value={form.productCode} onChange={(e) => change({ productCode: e.target.value })}>
-            {GROUP_CATEGORIES.map((label, index) => <option key={label} value={index}>{index} · {label}</option>)}
-          </select>
-        </>} />
+                data-last={box === 'rate' || undefined} maxLength={limit} value={form[box]} onChange={(e) => change({ [box]: e.target.value })} />
+            </label>
+          );
+          return <>
+            <div className="group-head">
+              {field('code', 'Group Code', 5)}
+              {field('name', 'Group Name', 40)}
+            </div>
+            <section className="cbox group-details">
+              <h3 className="ccap">Details of Group</h3>
+              <div className="group-details-grid">
+                <label className="group-field">
+                  <span className="clabel">Product Code</span>
+                  <input id="category" className="cfield uppercase" data-box="productCode" disabled={locked} maxLength={40}
+                    list="group-product-codes" autoComplete="off" placeholder="Type or choose" value={form.productCode}
+                    onFocus={(e) => e.target.select()} onChange={(e) => change({ productCode: e.target.value })} />
+                  <datalist id="group-product-codes">
+                    {GROUP_CATEGORIES.map((label, index) => <option key={label} value={index}>{label}</option>)}
+                    {[...new Set(rows.map((row) => row.product_code))].filter((code) => !/^\d$/.test(code))
+                      .map((code) => <option key={code} value={code} />)}
+                  </datalist>
+                </label>
+                {field('hsn', 'HSN Code', 8)}
+                {field('size', 'Size (Length)', 8)}
+                {field('rate', 'Rate', 14)}
+              </div>
+            </section>
+          </>;
+        }} />
     </dialog>
   );
 }

@@ -2,7 +2,7 @@
 // (specs/durga-item-plan.md, task 1).
 import { describe, expect, it } from 'vitest';
 import {
-  ITEM_SAY, isBlankItem, itemForm, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem, thousandLine, unchanged,
+  ITEM_SAY, isBlankItem, itemForm, itemGstRates, itemGstFromHalf, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem, thousandLine, unchanged,
 } from '@/lib/item-form';
 import { blankProduct, editProduct, productInput, setStud, type ProductForm } from '@/lib/product-form';
 import { studItemInput, type StudItem } from '@/lib/schemas/masters';
@@ -99,7 +99,7 @@ describe('the checks before Save, top to bottom', () => {
   });
 
   const refused: [string, ProductForm, ReturnType<typeof itemProblem>][] = [
-    ['a code with a space', { ...studForm, code: 'MS 12' }, { box: 'code', say: 'Use letters, digits and . _ / - (no spaces)' }],
+    ['a code with a space', { ...studForm, code: 'MS 12' }, { box: 'code', say: 'Start with a letter or digit. Use letters, digits, . _ / - or a code like A|150X12|001 (max 40)' }],
     ['a code like a Product ID', { ...studForm, code: 'P0012' }, { box: 'code', say: 'Codes like P0007 are product IDs, given automatically: use another code' }],
     ['an HSN of 5 digits', { ...studForm, hsn: '73181' }, { box: 'hsn', say: 'HSN/SAC has 4, 6 or 8 digits' }],
     ['no GST %', { ...studForm, gst: '' }, { box: 'gst', say: 'Enter GST %' }],
@@ -236,6 +236,20 @@ describe('Item Master stock details', () => {
       const form = { ...studForm, ...change };
       expect(itemProblem(form)).not.toBeNull();
       expect(studItemInput.safeParse(productInput(form)).success).toBe(false);
+    }
+  });
+});
+
+describe('Item Master GST rates', () => {
+  it.each([['18','9'], ['5','2.5'], ['0.25','0.125'], ['0','0'], ['100','50']])('links %s to the two local rates', (total, half) => {
+    expect(itemGstRates(total)).toEqual({ cgst: half, sgst: half, igst: total });
+    expect(itemGstFromHalf(half)).toBe(total);
+    expect(productInput({ ...studForm, gst: itemGstFromHalf(half) }).gst_rate_percent).toBe(total);
+  });
+  it('keeps incomplete rates blank and rejects invalid totals on Save', () => {
+    expect(itemGstRates('')).toEqual({ cgst: '', sgst: '', igst: '' });
+    for (const typed of ['2.', '0.123', '51', '9x']) {
+      expect(itemProblem({ ...studForm, gst: itemGstFromHalf(typed) })?.box).toBe('gst');
     }
   });
 });

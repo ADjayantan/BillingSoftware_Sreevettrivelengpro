@@ -30,7 +30,7 @@ const ORDERS: readonly RowColumn[] = [
   { head: 'Ord No' }, { head: 'Date' }, { head: 'Code' }, { head: 'Party Name' }, { head: 'Grand Total', num: true }, { head: 'Net Amount', num: true },
 ];
 
-/** Durga's Customer Order prints nothing: her button does nothing there. */
+/** Durga's Purchase Order prints nothing: her button does nothing there. */
 const NO_PRINT: readonly EntryButton[] = ['print'];
 const NONE_SHOWN: readonly EntryButton[] = ['edit', 'delete', 'print'];
 const ITEM_BUTTONS: readonly EntryButton[] = ['update', 'delete'];
@@ -38,7 +38,7 @@ const NOTHING: readonly EntryButton[] = [];
 const TERMS: ReadonlySet<string> = new Set<o.TermBox>(['discount', 'cgst', 'sgst', 'igst', 'other']);
 
 /**
- * Durga's Customer Order (specs/durga-order-plan.md, task 4): what a party asked for, with her Tax Details.
+ * Durga's Purchase Order (specs/durga-order-plan.md, task 4): what a party asked for, with her Tax Details.
  * How it works is use-goods-screen.ts's, as the Delivery Challan; the Tax Details and the checks are
  * order-form.ts's. The saved orders and Tax Details share one place at the bottom, as hers.
  */
@@ -80,7 +80,7 @@ export default function ClassicOrder() {
 
   const priced = form.party ? { id: form.party.id, on: g.isDate(form.date) ? form.date : s.today } : null;
   return (
-    <GoodsScreen s={s} on={on} name="Customer Order">
+    <GoodsScreen s={s} on={on} name="Purchase Order">
       <div className="cinv-left">
         <GoodsHead
           s={s} on={on} name="Order" no={s.found?.doc.order_no ?? null} oldest={addDays(s.today, -366)}

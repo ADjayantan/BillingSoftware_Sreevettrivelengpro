@@ -5,7 +5,7 @@ import { CUSTOMER_COLUMNS, listCustomers } from '@/lib/data';
 import { id, listQuery } from '@/lib/schemas/common';
 import { customerInput, customerRow } from '@/lib/schemas/masters';
 
-/** Sent by the bill, not by the Customers page: the device's own id, and who it is known not to be. */
+/** Bills and Party Master drafts keep one ID across retries and name the matches the user ruled out. */
 const atTheCounter = z.object({ id: id.optional(), different_from: z.array(id).max(200).default([]) });
 
 export const GET = route(async ({ request, supabase }) => {

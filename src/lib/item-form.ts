@@ -4,8 +4,8 @@
  * checks are written out here, as client screens import only the types of the Zod schemas; the
  * route's studItemInput stays the last word. Pure.
  */
-import { weightForPieces } from './billing-math';
-import { validItemCode } from './stud-code';
+import { gstOfHalf, splitGst, weightForPieces } from './billing-math';
+import { ITEM_CODE_HINT, validItemCode } from './stud-code';
 import { SAY } from './entry-mode';
 import { rateText, trimZeros } from './money';
 import { attempt, blankProduct, editProduct, productInput, weightSpec, type ProductForm } from './product-form';
@@ -75,10 +75,23 @@ export function billPreview(form: ProductForm): string {
   return studDescription(title, form.diameter, form.length, form.grade.toUpperCase(), form.thread);
 }
 
+/** Item Master shows both alternatives for the same GST rate, before any party is chosen. */
+export function itemGstRates(typed: string) {
+  const igst = plainPercent(typed);
+  if (!decimal(igst, 2, 3) || Number(igst) > 100) return { cgst: '', sgst: '', igst: typed };
+  const { cgst, sgst } = splitGst(igst, '33');
+  return { cgst, sgst, igst: typed };
+}
+
+export function itemGstFromHalf(typed: string): string {
+  const half = plainPercent(typed);
+  return gstOfHalf(half) ?? '';
+}
+
 /** The first box, top to bottom, that the route would refuse, with what to say; null when Save may go. */
 export function itemProblem(form: ProductForm): { box: ItemBox; say: string } | null {
   const code = form.code.trim().toUpperCase();
-  if (code !== '' && !validItemCode(code)) return { box: 'code', say: 'Use letters, digits and . _ / - (no spaces)' };
+  if (code !== '' && !validItemCode(code)) return { box: 'code', say: ITEM_CODE_HINT };
   if (/^P\d+$/.test(code)) return { box: 'code', say: 'Codes like P0007 are product IDs, given automatically: use another code' };
   if (!/^(\d{4}|\d{6}|\d{8})$/.test(form.hsn.trim())) return { box: 'hsn', say: 'HSN/SAC has 4, 6 or 8 digits' };
   const gst = plainPercent(form.gst);

@@ -22,8 +22,9 @@
    - `Print` (`Alt+P`) enabled on found parties, opening `/reports/party-master`.
 
 4. **Item Master (`/stud-master`) & Group Master (`Alt+G`):**
+   - Master → Groups → View / Add Items opens the selected group's item list. New keeps this group for each additional item. All groups share one set of unique manual codes. The 40-character limit and both formats from migration 019 stay in place. Previously used codes stay reserved after a rename or deletion.
    - Group Master (`group-master.tsx`, `group-form.ts`): modal dialog opened by `Group` (`Alt+G`) from Item Master; manages item groups with Durga's `0..9` product categories (`RAW MATERIAL` through `CAPITAL GOODS`) and returns updated groups on `Exit`.
-   - Item Master (`classic-item.tsx`, `item-form.ts`): keeps `Build code` (`A|150X12|001`) and adds `Short Description`, `Item Group` + `Group` (`Alt+G`), `Purchase Unit`, `Stk Unit`, `Convt`, `Location`, `Open Stock`, `Stock Date`, `Min Stock`, `Max Stock`, `Re-Order Level`, `Re-Order Qty`, `Print` (`Alt+P` → `/reports/item-master`), and an `Items` | `Groups` tab switcher on the bottom list.
+   - Item Master (`classic-item.tsx`, `item-form.ts`): uses manually entered item codes (the former code builder is removed in migration 021) and adds `Short Description`, `Item Group` + `Group` (`Alt+G`), `Purchase Unit`, `Stk Unit`, `Convt`, `Location`, `Open Stock`, `Stock Date`, `Min Stock`, `Max Stock`, `Re-Order Level`, `Re-Order Qty`, `Print` (`Alt+P` → `/reports/item-master`), and an `Items` | `Groups` tab switcher on the bottom list.
    - Billing (`billing_unit`) remains `pcs` / `kg` only; new units/stock fields stay on the item master ready for Part 4 (Stock).
 
 5. **Item Master Report (`/reports/item-master`) updates:**

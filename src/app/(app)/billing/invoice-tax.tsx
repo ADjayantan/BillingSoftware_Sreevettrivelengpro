@@ -82,9 +82,23 @@ export function TaxBox({ form, shut, isFound, preview, patch, setForm, onLast, e
   const due = form.lines.some((line) => !f.isBlank(line)) && tax.mixed.length === 0 && (tax.home ? tax.cgst : tax.igst) === '';
   const extras = extrasOpen || hasExtras(form);
 
-  const percent = (box: 'cgst' | 'sgst' | 'igst', name: string): ReactNode => (
-    <PercentBox name={`${name} %`} box={box} value={tax[box]} due={due} disabled={shut} onType={(typed) => setForm((old) => typeTax(old, box, typed))} onEnter={box === 'cgst' ? undefined : onLast} />
-  );
+  // Show all three heads. Only the applicable rate fields can change the invoice.
+  const taxRow = (box: 'cgst' | 'sgst' | 'igst', paise: number | undefined): ReactNode => {
+    const name = box.toUpperCase();
+    const applies = box === 'igst' ? !tax.home : tax.home;
+    return (
+      <div className={applies ? 'csi-tax-row' : 'csi-tax-row csi-tax-off'}>
+        <span>{name} %</span>
+        <PercentBox
+          key={applies ? 'active' : 'inactive'} name={name + ' Tax %'} box={box} value={applies ? tax[box] : ''}
+          due={applies && due} disabled={shut || !applies}
+          onType={(typed) => setForm((old) => typeTax(old, box, typed))}
+          onEnter={box === 'cgst' ? undefined : onLast}
+        />
+        <Amount name={name + ' Tax'} paise={paise} />
+      </div>
+    );
+  };
   const clock = (name: string, key: 'preparedAt' | 'dispatchedAt'): ReactNode => (
     <>
       <label htmlFor={`c-${key}`}>{name}</label>
@@ -116,16 +130,11 @@ export function TaxBox({ form, shut, isFound, preview, patch, setForm, onLast, e
           <span className="cstate"><span>{tax.home ? '◉' : '○'} TN Sales</span><span>{tax.home ? '○' : '◉'} Other State Sales</span></span>
         </div>
         <div>
-          {tax.home ? (
-            <div className="cgst">
-              <span>CGST Tax</span>{percent('cgst', 'CGST Tax')}<Amount name="CGST Tax" paise={amounts?.cgst_paise} />
-              <span>SGST Tax</span>{percent('sgst', 'SGST Tax')}<Amount name="SGST Tax" paise={amounts?.sgst_paise} />
-            </div>
-          ) : (
-            <div className="cgst cigst">
-              <span>IGST Tax</span>{percent('igst', 'IGST Tax')}<Amount name="IGST Tax" paise={amounts?.igst_paise} />
-            </div>
-          )}
+          <div className={tax.home ? 'cgst' : 'cgst cigst'} role="group" aria-label="GST rates and amounts">
+            {taxRow('cgst', amounts?.cgst_paise)}
+            {taxRow('sgst', amounts?.sgst_paise)}
+            {taxRow('igst', amounts?.igst_paise)}
+          </div>
           {tax.mixed.length > 1 ? <p className="cnote">{`Items at ${tax.mixed.map((rate) => `${rate}%`).join(' and ')} GST`}</p> : null}
           <div className="crow justify-end"><span className="cred">Rounded Off</span><Amount name="Rounded Off" paise={amounts?.round_off_paise} className="w-[7.5rem]" /></div>
           <div className="cnet"><b>NET AMOUNT</b><output aria-label="Bill total" aria-live="polite">{amounts ? formatInr(amounts.grand_total_paise) : '₹ —'}</output></div>

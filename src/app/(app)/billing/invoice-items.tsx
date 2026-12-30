@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RowTable, type RowColumn } from '@/components/classic/row-table';
 import { isEnter } from '@/components/enter-advance';
 import { Typeahead } from '@/components/typeahead';
+import { api } from '@/lib/api-client';
 import * as f from '@/lib/bill-form';
 import * as e from '@/lib/classic-entry';
 import { SAY } from '@/lib/entry-mode';
 import type { Option } from '@/lib/master-search';
 import { formatPaise } from '@/lib/money';
 import { pendingCells, pendingRefs } from '@/lib/pending';
-import type { StudItem } from '@/lib/schemas/masters';
+import type { ItemGroup, StudItem } from '@/lib/schemas/masters';
 import type { PendingRow } from '@/lib/schemas/orders';
 import { RateGeneration } from './rate-generation';
 import type { BillEditorState } from './use-bill-editor';
@@ -47,8 +48,26 @@ export function InvoiceItems({ s, i }: { s: BillEditorState; i: InvoiceState }) 
     shown.current = rows.length;
   }, [rows.length]);
 
+  // A group narrows the picker only. Already entered lines keep their own products.
+  const [groups, setGroups] = useState<ItemGroup[]>([]);
+  const [selected, setSelected] = useState('');
+  const group = line.mode === 'DIRECT' ? selected : '';
+  useEffect(() => {
+    if (s.isOffline) return;
+    let closed = false;
+    const load = async () => {
+      const response = await api<{ rows: ItemGroup[] }>('/api/item-groups', 'GET', undefined, 4000);
+      if (closed || !response.ok) return;
+      setGroups(response.data.rows);
+      setSelected((old) => response.data.rows.some((g) => g.id === old) ? old : '');
+    };
+    void load();
+    window.addEventListener('focus', load);
+    return () => { closed = true; window.removeEventListener('focus', load); };
+  }, [s.isOffline]);
+  const chosen = groups.find((g) => g.id === group);
   const item = {
-    picked: line.source !== null || line.stud !== null || Boolean(line.savedStudId), disabled: shut, search: i.searchItems,
+    picked: line.source !== null || line.stud !== null || Boolean(line.savedStudId), disabled: shut, search: (q: string) => i.searchItems(q, group),
     onPick: (option: Option<StudItem | PendingRow>) => i.pickItem(option.value),
   };
   const alt = (letter: string): string | undefined => (shut ? undefined : letter);
@@ -69,11 +88,18 @@ export function InvoiceItems({ s, i }: { s: BillEditorState; i: InvoiceState }) 
           <span className="chead-cap">Order Mode</span>
           <select
             className="cfield" aria-label="Order Mode" data-box="mode" disabled={shut} value={line.mode} onFocus={i.showPending}
-            onChange={(event) => i.chooseMode(MODES.find((mode) => mode === event.target.value) ?? 'DIRECT')}
+            onChange={(event) => { setSelected(''); i.chooseMode(MODES.find((mode) => mode === event.target.value) ?? 'DIRECT'); }}
           >
             {MODES.map((mode) => <option key={mode}>{mode}</option>)}
           </select>
         </label>
+        {line.mode === 'DIRECT' && groups.length > 0 && (
+          <select aria-label="Item Group" title={chosen ? chosen.group_name : 'All groups'} className="cfield csi-group" data-enter-skip
+            value={group} disabled={shut} onChange={(event) => setSelected(event.target.value)}>
+            <option value="">Group</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.id === group ? g.group_code : g.group_code + ' · ' + g.group_name}</option>)}
+          </select>
+        )}
         <label className="cge-ref">
           <span className="chead-cap">Ref. No / Date</span>
           <input
@@ -88,10 +114,10 @@ export function InvoiceItems({ s, i }: { s: BillEditorState; i: InvoiceState }) 
         />
         <div className="cge-code" data-place="item">
           <span className="chead-cap">Item Code / Description</span>
-          <div className="cdrop"><Typeahead inputLabel="Item Code" text={line.code} onText={(text) => typeEntry((old) => e.typeCode(old, text, type))} onEmptyEnter={i.noMoreItems} {...item} /></div>
+          <div className="cdrop"><Typeahead key={line.mode + group} inputLabel="Item Code" text={line.code} onText={(text) => typeEntry((old) => e.typeCode(old, text, type))} onEmptyEnter={i.noMoreItems} {...item} /></div>
         </div>
         <div className="cdrop cge-desc" title={line.text}>
-          <Typeahead inputLabel="Item Description" text={line.text} free={line.mode === 'DIRECT'} onText={(text) => typeEntry((old) => f.typeText(old, text, type))} {...item} />
+          <Typeahead key={line.mode + group} inputLabel="Item Description" text={line.text} free={line.mode === 'DIRECT'} onText={(text) => typeEntry((old) => f.typeText(old, text, type))} {...item} />
         </div>
         <label className="cge-qty">
           <span className="chead-cap">Quantity</span>

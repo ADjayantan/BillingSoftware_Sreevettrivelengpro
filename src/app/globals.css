@@ -1128,6 +1128,11 @@ body {
   .csi .cge-desc .field {
     text-transform: none;
   }
+  .csi .csi-group {
+    grid-area: 2 / 1;
+    @apply min-w-0 px-1 text-[14px] font-semibold text-[#003d83];
+  }
+  .csi .cge-code [role='option'] { overflow-wrap: anywhere; }
   .csi-unit {
     grid-area: 1 / 6;
   }
@@ -1204,8 +1209,13 @@ body {
     font-family: 'Times New Roman', serif;
   }
   .csi .cgst {
-    grid-template-columns: 78px 60px minmax(0, 1fr);
+    grid-template-columns: 68px 60px minmax(0, 1fr);
+    row-gap: 3px;
+    padding-block: 5px;
   }
+  .csi-tax-row { display: contents; }
+  .csi-tax-off > span, .csi-tax-off > output { color: #475569; }
+  .csi-tax-off > .cfield { background: #eff2f5; }
   /* StudFlow's own, under Durga's boxes. */
   .csi-extras {
     @apply mt-3 grid items-end gap-x-3 gap-y-2 border-t border-[#d8c3a0] pt-2;
@@ -1360,8 +1370,8 @@ body {
     min-height: calc(100dvh - 136px);
   }
   .stock-grid {
-    @apply grid items-center gap-x-2 gap-y-1.5;
-    grid-template-columns: repeat(4, auto minmax(0, 1fr));
+    @apply grid items-center gap-x-2.5 gap-y-1.5;
+    grid-template-columns: 8.5rem minmax(9rem, 1fr) 7.5rem minmax(0, 1fr);
   }
   .stock-grid .cfield { width: 100%; min-width: 0; }
   .master-tabs { @apply flex shrink-0 gap-1 bg-[#f0f0f0] px-1 pt-1; }
@@ -1376,15 +1386,14 @@ body {
   .citem:not(.master-directory) .citem-list .ctable :is(td,th) { padding-block: 2px; }
   @media (max-height: 880px) {
     .cparty .cinv-left, .citem:not(.master-directory) .cinv-left { gap: 10px; }
-    .cparty .cpm-grid, .citem:not(.master-directory) :is(.stock-grid,.citem-grid,.citem-size) { row-gap: 4px; }
+    .cparty .cpm-grid, .citem:not(.master-directory) :is(.stock-grid,.citem-grid,.citem-rates) { row-gap: 4px; }
     .cparty .cfield:not(textarea), .citem:not(.master-directory) .cfield { min-height: 27px; height: 27px; }
     .cparty .cbox, .citem:not(.master-directory) .cbox { padding-bottom: 5px; }
     .cparty .cfoot, .citem:not(.master-directory) .cfoot { margin-top: 0; }
-    .citem:not(.master-directory) .stock-grid .cdialog-btn { height: 27px; }
     .citem:not(.master-directory) .master-tabs button { padding-block: 0; }
   }
   @media (max-width: 72rem) {
-    .stock-grid { column-gap: 5px; grid-template-columns: auto 6rem auto minmax(8rem,1fr) auto 6.5rem auto minmax(7rem,1fr); }
+    .stock-grid { column-gap: 6px; grid-template-columns: 7rem minmax(9rem, 1fr) 7rem minmax(0, 1fr); }
     .stock-grid .cfield { padding-inline: 3px; }
     .cparty .cpm-grid { grid-template-columns: 8rem minmax(0,1fr) 6rem minmax(0,1fr); }
     .cparty .cpm-row { grid-template-columns: 8rem minmax(0,1fr); }
@@ -1453,51 +1462,18 @@ body {
     @apply font-bold text-[#0000ff] uppercase placeholder:font-normal placeholder:normal-case;
     font-family: Verdana, sans-serif;
   }
-  .citem-build {
-    @apply h-7 text-[14px] font-semibold text-[#003c83];
-  }
-  .stud-code {
-    @apply w-[37rem] max-w-[94vw] max-h-[94dvh] overflow-y-auto min-w-0;
-  }
-  .stud-code h2 {
-    @apply bg-[#144c89] px-5 py-2.5 text-[17px] font-bold text-white;
-  }
-  .stud-code-fields {
-    @apply grid grid-cols-2 gap-x-4 gap-y-2.5 px-5 py-4;
-  }
-  .stud-code-fields label, .stud-choice {
-    @apply grid min-w-0 gap-1 text-[14px];
-  }
-  .stud-code-fields .cfield {
-    @apply w-full min-w-0;
-  }
-  .stud-choice > div {
-    @apply flex min-w-0;
-  }
-  .stud-choice select.cfield {
-    @apply w-8 shrink-0 cursor-pointer appearance-none border-l-0 bg-[#edf4fa] text-transparent;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23144c89' stroke-width='2' d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
-    background-position: center;
-    background-repeat: no-repeat;
-  }
-  .stud-choice option {
-    @apply bg-white text-black;
-  }
-  .stud-code-preview small {
-    @apply text-[12px] text-[#394e65];
-  }
-  .stud-code-preview {
-    @apply mx-5 mb-3 grid gap-1 border border-[#afc7df] bg-[#f7fbff] px-3 py-2 text-[14px] wrap-anywhere;
-  }
-  .stud-code-preview strong {
-    @apply font-mono text-[18px] text-[#003c83];
-  }
-  .stud-code .cdialog-btn[type=submit]:enabled {
-    @apply border-[#144c89] bg-[#144c89] text-white;
-  }
   .cdelhint.citem-preview, .csi .cfoot .csi-preview {
     @apply min-w-0 truncate bg-[#144c89] text-[15px] text-white;
   }
+  .group-popup [data-saved-action] {
+    @apply w-auto min-w-24 shrink-0 whitespace-nowrap px-3 font-semibold text-[#003c83];
+  }
+  .group-popup .cpm-grid { display: block; }
+  .group-head { @apply mb-4 grid gap-4; grid-template-columns: minmax(12rem, 1fr) 2fr; }
+  .group-field { @apply grid min-w-0 items-center gap-2; grid-template-columns: 7.5rem minmax(0, 1fr); }
+  .group-field .cfield { @apply w-full min-w-0; }
+  .group-details { @apply mt-2 bg-[#b8ffb3]; }
+  .group-details-grid { @apply grid grid-cols-2 gap-x-5 gap-y-3; }
   .citem-idlabel {
     @apply ml-3.5;
   }
@@ -1505,21 +1481,36 @@ body {
     @apply grid items-center gap-x-2.5 gap-y-[7px];
     grid-template-columns: 7rem minmax(0, 1fr) auto 9rem;
   }
-  .citem-size {
-    @apply grid items-center gap-x-2 gap-y-[7px];
-    grid-template-columns: 7rem 5.75rem auto 5.75rem auto minmax(0, 1fr) auto 6.5rem;
+  .citem-tax-line {
+    @apply col-span-full grid items-center gap-x-2.5;
+    grid-template-columns: 7rem minmax(7rem, 1fr) minmax(30rem, 2fr);
+  }
+  .citem-tax {
+    @apply grid items-center gap-2;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+  }
+  .citem-tax-pair {
+    @apply grid items-center gap-2 whitespace-nowrap;
+    grid-template-columns: auto minmax(4.5rem, 1fr);
+  }
+  .citem-tax-line input { min-width: 0; }
+  @media (min-width: 72rem) {
+    .citem-tax-line { grid-template-columns: 8.5rem minmax(7rem, 1fr) minmax(32rem, 2fr); }
+  }
+  .citem-rates {
+    @apply grid items-center gap-x-2.5;
+    grid-template-columns: 7rem minmax(0, 1fr) 6rem minmax(0, 1fr);
   }
   @media (min-width: 72rem) {
     .citem-grid {
       grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem 12rem;
     }
-    .citem-size {
-      @apply gap-x-2.5;
-      grid-template-columns: 8.5rem 6rem 6.5rem 6rem 4.5rem minmax(0, 1fr) 4.5rem 7rem;
+    .citem-rates {
+      grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem minmax(0, 1fr);
     }
   }
   .citem-grid .cfield,
-  .citem-size .cfield {
+  .citem-rates .cfield {
     @apply w-full;
   }
   .citem-wide {
@@ -1527,25 +1518,6 @@ body {
   }
   .citem-grid .citem-status {
     @apply w-[9rem];
-  }
-  .citem-check {
-    @apply flex items-center gap-2 text-[14.5px] whitespace-nowrap;
-  }
-  .citem-check input {
-    @apply size-[18px];
-  }
-  .citem-stud {
-    grid-column: span 7;
-  }
-  .citem-note {
-    grid-column: span 2;
-  }
-  .citem-measured,
-  .citem-calc {
-    grid-column: span 4;
-  }
-  .citem-calc {
-    @apply text-[15px] font-bold whitespace-nowrap text-[#0000ff];
   }
 
   /* ---- Durga's Rate Master (specs/durga-rate-plan.md, task 4): the item on top, its units peach, the

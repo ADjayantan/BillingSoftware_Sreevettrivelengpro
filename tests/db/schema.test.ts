@@ -101,6 +101,7 @@ describe('migration', () => {
       { relname: 'book_changes', rls: true },
       { relname: 'document_sequences', rls: true },
       { relname: 'drive_link', rls: true },
+      { relname: 'item_code_history', rls: true },
       { relname: 'month_books', rls: true },
       { relname: 'stud_code_register', rls: true },
     ]);
@@ -193,7 +194,6 @@ describe('migration', () => {
       'public.save_challan',
       'public.save_customer_order',
       'public.signed_in_as',
-      'public.stud_code_options',
       'public.sync_invoice',
       'public.void_payment',
       'public.void_receipt',

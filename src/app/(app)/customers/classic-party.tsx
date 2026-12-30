@@ -9,17 +9,19 @@ import { enterAdvances, focusNext } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
 import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
-import { addParty, addVerifiedParty, verifyForParty, type GstAdded } from '@/lib/gst-add';
+import { addParty, gstPartyDraft, verifyForParty } from '@/lib/gst-add';
+import { cleanGstin } from '@/lib/customer-form';
 import { GST_SAY, gstProblem, type GstFacts } from '@/lib/gst-check';
 import { GST_STATES } from '@/lib/india';
 import {
-  blankParty, isBlankParty, PARTY_SAY, partyBody, partyFound, partyFromCustomer, partyLookup, partyProblem, partySaved,
+  blankParty, isBlankParty, PARTY_SAY, partyBody, partyFound, partyFromCustomer, partyLookup, partyProblem,
   phonesToCheck, refusedBox, samePhoneAsk, samePhoneParty, type PartyBox, type PartyForm,
 } from '@/lib/party-form';
 import { PARTY_TYPES } from '@/lib/master-options';
 import { OfficeLookup, type OfficeQuery } from './office-lookup';
 import type { Customer, PinCode } from '@/lib/schemas/masters';
 import { GstBar } from './gst-bar';
+import { PartyComparison, type Comparison } from './party-comparison';
 
 /** A page of GET /api/customers. */
 interface Found {
@@ -92,16 +94,23 @@ export default function ClassicParty() {
   /** The GST No in Verify & Add (specs/gst-verify.md), and the active record Verify just checked. */
   const [gstNo, setGstNo] = useState('');
   const [verified, setVerified] = useState<GstFacts | null>(null);
+  /** One ID per GST draft, kept across failed saves and duplicate-name confirmations. */
+  const draftId = useRef<string | null>(null);
+  const [fromGst, setFromGst] = useState(false);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
   const canAdd = verified !== null && verified.gstin === gstNo && !editing;
 
   function changeGstNo(next: string): void {
     setGstNo(next);
-    if (verified && verified.gstin !== next) setVerified(null);
+    if (verified && verified.gstin !== next) {
+      setVerified(null);
+      setSay(null);
+    }
   }
 
   const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || isBlankParty(form) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while a party is being looked for. */
-  const readOnly = mode === 'find' || finding;
+  const readOnly = mode === 'find' || finding || busy;
   const patch = (change: Partial<PartyForm>): void => setForm((old) => ({ ...old, ...change }));
 
   const focus = (selector: string): void =>
@@ -113,17 +122,21 @@ export default function ClassicParty() {
   // Alt+N is a new party here, as on every master; without this it would open a new bill.
   useAltN(() => askNew());
 
-  /** Back to an empty party: Durga's Start. */
-  function toStart(words: string | null = null): void {
+  /** Start a blank party or load a verified business into the same editable form. */
+  function startParty(words: string | null = null, draft?: ReturnType<typeof gstPartyDraft>): void {
     setOfficeQuery(null);
     setShown(null);
     setEditing(false);
     setFinding(false);
     setFindText('');
     setVerified(null);
-    setForm(blankParty());
-    setSay(words);
-    focusBox('name');
+    setGstNo('');
+    draftId.current = null;
+    setFromGst(!!draft);
+    setForm(draft?.form ?? blankParty());
+    if (draft) setSay(draft.say, 'top');
+    else setSay(words);
+    focusBox(draft?.box ?? 'name');
   }
 
   /** A new party being typed is not dropped without asking. */
@@ -140,11 +153,13 @@ export default function ClassicParty() {
 
   function askNew(): void {
     if (editing) return setSay(SAY.finishEdit);
-    leaveTyped(() => toStart());
+    leaveTyped(() => startParty());
   }
 
   function showParty(party: Customer, words: string, place: 'top' | 'foot' = 'foot'): void {
     setOfficeQuery(null);
+    draftId.current = null;
+    setFromGst(false);
     setShown(party);
     setForm(partyFromCustomer(party));
     setEditing(false);
@@ -156,6 +171,8 @@ export default function ClassicParty() {
   }
 
   function openFind(): void {
+    draftId.current = null;
+    setFromGst(false);
     setOfficeQuery(null);
     setShown(null);
     setEditing(false);
@@ -208,12 +225,14 @@ export default function ClassicParty() {
 
   /** Durga's checks, then the same-phone question, then `send`. */
   async function checkThen(send: () => Promise<void>): Promise<void> {
-    if (busy) return;
+    if (busy || comparison || question) return;
     const problem = partyProblem(form);
     if (problem) {
       setSay(problem.say);
       return focusBox(problem.box);
     }
+    // New records compare name, address and both phone fields on the server in one pass.
+    if (!shown) return send();
     setBusy(true);
     const others = await withSamePhones(form, shown);
     setBusy(false);
@@ -231,12 +250,8 @@ export default function ClassicParty() {
   }
 
   async function save(): Promise<void> {
-    setBusy(true);
-    const reply = await api<Customer>('/api/customers', 'POST', partyBody(form));
-    setBusy(false);
-    if (!reply.ok) return refused(reply);
-    setListTurn((turn) => turn + 1);
-    showParty(reply.data, partySaved(reply.data.party_code ?? ''));
+    draftId.current ??= crypto.randomUUID();
+    return saveDraft(draftId.current);
   }
 
   async function update(): Promise<void> {
@@ -249,7 +264,7 @@ export default function ClassicParty() {
     showParty(reply.data, PARTY_SAY.modified);
   }
 
-  /** Step 1 (Verify): checks who holds the GST No and shows it; nothing is added until Add is pressed. */
+  /** Verify looks up the number without creating a party. */
   function verify(): void {
     if (busy) return;
     if (editing) return setSay(SAY.finishEdit, 'top');
@@ -284,41 +299,46 @@ export default function ClassicParty() {
     focus('.cver [data-alt="a"]');
   }
 
-  /** Step 2 (Add): saves the verified business as a party, spending no second check. */
   function addFromGst(): void {
     if (busy || !verified || verified.gstin !== gstNo) return;
     if (editing) return setSay(SAY.finishEdit, 'top');
-    const facts = verified;
-    const id = crypto.randomUUID();
-    leaveTyped(() => void byGst(id, () => addVerifiedParty(facts, id)));
+    const draft = gstPartyDraft(verified);
+    leaveTyped(() => startParty(null, draft));
   }
 
-  async function byGst(id: string, work: () => Promise<GstAdded>): Promise<void> {
+  /** Use one request ID for every Save of this draft, including duplicate confirmations. */
+  async function saveDraft(id: string, others: readonly string[] = []): Promise<void> {
     setBusy(true);
     setVerified(null);
-    setSay(GST_SAY.checking, 'top');
-    const got = await work();
+    setSay(null);
+    const got = await addParty(form, id, others);
     setBusy(false);
     if (got.to === 'party') {
       setGstNo('');
-      if (got.added) setListTurn((turn) => turn + 1);
-      return showParty(got.party, got.say, 'top');
+      if (!got.added) {
+        const box = got.codeTaken ? 'code' : 'gstin';
+        setSay(got.say);
+        setComparison({ candidates: [got.party], conflict: box, back: () => { setComparison(null); focusBox(box); } });
+        return;
+      }
+      setListTurn((turn) => turn + 1);
+      return showParty(got.party, got.say, fromGst ? 'top' : 'foot');
     }
-    // Its details in the boxes: a new party, not saved yet.
-    setGstNo('');
-    toStart();
-    setForm(got.form);
     if (got.to === 'form') {
-      setSay(got.say, 'top');
+      setSay(got.say, fromGst ? 'top' : 'foot');
       return focusBox(got.box ?? 'name');
     }
-    setQuestion({
-      text: got.text,
-      yes: () => {
-        setQuestion(null);
-        void byGst(id, () => addParty(got.form, id, got.like));
+    const match = samePhoneParty(form, got.candidates, null);
+    setComparison({
+      candidates: got.candidates,
+      saveSeparate: () => {
+        setComparison(null);
+        void saveDraft(id, got.like);
       },
-      no: () => focusBox('name'),
+      back: () => {
+        setComparison(null);
+        focusBox(match?.box ?? 'name');
+      },
     });
   }
 
@@ -341,13 +361,13 @@ export default function ClassicParty() {
     setBusy(false);
     if (!reply.ok) return setSay(reply.code === 'IN_USE' ? PARTY_SAY.inUse : failed(reply));
     setListTurn((turn) => turn + 1);
-    toStart(PARTY_SAY.deleted);
+    startParty(PARTY_SAY.deleted);
   }
 
   function cancel(): void {
     // In Edit: the party as it was, nothing sent.
     if (editing && shown) return showParty(shown, partyFound(shown));
-    leaveTyped(() => toStart());
+    leaveTyped(() => startParty());
   }
 
   function press(button: EntryButton): void {
@@ -386,6 +406,8 @@ export default function ClassicParty() {
       ref={page} className="cinv cparty" aria-label="Party Master" noValidate onKeyDown={enterAdvances}
       onSubmit={(event) => {
         event.preventDefault();
+        // A GST draft is saved only by the Save button or its Alt+S shortcut.
+        if (fromGst) return;
         if (mode === 'new') void checkThen(save);
         else if (mode === 'edit') void checkThen(update);
       }}
@@ -406,7 +428,7 @@ export default function ClassicParty() {
                       void find();
                     } else if (event.key === 'Escape') {
                       event.preventDefault();
-                      toStart();
+                      startParty();
                     }
                   }}
                 />
@@ -481,9 +503,9 @@ export default function ClassicParty() {
           <div className="cpm-grid">
             <label className="clabel" htmlFor="p-gstin">GST No</label>
             <input
-              id="p-gstin" className="cfield uppercase" data-box="gstin" placeholder="None" autoComplete="off" maxLength={15} disabled={readOnly} value={form.gstin}
+              id="p-gstin" className="cfield uppercase" data-box="gstin" placeholder="None" autoComplete="off" disabled={readOnly} value={form.gstin}
               onChange={(event) => {
-                const gstin = event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+                const gstin = cleanGstin(event.target.value);
                 const state = gstin.slice(0, 2);
                 patch({ gstin, ...(state in GST_STATES ? { state } : {}) });
               }}
@@ -501,7 +523,7 @@ export default function ClassicParty() {
           </div>
         </section>
 
-        {officeQuery && !readOnly && !busy && !question && <OfficeLookup query={officeQuery} onChoose={chooseOffice} onAutoChoose={autoChooseOffice} />}
+        {officeQuery && !readOnly && !busy && !question && !comparison && <OfficeLookup query={officeQuery} onChoose={chooseOffice} onAutoChoose={autoChooseOffice} />}
         <div className="cfoot">
           <span className="cdelhint">Code {code === '' ? 'on Save' : code}</span>
           {said?.place === 'foot' ? <span role="status" className="csay">{said.words}</span> : null}
@@ -510,6 +532,10 @@ export default function ClassicParty() {
 
       <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} />
       <PartyMasterList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />
+      {comparison && <PartyComparison draft={form} comparison={comparison} open={(party) => {
+        setComparison(null);
+        openFromList(party);
+      }} />}
       <ConfirmDialog
         text={question?.text ?? null} onYes={() => question?.yes()}
         onNo={() => {

@@ -5,24 +5,62 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { focusLater } from '@/components/classic/focus-later';
-import { enterAdvances } from '@/components/enter-advance';
+import { enterAdvances, isEnter } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
 import { api, isDown, type ApiResult } from '@/lib/api-client';
 import { SAY, type EntryButton, type EntryMode } from '@/lib/entry-mode';
 import {
-  billPreview, isBlankItem, ITEM_SAY, itemForm, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem, thousandLine,
+  billPreview, isBlankItem, ITEM_SAY, itemForm, itemGstRates, itemGstFromHalf, itemFound, itemLookup, itemProblem, itemRefusal, itemSaved, nameToCheck, sameNameAsk, sameNameItem,
   unchanged, type ItemBox,
 } from '@/lib/item-form';
 import { rateText, trimZeros } from '@/lib/money';
 import { offlineEngine, type OfflineEngine } from '@/lib/offline';
-import { blankProduct, productInput, setStud, unitWeight, type ProductForm } from '@/lib/product-form';
-import { productCode, productName } from '@/lib/products';
+import { blankProduct, productInput, type ProductForm } from '@/lib/product-form';
+import { ownCode, productCode, productName } from '@/lib/products';
 import { DirectoryGrid } from '@/components/classic/directory';
 import { altLetter } from '@/lib/classic-keys';
 import { GroupMaster, groupColumns, groupCells } from './group-master';
 import { StockFields } from './stock-fields';
 import type { ItemGroup, StudItem } from '@/lib/schemas/masters';
-import { StudCode } from './stud-code';
+
+/** Keep a partially typed decimal in the active box. The item still stores one total rate. */
+function ItemGstFields({ total, disabled, change, next }: { total: string; disabled: boolean; change: (rate: string) => void; next: () => void }) {
+  const rates = itemGstRates(total);
+  const [draft, setDraft] = useState<{ box: 'cgst' | 'sgst'; typed: string } | null>(null);
+  const half = (box: 'cgst' | 'sgst') => (
+    <label className="citem-tax-pair">
+      <span className="clabel">{box.toUpperCase()} %</span>
+      <input id={'i-' + box} className="cfield cnum" data-box={box} data-enter-skip inputMode="decimal" autoComplete="off"
+        maxLength={6} disabled={disabled} value={draft?.box === box && !disabled ? draft.typed : rates[box]}
+        onChange={(event) => {
+          const typed = event.target.value.trim();
+          setDraft({ box, typed });
+          change(itemGstFromHalf(typed));
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (isEnter(event)) {
+            event.preventDefault();
+            next();
+          }
+        }}
+      />
+    </label>
+  );
+  return (
+    <div className="citem-tax" role="group" aria-label="GST rates" title="Enter IGST or one local rate. The other rates fill automatically.">
+      {half('cgst')}
+      <span aria-hidden="true">+</span>
+      {half('sgst')}
+      <span aria-hidden="true">=</span>
+      <label className="citem-tax-pair">
+        <span className="clabel">IGST %</span>
+        <input id="i-gst" className="cfield cnum" data-box="gst" inputMode="decimal" autoComplete="off" maxLength={6}
+          disabled={disabled} value={rates.igst} onChange={(event) => change(event.target.value.trim())} />
+      </label>
+    </div>
+  );
+}
 
 /** A page of GET /api/stud-items. */
 interface Found {
@@ -34,8 +72,11 @@ interface Found {
 const failed = (reply: { code: string; message: string }): string => (isDown(reply) ? ITEM_SAY.needsInternet : reply.message);
 
 /** The cloud's own search, as the Products page and the bill find: the Product ID first, then name, code or size (search_text). */
-const search = (q: string, page = 1): Promise<ApiResult<Found>> =>
-  api<Found>(`/api/stud-items?${new URLSearchParams({ q: q.trim(), page: String(page) }).toString()}`);
+const search = (q: string, page = 1, group?: string): Promise<ApiResult<Found>> => {
+  const params = new URLSearchParams({ q: q.trim(), page: String(page) });
+  if (group) params.set('group', group);
+  return api<Found>('/api/stud-items?' + params);
+};
 
 /**
  * This PC's copy of the products, which a bill made without the cloud finds them in. Best effort: the
@@ -44,40 +85,28 @@ const search = (q: string, page = 1): Promise<ApiResult<Found>> =>
 const inCopy = (work: (engine: OfflineEngine) => Promise<void>): void =>
   void offlineEngine().then((engine) => (engine ? work(engine) : undefined)).catch(() => undefined);
 
-/** The steel formula's weight of one piece, while the size is whole. */
-const formula = (form: ProductForm): string | null => {
-  const kg = unitWeight({ ...form, measured: false });
-  return kg === null ? null : trimZeros(kg);
-};
-
-/** Kg / Piece: the formula's for a stud nobody weighed, else what was typed. */
-const kgShown = (form: ProductForm): string => (form.isStud && !form.measured ? (formula(form) ?? '') : form.kg);
-
-/** Where the weight of a piece comes from, beside its box. */
-function kgNote(form: ProductForm): string {
-  if (!form.isStud) return 'If you know it';
-  if (!form.measured) return 'Steel formula';
-  const computed = formula(form);
-  return computed === null ? '' : `Formula ${computed}`;
-}
-
 /**
  * Durga's Item Master (specs/durga-item-plan.md, task 2), drawn where Classic shows: the Products page's
  * fields in Durga's places and words. Its modes are the Party Master's: Start (nothing typed), New,
  * Find (an item shown) and Edit. Every item lives in the cloud, through the routes the Products page
  * uses; the checks before Save are item-form.ts's, and the weights billing-math's.
  */
-export default function ClassicItem() {
+export default function ClassicItem({ group, back, openGroup, initialDialog }: {
+  group?: ItemGroup;
+  back?: () => void;
+  openGroup?: (row: ItemGroup) => void;
+  initialDialog?: ItemGroup | undefined;
+}) {
   const router = useRouter();
   const page = useRef<HTMLFormElement>(null);
-  const [form, setForm] = useState<ProductForm>(blankProduct);
+  const empty = group ? { ...blankProduct, groupId: group.id } : blankProduct;
+  const [form, setForm] = useState<ProductForm>(empty);
   /** The item found or just saved; null while a new one is typed. */
   const [shown, setShown] = useState<StudItem | null>(null);
-  const [groups, setGroups] = useState<ItemGroup[]>([]);
+  const [groups, setGroups] = useState<ItemGroup[]>(group ? [group] : []);
   const [groupList, setGroupList] = useState(false);
-  const [groupDialog, setGroupDialog] = useState<{ initial?: ItemGroup } | null>(null);
+  const [groupDialog, setGroupDialog] = useState<{ initial?: ItemGroup } | null>(initialDialog ? { initial: initialDialog } : null);
   const [groupTurn, reloadGroups] = useState(0);
-  const [building, setBuilding] = useState(false);
   const [editing, setEditing] = useState(false);
   /** The Item Code box takes an ID, code or name to find (Find pressed, no item chosen yet). */
   const [finding, setFinding] = useState(false);
@@ -90,6 +119,7 @@ export default function ClassicItem() {
   const [question, setQuestion] = useState<{ text: string; yes: () => void; no?: () => void } | null>(null);
 
   useEffect(() => {
+    if (group) return;
     let closed = false;
     void api<{ rows: ItemGroup[] }>('/api/item-groups').then((reply) => {
       if (closed) return;
@@ -97,24 +127,25 @@ export default function ClassicItem() {
       else setSay(failed(reply));
     });
     return () => { closed = true; };
-  }, [groupTurn]);
+  }, [group, groupTurn]);
 
-  const modal = building || !!groupDialog || !!question;
+  const modal = !!groupDialog || !!question;
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
-      if (!busy && !modal && altLetter(e) === 'g') { e.preventDefault(); setGroupDialog({}); }
+      if (!busy && !modal && altLetter(e) === 'g') {
+        e.preventDefault();
+        page.current?.querySelector<HTMLButtonElement>('.citem-groups')?.click();
+      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [busy, modal]);
 
-  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || isBlankItem(form) ? 'start' : 'new';
+  // A group selected before entering the screen is not an unsaved item.
+  const blank = isBlankItem(group ? { ...form, groupId: '' } : form);
+  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || blank ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while an item is being looked for. */
   const readOnly = mode === 'find' || finding;
-  /** Without the Stud tick an item has no size: its four boxes are shut and empty. */
-  const generated = form.code.includes('|');
-  const assigned = shown?.sku_code.includes('|') ?? false;
-  const sizeShut = readOnly || !form.isStud;
   const patch = (change: Partial<ProductForm>): void => setForm((old) => ({ ...old, ...change }));
 
   const focus = (selector: string): void =>
@@ -133,7 +164,8 @@ export default function ClassicItem() {
     setEditing(false);
     setFinding(false);
     setFindText('');
-    setForm(blankProduct);
+    setForm(empty);
+    if (group) setListQuery('');
     setSay(words);
     focusBox('code');
   }
@@ -171,7 +203,7 @@ export default function ClassicItem() {
     setGroupList(false);
     setShown(null);
     setEditing(false);
-    setForm(blankProduct);
+    setForm(empty);
     setFinding(true);
     setFindText('');
     setSay(null);
@@ -182,7 +214,7 @@ export default function ClassicItem() {
     const typed = findText.trim();
     if (typed === '') return setSay(ITEM_SAY.findWhat);
     setBusy(true);
-    const reply = await search(typed);
+    const reply = await search(typed, 1, group?.id);
     setBusy(false);
     if (!reply.ok) return setSay(failed(reply));
     const next = itemLookup(typed, reply.data.rows);
@@ -197,8 +229,12 @@ export default function ClassicItem() {
     setBusy(true);
     const reply = await api<StudItem>(`/api/stud-items/${id}`);
     setBusy(false);
-    if (reply.ok) showItem(reply.data, itemFound(reply.data));
-    else setSay(failed(reply));
+    if (!reply.ok) return setSay(failed(reply));
+    if (group && reply.data.group_id !== group.id) {
+      setListTurn((n) => n + 1);
+      return setSay(ITEM_SAY.notFound);
+    }
+    showItem(reply.data, itemFound(reply.data));
   }
 
   function openFromList(item: StudItem): void {
@@ -233,6 +269,10 @@ export default function ClassicItem() {
   /** Durga's checks, then the same-description question, then her own question, then `send`. */
   async function checkThen(send: () => Promise<void>): Promise<void> {
     if (busy) return;
+    if ((!shown || ownCode(shown) !== null) && form.code.trim() === '') {
+      setSay('Enter Item Code');
+      return focusBox('code');
+    }
     // Nothing to send: no empty change in the edit log.
     if (editing && shown && unchanged(form, shown)) return showItem(shown, ITEM_SAY.notModified);
     const problem = itemProblem(form);
@@ -317,7 +357,7 @@ export default function ClassicItem() {
   }
 
   function press(button: EntryButton): void {
-    if (button === 'exit') leaveTyped(() => router.push('/home'));
+    if (button === 'exit') leaveTyped(back ?? (() => router.push('/home')));
     else if (button === 'new') askNew();
     else if (button === 'find') openFind();
     else if (button === 'save') void checkThen(save);
@@ -335,22 +375,26 @@ export default function ClassicItem() {
     focus('[data-alt="s"], [data-alt="u"]');
   }
 
+  function closeGroups(): void {
+    setGroupDialog(null);
+    reloadGroups((n) => n + 1);
+    focus('[data-alt="g"]');
+  }
+
   return (
     <>
-    {groupDialog && <GroupMaster initial={groupDialog.initial} exit={() => {
-      setGroupDialog(null);
-      reloadGroups((n) => n + 1);
-      focus('[data-alt="g"]');
-    }} onChange={(group, id) => {
-      setGroups((old) => [...old.filter((g) => g.id !== id), ...(group ? [group] : [])].sort((a, b) => a.group_code.localeCompare(b.group_code)));
-      if (!group && form.groupId === id) patch({ groupId: '' });
-    }} />}
-    {building && <StudCode item={form} onCancel={() => setBuilding(false)} onApply={(next) => {
-      setForm(next);
-      setBuilding(false);
-      setSay(null);
-      focusBox(next.hsn ? 'gst' : 'hsn');
-    }} />}
+    {groupDialog && <GroupMaster initial={groupDialog.initial} exit={closeGroups}
+      savedAction={openGroup && mode !== 'new' && !editing
+        ? { label: 'View / Add Items', run: openGroup }
+        : { label: 'Use this group', run: (chosen) => {
+        patch({ groupId: chosen.id });
+        setGroupList(false);
+        closeGroups();
+      } }}
+      onChange={(savedGroup, id) => {
+        setGroups((old) => [...old.filter((g) => g.id !== id), ...(savedGroup ? [savedGroup] : [])].sort((a, b) => a.group_code.localeCompare(b.group_code)));
+        if (!savedGroup && form.groupId === id) patch({ groupId: '' });
+      }} />}
     <form
       ref={page} className="cinv citem" aria-label="Item Master" noValidate onKeyDown={enterAdvances}
       onSubmit={(event) => {
@@ -378,15 +422,10 @@ export default function ClassicItem() {
             />
           ) : (
             <input
-              id="i-code" className="cfield citem-code" data-box="code" placeholder="Auto" autoFocus autoComplete="off" maxLength={40} disabled={readOnly || generated} value={form.code} title={form.code}
-              onChange={(event) => patch({ code: event.target.value.toUpperCase().replace(/[^0-9A-Z._/-]/g, '') })}
+              id="i-code" className="cfield citem-code" data-box="code" placeholder="Enter item code" autoFocus autoComplete="off" maxLength={40} disabled={readOnly} value={form.code} title={form.code}
+              onChange={(event) => patch({ code: event.target.value.toUpperCase().replace(/[^0-9A-Z._/|\-]/g, '') })}
             />
           )}
-          <button type="button" className="cdialog-btn citem-build" disabled={readOnly || busy || assigned} onClick={() => setBuilding(true)}>Build code</button>
-          {generated && !assigned && <button type="button" className="cdialog-btn citem-build" disabled={busy} onClick={() => {
-            patch({ code: shown ? itemForm(shown).code : '' });
-            focusBox('code');
-          }}>Manual</button>}
           <span className="clabel citem-idlabel">Product ID</span>
           <output className="cinvno" aria-label="Product ID">{shown ? productCode(shown.product_no) : ''}</output>
         </div>
@@ -394,13 +433,14 @@ export default function ClassicItem() {
         <section className="cbox chead" aria-label="Item Details">
           <span className="ccap">Item Details</span>
           <div className="citem-grid">
-            <label className="clabel" htmlFor="i-hsn">HSN Code</label>
-            <input
-              id="i-hsn" className="cfield" data-box="hsn" inputMode="numeric" autoComplete="off" maxLength={8} disabled={readOnly} value={form.hsn}
-              onChange={(event) => patch({ hsn: event.target.value.replace(/\D/g, ''), hsnOffered: false })}
-            />
-            <label className="clabel" htmlFor="i-gst">GST %</label>
-            <input id="i-gst" className="cfield cnum" data-box="gst" inputMode="decimal" autoComplete="off" maxLength={6} disabled={readOnly} value={form.gst} onChange={(event) => patch({ gst: event.target.value.trim() })} />
+            <div className="citem-tax-line">
+              <label className="clabel" htmlFor="i-hsn">HSN Code</label>
+              <input
+                id="i-hsn" className="cfield" data-box="hsn" inputMode="numeric" autoComplete="off" maxLength={8} disabled={readOnly} value={form.hsn}
+                onChange={(event) => patch({ hsn: event.target.value.replace(/\D/g, ''), hsnOffered: false })}
+              />
+              <ItemGstFields total={form.gst} disabled={readOnly} change={(gst) => patch({ gst })} next={() => focusBox('name')} />
+            </div>
             <label className="clabel" htmlFor="i-name">Description</label>
             <input id="i-name" className="cfield citem-wide" data-box="name" autoComplete="off" maxLength={120} disabled={readOnly} value={form.name} onChange={(event) => patch({ name: event.target.value })} />
             <label className="clabel" htmlFor="i-status">Status</label>
@@ -408,64 +448,49 @@ export default function ClassicItem() {
               <option value="active">ACTIVE</option>
               <option value="off">DE-ACTIVE</option>
             </select>
+            <label className="clabel" htmlFor="item-group">Item Group</label>
+            <select id="item-group" data-box="groupId" className="cfield min-w-0" disabled={readOnly || !!group} value={form.groupId} onChange={(e) => patch({ groupId: e.target.value })}>
+              <option value="">None</option>
+              {form.groupId && !groups.some((group) => group.id === form.groupId) && <option value={form.groupId}>Group unavailable</option>}
+              {groups.map((group) => <option key={group.id} value={group.id}>{group.group_code} · {group.group_name}</option>)}
+            </select>
           </div>
         </section>
 
-        <section className="cbox creg" aria-label="Size and Rate Details">
-          <span className="ccap">Size and Rate Details</span>
-          <div className="citem-size">
-            <span className="clabel">Stud</span>
-            <label className="citem-check citem-stud">
-              <input type="checkbox" data-box="stud" disabled={readOnly || generated} checked={form.isStud} onChange={(event) => setForm((old) => setStud(old, event.target.checked))} /> It is a stud (it has a size)
-            </label>
-            <label className="clabel" htmlFor="i-dia">Dia mm</label>
-            <input id="i-dia" className="cfield cnum" data-box="diameter" inputMode="decimal" autoComplete="off" maxLength={7} disabled={sizeShut || generated} value={form.isStud ? form.diameter : ''} onChange={(event) => patch({ diameter: event.target.value.trim() })} />
-            <label className="clabel" htmlFor="i-len">Length mm</label>
-            <input id="i-len" className="cfield cnum" data-box="length" inputMode="decimal" autoComplete="off" maxLength={8} disabled={sizeShut || generated} value={form.isStud ? form.length : ''} onChange={(event) => patch({ length: event.target.value.trim() })} />
-            <label className="clabel" htmlFor="i-thread">Thread</label>
-            <input id="i-thread" className="cfield" data-box="thread" autoComplete="off" maxLength={80} disabled={sizeShut} value={form.isStud ? form.thread : ''} onChange={(event) => patch({ thread: event.target.value })} />
-            <label className="clabel" htmlFor="i-grade">Grade</label>
-            <input id="i-grade" className="cfield uppercase" data-box="grade" autoComplete="off" maxLength={30} disabled={sizeShut || generated} value={form.isStud ? form.grade : ''} onChange={(event) => patch({ grade: event.target.value })} />
-            <label className="clabel" htmlFor="i-kg">Kg / Piece</label>
-            <input
-              id="i-kg" className="cfield cnum" data-box="kg" inputMode="decimal" autoComplete="off" maxLength={13} disabled={readOnly || (form.isStud && !form.measured)} value={kgShown(form)}
-              onChange={(event) => patch({ kg: event.target.value.trim() })}
-            />
-            <span className="clabel citem-note">{kgNote(form)}</span>
-            <label className="citem-check citem-measured">
-              <input
-                type="checkbox" data-box="measured" data-enter-skip disabled={readOnly || !form.isStud} checked={form.isStud && form.measured}
-                onChange={(event) => {
-                  const on = event.target.checked;
-                  // Ticked: the formula's weight to start from, for the weighed one to be typed over it.
-                  setForm((old) => ({ ...old, measured: on, kg: on && old.kg.trim() === '' ? (formula(old) ?? '') : old.kg }));
-                }}
-              /> Measured weight
-            </label>
+        <section className="cbox creg" aria-label="Rate Details">
+          <span className="ccap">Rate Details</span>
+          <div className="citem-rates">
             <label className="clabel" htmlFor="i-rp">Rate / Piece</label>
             <input id="i-rp" className="cfield cnum" data-box="ratePiece" inputMode="decimal" autoComplete="off" maxLength={14} disabled={readOnly} value={form.ratePiece} onChange={(event) => patch({ ratePiece: event.target.value.trim() })} />
             <label className="clabel" htmlFor="i-rk">Rate / Kg</label>
             <input id="i-rk" className="cfield cnum" data-box="rateKg" inputMode="decimal" autoComplete="off" maxLength={14} disabled={readOnly} value={form.rateKg} onChange={(event) => patch({ rateKg: event.target.value.trim() })} />
-            <output className="citem-calc" aria-label="Weight of 1000 pieces">{thousandLine(form) ?? ''}</output>
           </div>
         </section>
 
-        <StockFields form={form} patch={patch} locked={readOnly} groups={groups} open={() => setGroupDialog({})} onLastKey={onLastKey} />
+        <StockFields form={form} patch={patch} locked={readOnly} onLastKey={onLastKey} />
         <div className="cfoot">
-          {!say && form.isStud && form.diameter && form.length
+          {!say && (form.name.trim() || form.isStud)
             ? <span className="cdelhint citem-preview" title={billPreview(form)}>On bill · {billPreview(form)}</span>
             : <span className="cdelhint">The Product ID is for typing; it never goes on a bill</span>}
           {say ? <span role="status" className="csay">{say}</span> : null}
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} />
+      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={group && mode === 'find' ? ['new'] : []}
+        afterNew={
+          <button type="button" className="cbtn citem-groups" data-alt="g" disabled={busy || modal || (!!group && editing)}
+            title={group ? 'Back to Groups (Alt+G)' : 'Group Master (Alt+G)'} onClick={() => group ? press('exit') : setGroupDialog({})}>
+            <span><u>G</u>roups</span>
+          </button>
+        } />
       <div className="citem-list">
         <div className="cparties-find">
-          <div className="master-tabs">
+          {group ? (
+            <strong className="max-w-[40%] truncate self-center px-3 text-[#003d83]" title={group.group_name}>Items · {group.group_name}</strong>
+          ) : <div className="master-tabs">
             <button type="button" aria-pressed={!groupList} onClick={() => setGroupList(false)}>Items</button>
             <button type="button" aria-pressed={groupList} onClick={() => setGroupList(true)}>Groups</button>
-          </div>
+          </div>}
           {!groupList && <input
             aria-label="Find an item" placeholder="Find an item: ID, code, name or size" data-enter-skip className="cfield" maxLength={60} value={listQuery}
             onChange={(event) => setListQuery(event.target.value)}
@@ -478,7 +503,7 @@ export default function ClassicItem() {
         {groupList ? <div className="citem-scroll">
           <DirectoryGrid columns={groupColumns} rows={groups} cells={groupCells} selected={form.groupId} open={(initial) => setGroupDialog({ initial })} />
           {!groups.length && <div className="bg-white p-2">Use Group (Alt+G) to add a group.</div>}
-        </div> : <ItemMasterList query={listQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />}
+        </div> : <ItemMasterList group={group?.id} query={listQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />}
       </div>
       <ConfirmDialog
         text={question?.text ?? null} onYes={() => question?.yes()}
@@ -498,7 +523,8 @@ export default function ClassicItem() {
  * own code, else its Product ID. Its box finds by ID, code, name or size; Enter there goes to the first
  * item. Double-click or Enter opens one.
  */
-function ItemMasterList({ query, turn, picked, onPick }: {
+function ItemMasterList({ query, turn, picked, onPick, group }: {
+  group: string | undefined;
   query: string;
   /** Raised when an item was saved or deleted. */
   turn: number;
@@ -512,7 +538,7 @@ function ItemMasterList({ query, turn, picked, onPick }: {
   useEffect(() => {
     let left = false;
     const timer = setTimeout(() => {
-      void search(query).then((reply) => {
+      void search(query, 1, group).then((reply) => {
         if (left) return;
         if (!reply.ok) return setSaid(failed(reply));
         setRows(reply.data.rows);
@@ -525,10 +551,10 @@ function ItemMasterList({ query, turn, picked, onPick }: {
       left = true;
       clearTimeout(timer);
     };
-  }, [query, turn]);
+  }, [query, turn, group]);
 
   async function showMore(): Promise<void> {
-    const reply = await search(query, page + 1);
+    const reply = await search(query, page + 1, group);
     if (!reply.ok) return setSaid(failed(reply));
     setRows((old) => [...old, ...reply.data.rows]);
     setPage(page + 1);

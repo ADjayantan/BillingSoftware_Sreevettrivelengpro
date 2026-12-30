@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { Option } from '@/lib/master-search';
+import type { Option, OptionPage } from '@/lib/master-search';
 import { focusNext } from './enter-advance';
 import { useConnection } from './use-connection';
 
@@ -9,7 +9,7 @@ import { useConnection } from './use-connection';
 export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, free = false, disabled = false }: {
   text: string;
   onText: (text: string) => void;
-  search: (query: string) => Promise<Option<T>[]>;
+  search: (query: string) => Promise<Option<T>[] | OptionPage<T>>;
   onPick: (option: Option<T>) => void;
   placeholder?: string;
   autoFocus?: boolean;
@@ -28,12 +28,18 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   const listId = useId();
   const offline = useConnection() === 'offline';
   const [options, setOptions] = useState<Option<T>[]>([]);
+  const [nextPage, setNextPage] = useState<OptionPage<T>['more']>();
+  const [paged, setPaged] = useState(false);
+  const loadingMore = useRef(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const latest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef(false);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); latest.current += 1; }, []);
+  useEffect(() => {
+    if (open && paged && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, listId, open, paged]);
   // A party's code typed exactly: that party is meant, not a new one named like a code.
   const adding = add && text.trim() !== '' && !options.some((option) => option.exact) ? add : undefined;
   const count = options.length + (adding ? 1 : 0);
@@ -42,6 +48,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
     clearTimeout(timer.current);
     const ticket = ++latest.current;
     pending.current = true;
+    setNextPage(undefined);
+    if (paged) setOpen(false);
     timer.current = setTimeout(() => {
       void search(query).then((found) => {
         if (ticket !== latest.current) return; // a newer keystroke already asked
@@ -52,10 +60,28 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   }
 
   /** A loose option is a guess: it is there to choose, but Enter alone does not take it. */
-  function show(found: Option<T>[]): void {
+  function show(result: Option<T>[] | OptionPage<T>): void {
+    const found = Array.isArray(result) ? result : result.options;
+    setPaged(!Array.isArray(result));
+    setNextPage(() => Array.isArray(result) ? undefined : result.more);
+    loadingMore.current = false;
     setOptions(found);
     setActive(found[0]?.loose ? -1 : 0);
     setOpen(true);
+  }
+
+  async function more(advance = false): Promise<void> {
+    if (!nextPage || loadingMore.current || pending.current) return;
+    loadingMore.current = true;
+    const ticket = latest.current;
+    const page = await nextPage();
+    if (ticket !== latest.current) return;
+    loadingMore.current = false;
+    const seen = new Set(options.map((option) => option.key));
+    const added = page.options.filter((option) => !seen.has(option.key));
+    setOptions([...options, ...added]);
+    setNextPage(() => page.more);
+    if (advance && added.length) setActive(options.length);
   }
 
   function pick(option: Option<T>): void {
@@ -79,7 +105,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
     const found = await search(input.value);
     if (ticket !== latest.current) return;
     pending.current = false;
-    const [best] = found;
+    const [best] = Array.isArray(found) ? found : found.options;
     if (best?.loose) return show(found);
     if (!best && adding) return addTyped(input.value);
     setOpen(false);
@@ -93,8 +119,14 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
       event.preventDefault();
       if (!open) return lookUp(picked ? '' : text);
       const next = event.key === 'ArrowDown' ? active + 1 : Math.max(active, 0) - 1;
+      if (next === count && nextPage) return void more(true);
       setActive((next + count) % Math.max(1, count));
     } else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+      if (open && paged && options[active] && !pending.current) {
+        event.preventDefault();
+        pick(options[active]);
+        return;
+      }
       if (text.trim() === '') {
         setOpen(false);
         if (onEmptyEnter?.()) event.preventDefault();
@@ -151,7 +183,10 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         onKeyDown={onKeyDown}
       />
       {open ? (
-        <ul id={listId} role="listbox" aria-label={inputLabel} className="absolute z-20 mt-1 max-h-80 w-full min-w-72 overflow-auto rounded-[3px] border border-line-2 bg-card shadow-[0_14px_30px_-12px_rgb(39_51_63/0.35)]">
+        <ul id={listId} onScroll={(event) => {
+          const box = event.currentTarget;
+          if (box.scrollTop + box.clientHeight >= box.scrollHeight - 60) void more();
+        }} role="listbox" aria-label={inputLabel} className="absolute z-20 mt-1 max-h-80 w-full min-w-72 overflow-auto rounded-[3px] border border-line-2 bg-card shadow-[0_14px_30px_-12px_rgb(39_51_63/0.35)]">
           {options.length === 0 ? <li role="presentation" className="px-3 py-2 text-muted">No match</li> : null}
           {options.map((option, i) => (
             <li
@@ -169,6 +204,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
               {option.detail ? <span className="block text-sm text-muted">{option.detail}</span> : null}
             </li>
           ))}
+          {nextPage ? <li role="presentation" className="cursor-pointer px-3 py-2 font-semibold text-accent"
+            onMouseDown={(event) => { event.preventDefault(); void more(); }}>More items</li> : null}
           {adding ? (
             <li
               id={`${listId}-${options.length}`}

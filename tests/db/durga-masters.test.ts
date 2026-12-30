@@ -61,8 +61,8 @@ describe('migration 020: durga masters', () => {
     expect((await pgError(queryAs(db, ACTORS.anon, 'select 1 from public.pin_codes'))).code).toBe('42501');
   });
 
-  it('stores item groups with 0..9 categories, guards bounds, and blocks deleting a group in use', async () => {
-    const [group] = await queryAs<{ id: string; group_code: string; group_name: string; product_code: number }>(
+  it('keeps old categories, supports typed product codes, and blocks deleting a group in use', async () => {
+    const [group] = await queryAs<{ id: string; group_code: string; group_name: string; product_code: string }>(
       db,
       ACTORS.staff,
       `insert into public.item_groups (group_code, group_name, product_code, hsn_sac, size_length, rate)
@@ -70,7 +70,11 @@ describe('migration 020: durga masters', () => {
        returning id, group_code, group_name, product_code`,
     );
     if (!group) throw new Error('Expected the saved group');
-    expect(group).toMatchObject({ group_code: 'STD', group_name: 'THREADED STUDS', product_code: 2 });
+    expect(group).toMatchObject({ group_code: 'STD', group_name: 'THREADED STUDS', product_code: '2' });
+
+    const [custom] = await queryAs<{ product_code: string }>(db, ACTORS.staff,
+      "insert into public.item_groups (group_code, group_name, product_code) values ('P1','PLASTIC','PL-001') returning product_code");
+    expect(custom?.product_code).toBe('PL-001');
 
     const dupGroup = await pgError(
       queryAs(db, ACTORS.staff, `insert into public.item_groups (group_code, group_name, product_code) values ('STD', 'OTHER', 2)`),
@@ -79,7 +83,7 @@ describe('migration 020: durga masters', () => {
     expect(dupGroup.message).toContain('item_groups_code_key');
 
     expect(
-      (await pgError(queryAs(db, ACTORS.staff, `insert into public.item_groups (group_code, group_name, product_code) values ('BAD', 'BAD CAT', 10)`))).code,
+      (await pgError(queryAs(db, ACTORS.staff, `insert into public.item_groups (group_code, group_name, product_code) values ('BAD', 'BAD CAT', '')`))).code,
     ).toBe('23514');
 
     expect(

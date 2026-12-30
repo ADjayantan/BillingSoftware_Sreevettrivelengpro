@@ -128,7 +128,7 @@ export function composePartyAddress(form: PartyForm): string {
 /** What POST and PUT /api/customers take. An empty box is sent empty (cleared); an empty code asks the database for one. */
 export function partyBody(form: PartyForm): Record<string, unknown> {
   return {
-    name: form.name.trim(), gstin: form.gstin.trim().toUpperCase(), phone: form.phone.trim(), state_code: form.state, is_sez: form.sez,
+    name: form.name.trim(), gstin: form.gstin.replace(/\s+/g, '').toUpperCase(), phone: form.phone.trim(), state_code: form.state, is_sez: form.sez,
     credit_days: Number(form.creditDays), address: composePartyAddress(form), opening_balance: form.opening.trim() || '0', is_active: form.active,
     party_code: form.code.trim().toUpperCase(), mobile: form.mobile.trim(), email: form.email.trim(), contact_person: form.person.trim(),
     street_place: form.address.trim(), post_office: place(form.postOffice), pincode: form.pincode.trim(), taluk: place(form.taluk),
@@ -147,7 +147,7 @@ export function partyProblem(form: PartyForm): { box: PartyBox; say: string } | 
   if (form.name.trim() === '') return { box: 'name', say: PARTY_SAY.enterName };
   if (form.pincode.trim() && !/^[1-9]\d{5}$/.test(form.pincode.trim())) return { box: 'pincode', say: 'Enter a 6-digit PIN code' };
   if (composePartyAddress(form).length > 500) return { box: 'address', say: 'Shorten the full address to 500 characters' };
-  const gstin = form.gstin.trim().toUpperCase();
+  const gstin = form.gstin.replace(/\s+/g, '').toUpperCase();
   if (gstin !== '') {
     if (!isValidGstin(gstin)) return { box: 'gstin', say: 'This GSTIN is not valid: check each character' };
     if (!gstin.startsWith(form.state)) return { box: 'state', say: 'The state does not match the first two digits of the GSTIN' };

@@ -1,5 +1,5 @@
 /**
- * Durga's Customer Order (specs/durga-order-plan.md, task 4): her words, the Tax Details box, the checks
+ * Durga's Purchase Order (specs/durga-order-plan.md, task 4): her words, the Tax Details box, the checks
  * before Save, what goes to the cloud and what Find opens. The checks are written out here, as client
  * screens import only the types of the Zod schemas; the route has the last word. Every figure is
  * order-draft.ts's, as on the server. Pure.
@@ -23,14 +23,14 @@ export const ORDER_SAY = {
   checkTax: 'Check Tax Details Before Update this Entry. Click Tax Button',
   noTax: 'Tax Details not Entered. Click Tax Button',
   saveAsk: SAY.saveAsk,
-  saved: 'Customer Order Saved successfully',
-  notSaved: 'Customer Order Not Saved',
+  saved: 'Purchase Order Saved successfully',
+  notSaved: 'Purchase Order Not Saved',
   updateAsk: SAY.updateAsk,
-  modified: 'Customer Order Modified successfully',
-  notModified: 'Customer Order Not Modified',
+  modified: 'Purchase Order Modified successfully',
+  notModified: 'Purchase Order Not Modified',
   deleteAsk: 'Are you Sure Delete This Entry',
-  deleted: 'Customer Order Deleted successfully',
-  notDeleted: 'Customer Order Not Deleted',
+  deleted: 'Purchase Order Deleted successfully',
+  notDeleted: 'Purchase Order Not Deleted',
   // StudFlow's own.
   party: 'Choose the party',
   date: 'Enter the Order Date',
@@ -43,14 +43,14 @@ export const ORDER_SAY = {
   tooSmall: 'The order must come to more than 0',
   finishLine: 'Press Update or Delete for the item first',
   // Orders are kept in the cloud, not on this PC.
-  needsInternet: 'Customer Order needs the internet',
+  needsInternet: 'Purchase Order needs the internet',
   notYet: 'This party is not in the cloud yet. Wait until the internet is back',
   notFound: 'No order has this number',
   noOrders: 'No order found',
   clearAsk: 'Clear this order? It has not been saved.',
 } as const satisfies EntryWords & Record<string, string>;
 
-/** "Customer Order Saved successfully. Order No. 0007" */
+/** "Purchase Order Saved successfully. Order No. 0007" */
 export const saidOrder = (words: string, orderNo: string, today: string): string => `${words}. Order No. ${shortBillNo(orderNo, today)}`;
 
 /** The boxes of Tax Details a person types into. */

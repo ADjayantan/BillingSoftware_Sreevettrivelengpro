@@ -1,7 +1,7 @@
 // What a product is called, how it is found, and what may be saved as one. Pure.
 import { describe, expect, it } from 'vitest';
 import { weightForPieces, wholePiecesForWeight } from '@/lib/billing-math';
-import { makeStudCode } from '@/lib/stud-code';
+import { validItemCode } from '@/lib/stud-code';
 import { pickStud, blankLine } from '@/lib/bill-form';
 import * as p from '@/lib/products';
 import { studItemInput, type StudItem } from '@/lib/schemas/masters';
@@ -151,13 +151,9 @@ describe('the weight of a product without a size', () => {
 });
 
 describe('shop item codes', () => {
-  const options = { next: 'B', metals: [{ grade: 'MS', letter: 'A', serial: 2 }] };
-  it('previews the next metal or serial with length before diameter', () => {
-    expect(makeStudCode(options,'ms','200.00','16.000')).toBe('A|200X16|002');
-    expect(makeStudCode(options,'SS 304','150','12')).toBe('B|150X12|001');
-    expect(makeStudCode(options,'SS 304','0','12')).toBeNull();
-    expect(makeStudCode(options,'MS','150','12.')).toBeNull();
-    expect(makeStudCode(options,'MS','150','201')).toBeNull();
+  it('keeps both existing manual formats and the 40-character limit', () => {
+    for (const code of ['APPAS-01', 'A|150X12|001', 'AB|12.5X1.25|0042', 'M12/150', 'A'.repeat(40)]) expect(validItemCode(code)).toBe(true);
+    for (const code of ['', 'A B', 'A@B', 'PLASTIC|BUSH|7', 'A|150X12|9', '|', 'A'.repeat(41), 'A'.repeat(35) + '|1X1|001']) expect(validItemCode(code)).toBe(false);
   });
   it('copies a complete description into the invoice without repeating existing details', () => {
     const chosen = { ...stud, sku_code: 'A|45X8|001', name: 'Pump stud' };

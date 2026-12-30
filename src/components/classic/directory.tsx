@@ -44,10 +44,11 @@ interface DirectoryProps<T, F> extends Pick<GridProps<T>, 'columns' | 'cells'> {
   same: (form: F, row: T) => boolean;
   problem: (form: F) => { box: string; say: string } | null;
   body: (form: F) => unknown;
-  fields: (form: F, change: (patch: Partial<F>) => void, locked: boolean) => ReactNode;
+  fields: (form: F, change: (patch: Partial<F>) => void, locked: boolean, rows: readonly T[]) => ReactNode;
   words: { added: string; modified: string; deleted: string; notModified: string; deleteAsk: string; clearAsk: string; saveAsk: string; needsInternet: string; inUse?: string };
   exit: () => void;
   print?: () => void;
+  savedAction?: { label: string; run: (row: T) => void } | undefined;
   initial?: T | undefined;
   match?: (row: T, query: string) => boolean;
   onChange?: (saved: T | null, id: string) => void;
@@ -153,11 +154,11 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
       <div className="cinv-left">
         <section className="cbox chead">
           <h2 className="ccap">{title}</h2>
-          <div className="cpm-grid">{props.fields(form, (patch) => setForm((old) => ({ ...old, ...patch })), mode === 'find' || frozen)}</div>
+          <div className="cpm-grid">{props.fields(form, (patch) => setForm((old) => ({ ...old, ...patch })), mode === 'find' || frozen, rows)}</div>
         </section>
         <div className="csay min-h-6" role="status">{said}</div>
       </div>
-      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : []} />
+      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : props.savedAction && mode === 'find' ? ['new'] : []} />
       <div className="citem-list">
         <div className="cparties-find flex items-center gap-3">
           <input className="cfield" data-find data-enter-skip aria-label={'Search ' + title} placeholder="Search" maxLength={print ? 60 : 40}
@@ -169,6 +170,10 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
               if (found) open(found);
             }} />
           <span>Double-click or press Enter to open</span>
+          {props.savedAction && saved && !editing && (
+            <button type="button" className="cdialog-btn ml-auto" data-saved-action disabled={frozen}
+              onClick={() => props.savedAction?.run(saved)}>{props.savedAction.label}</button>
+          )}
         </div>
         <div className="citem-scroll">
           <DirectoryGrid rows={rows} columns={props.columns} cells={props.cells} selected={saved?.id} open={open} />

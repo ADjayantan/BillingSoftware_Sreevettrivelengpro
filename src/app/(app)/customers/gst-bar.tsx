@@ -8,7 +8,7 @@ import { GST_SAY } from '@/lib/gst-check';
 
 /**
  * Verify, then Add over Durga's Party Master (specs/gst-verify.md): Verify checks a GST No (Enter in the box,
- * or Alt+V); Add saves the checked business as a party if wanted (Alt+A).
+ * or Alt+V); Add fills the editable party form (Alt+A).
  */
 export function GstBar({ gstin, onGstin, onVerify, onAdd, canAdd, busy, say }: {
   gstin: string;

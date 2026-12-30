@@ -62,6 +62,30 @@ const lastTen = (phone: string | null): string | null => {
   return digits.length >= 10 ? digits.slice(-10) : null;
 };
 
+interface PartyIdentity {
+  name: string;
+  phone: string | null;
+  mobile?: string | null | undefined;
+  address?: string | null | undefined;
+}
+
+const addressKey = (text?: string | null) => (text ?? '').normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+
+/** Compare both phone fields and full addresses in Party Master, including inactive customers. */
+export function partyMatches<T extends PartyIdentity & { id: string }>(
+  typed: PartyIdentity, known: readonly T[], different: readonly string[],
+): T[] {
+  const name = nameKey(typed.name);
+  const address = addressKey(typed.address);
+  const numbers = [lastTen(typed.phone), lastTen(typed.mobile ?? null)].filter((v): v is string => v !== null);
+  const skip = new Set(different);
+  return known.filter((one) => !skip.has(one.id) && (
+    soundsAlike(name, nameKey(one.name))
+    || (address !== '' && address === addressKey(one.address))
+    || [lastTen(one.phone), lastTen(one.mobile ?? null)].some((n) => n !== null && numbers.includes(n))
+  ));
+}
+
 /** Who the owner should look at before this becomes a new customer. `different`: ids already ruled out. */
 export function lookAlikes<T extends { id: string; name: string; phone: string | null }>(
   typed: { name: string; phone: string | null },

@@ -1744,6 +1744,31 @@ body {
   .crpt-btns-plain .crpt-btn {
     @apply border-[#adadad] bg-[#e1e1e1] font-normal text-black;
   }
+  .master-results {
+    @apply grid min-h-0 flex-1 gap-2;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 5.5rem;
+  }
+  .master-search {
+    @apply col-span-2 flex items-center gap-2 border border-[#b4bcc7] bg-[#f3f7fc] px-3 py-1.5 text-sm;
+  }
+  .master-search .cfield { min-width: 0; flex: 1 1 15rem; max-width: 31rem; }
+  .master-search #report-group { flex: 0 1 17rem; }
+  .master-search label, .master-search span, .master-search strong { white-space: nowrap; }
+  .master-search button, .master-letters button {
+    @apply border border-[#a6b7cc] bg-white text-[#143d65] disabled:cursor-default disabled:border-[#cdd5df] disabled:bg-[#edf1f6] disabled:text-[#778395];
+  }
+  .master-search button { @apply px-3 py-1; }
+  .master-search span { @apply pl-2 tabular-nums; }
+  .master-search strong { @apply ml-auto font-semibold text-[#183d67]; }
+  .master-letters {
+    @apply grid min-h-0 gap-0.5 overflow-y-auto;
+    grid-auto-flow: column;
+    grid-template: repeat(14, minmax(26px, 1fr)) / repeat(2, minmax(0, 1fr));
+  }
+  .master-letters button { @apply text-sm font-semibold; }
+  .master-letters button:enabled:hover, .master-search button:enabled:hover { background: #d8eaff; }
+  .master-letters button[aria-pressed='true']:enabled { @apply border-[#0055a1] bg-[#0055a1] text-white; }
+  .master-results button:focus-visible { outline: 2px solid #9d4200; outline-offset: -2px; }
   .crpt-view {
     @apply flex min-h-0 flex-1 flex-col border border-[#8f8f8f] bg-[#f0f0f0];
   }
@@ -1762,6 +1787,10 @@ body {
     display: block;
     width: 100%;
     height: auto;
+  }
+  @media screen {
+    /* Use the space beside the alphabet for readable text. Printed pages stay A4. */
+    .master-results .crpt-pages .sheet { width: min(100%, 76rem); }
   }
   /* Print (Alt+P): only the pages, one sheet a page, none of the frame. The screen's @page rule gives
      A4 and no margin; the drawing has its own. */

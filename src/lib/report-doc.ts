@@ -14,6 +14,8 @@ export interface ReportColumn {
 }
 
 export interface ReportRow {
+  /** Item Master only. The group is a filter, not a printed column. */
+  itemGroup?: string | null;
   /** One text per column. A group's heading and a note have one, across the whole row. */
   cells: readonly string[];
   /**
@@ -26,6 +28,7 @@ export interface ReportRow {
 }
 
 export interface ReportDoc {
+  itemGroups?: readonly { id: string; label: string }[];
   title: string;
   company: { name: string; address: string | null };
   /** What was asked for, as in 'INVOICE DATE From 01/12/2026 To 07/12/2026'. */

@@ -26,7 +26,7 @@ describe('the menu', () => {
     const classic = CLASSIC_MENU.flatMap(menuLinks).map(({ href }) => pageOf(href));
     const reached = new Set([...entries.map(({ href }) => pageOf(href)), ...classic, pageOf('/find'), pageOf('/more')]);
     const places = files('src/app/(app)').filter((file) => file.endsWith('/page.tsx') && !file.includes('['));
-    expect(places.filter((file) => !reached.has(file)).sort()).toEqual(['/job-work', '/pin-codes', '/rate-master', '/reports/pin-code'].map(pageOf).sort());
+    expect(places.filter((file) => !reached.has(file)).sort()).toEqual(['/job-work', '/pin-codes', '/rate-master', '/rates', '/reports/pin-code'].map(pageOf).sort());
     expect(classic).not.toContain(pageOf('/reports/pin-code'));
     expect(classic).toContain(pageOf('/orders'));
   });

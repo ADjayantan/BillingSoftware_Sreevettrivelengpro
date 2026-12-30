@@ -78,7 +78,7 @@ check(drawnTop === 'Master - Report|Transaction - Reports', `menus drawn with th
 await picture('home-1536');
 const visibleMenu = () => page.run(`[...document.querySelectorAll('.classic-bar > details[open] .cm-item')].map(a => a.innerText).join('|')`);
 await alt('m');
-check((await visibleMenu()) === 'Item Master|Groups|Party Master|Metal Rates|Company', 'Master keeps Groups and Metal Rates without Pin Code Master or Rate Master');
+check((await visibleMenu()) === 'Item Master|Groups|Party Master|Company', 'Master keeps Groups without the rate or pin-code menus');
 await picture('shop-masters-1536');
 await press('Escape', 'Escape', 27);
 await alt('r');

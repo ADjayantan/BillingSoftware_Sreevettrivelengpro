@@ -34,7 +34,6 @@ export const CLASSIC_MENU: readonly ClassicMenu[] = [
       { label: 'Item Master', key: 'I', href: '/stud-master' },
       { label: 'Groups', key: 'G', href: '/item-groups' },
       { label: 'Party Master', key: 'P', href: '/customers' },
-      { label: 'Metal Rates', key: 'T', href: '/rates' },
       { label: 'Company', key: 'O', href: '/company' },
     ],
   },

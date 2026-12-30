@@ -30,7 +30,7 @@ describe('the Classic menu bar', () => {
 
   it("shows only the masters used by the shop", () => {
     expect(shape(CLASSIC_MENU[0]?.items)).toEqual([
-      ['Item Master', 'I', '/stud-master'], ['Groups', 'G', '/item-groups'], ['Party Master', 'P', '/customers'], ['Metal Rates', 'T', '/rates'], ['Company', 'O', '/company'],
+      ['Item Master', 'I', '/stud-master'], ['Groups', 'G', '/item-groups'], ['Party Master', 'P', '/customers'], ['Company', 'O', '/company'],
     ]);
   });
 

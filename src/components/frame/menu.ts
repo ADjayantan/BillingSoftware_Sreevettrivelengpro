@@ -31,7 +31,6 @@ export const MENU: readonly MenuGroup[] = [
       { href: '/dispatch', label: 'Send goods', icon: 'truck' },
       { href: '/dc-print', label: 'DC Print', icon: 'print' },
       { href: '/orders', label: 'Purchase Order', icon: 'edit' },
-      { href: '/rates', label: 'Metal rates', icon: 'trend' },
     ],
   },
   {

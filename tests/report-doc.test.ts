@@ -329,27 +329,29 @@ describe('Payment Register, Invoice Wise', () => {
 });
 
 describe('the master reports', () => {
-  it('Party Master: every party in the order given, DE-ACTIVE marked, the opening balances added', () => {
+  it('Party Master: every party in the order given, DE-ACTIVE marked, GST and contact details', () => {
     const doc = partyMaster({ head, parties: [A, K, M] });
     expect(doc.title).toBe('PARTY MASTER REPORT');
-    expect(heads(doc)).toEqual(['S.No', 'Code', 'Party Name', 'Address', 'Mobile', 'GST No', 'Opening']);
+    expect(heads(doc)).toEqual(['S.No', 'Party Code', 'Party Name', 'GST No', 'Address', 'Phone']);
     expect(plain(doc).map((row) => row.cells)).toEqual([
-      ['1', 'A001', 'ANNAI STEELS', '1, Practice Road, Coimbatore', '98765 00000', '', '10,000.00'],
-      ['2', 'K001', 'KAVIN FORGE', '1, Practice Road, Coimbatore', '04222000000', '33AAAAA0000A1Z5', '0.00'],
-      ['3', 'M001', 'MURUGAN BOLTS (DE-ACTIVE)', '1, Practice Road, Coimbatore', '98765 00000', '', '0.00'],
+      ['1', 'A001', 'ANNAI STEELS', '', '1, Practice Road, Coimbatore', '98765 00000'],
+      ['2', 'K001', 'KAVIN FORGE', '33AAAAA0000A1Z5', '1, Practice Road, Coimbatore', '04222000000'],
+      ['3', 'M001', 'MURUGAN BOLTS (DE-ACTIVE)', '', '1, Practice Road, Coimbatore', '98765 00000'],
     ]);
-    expect(toned(doc).at(-1)).toEqual(['grand', '', '', 'Grand Total', '', '', '', '10,000.00']);
+    expect(doc.rows.every((row) => !row.tone)).toBe(true);
     expect(doc.notes).toEqual(['Parties: 3']);
+    const both = partyMaster({ head, parties: [{ ...K, mobile: A.mobile }, { ...A, phone: A.mobile }] });
+    expect(both.rows.map((row) => row.cells[5])).toEqual(['04222000000 / 98765 00000', '98765 00000']);
   });
 
   it('Item Master: every product in the order given, in capitals, DE-ACTIVE marked', () => {
-    const doc = itemMaster({ head, products: [{ ...P1, location: 'BAY 2' }, P2, P3] });
+    const doc = itemMaster({ head, products: [{ ...P1, opening_stock: '12.500', stock_unit: 'KGS' }, { ...P2, opening_stock: '0.000', stock_unit: 'NOS' }, P3] });
     expect(doc.title).toBe('ITEM MASTER REPORT');
-    expect(heads(doc)).toEqual(['S.No', 'Item Code', 'Description', 'HSN', 'GST %', 'Unit Wt (kg)', 'Rate / Piece', 'Rate / Kg', 'Location']);
+    expect(heads(doc)).toEqual(['Item Code', 'Description', 'Stock']);
     expect(doc.rows.map((row) => row.cells)).toEqual([
-      ['1', 'M10-50', 'STUD M10-50 · M10 × 50 MM · EN8 · METRIC', '7318', '18', '0.030826', '10.00', '', 'BAY 2'],
-      ['2', 'P0002', 'M12 STUD 80', '7318', '18', '0.071023', '', '76.00', ''],
-      ['3', 'P0003', 'THREADING CHARGES (DE-ACTIVE)', '998898', '18', '', '6.00', '', ''],
+      ['M10-50', 'STUD M10-50 · M10 × 50 MM · EN8 · METRIC', '12.5 KGS'],
+      ['P0002', 'M12 STUD 80', '0 NOS'],
+      ['P0003', 'THREADING CHARGES (DE-ACTIVE)', '—'],
     ]);
     expect(doc.notes).toEqual(['Items: 3']);
   });

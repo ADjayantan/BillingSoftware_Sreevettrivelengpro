@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ApiError } from '@/lib/api/http';
-import { getCompany } from '@/lib/data';
+import { getCompany, listItemGroups } from '@/lib/data';
 import { financialYear } from '@/lib/india';
 import { CHARGE_LINES } from '@/lib/print-documents';
 import * as read from '@/lib/report-data';
@@ -268,11 +268,13 @@ async function rangeReport(db: SupabaseClient, name: ReportName, form: RangeForm
       return pinMaster(head(scope), rows);
     }
     case 'item-master': {
-      const products = productsBy(await read.products(db), option.list);
+      const [items, groups] = await Promise.all([read.products(db), listItemGroups(db)]);
+      const products = productsBy(items, option.list);
       const { rows, scope } = option.list === 'locations'
         ? placeRange(name, form, option, products, (p) => p.location ?? '')
         : fromTo(name, form, option, products, itemChoice);
-      return itemMaster({ head: head(scope), products: rows });
+      const doc = itemMaster({ head: head(scope), products: rows, byLocation: option.list === 'locations' });
+      return { ...doc, itemGroups: groups.map((g) => ({ id: g.id, label: `${g.group_code} - ${g.group_name}` })) };
     }
     case 'payment-pending':
     case 'payment-invoice':

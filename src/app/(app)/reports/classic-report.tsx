@@ -9,6 +9,7 @@ import { istDate } from '@/lib/india';
 import { durgaDate, type ReportDoc } from '@/lib/report-doc';
 import { chooseFor, formProblem, listOf, reportPath, startForm, withChoices, type InvoiceForm, type PendingForm, type RangeForm, type ReportForm } from '@/lib/report-form';
 import { BILL_KINDS, REPORT_SAY, REPORTS, SELECTIONS, type Choice, type ListName, type ReportName } from '@/lib/report-words';
+import { MasterResults } from './master-results';
 import { ReportPages } from './report-pages';
 
 /** Exactly one page rule while a report screen is open: A4, no margin; the drawing has its own. */
@@ -81,10 +82,12 @@ export default function ClassicReport({ name }: { name: ReportName }) {
   const [shownAt, setShownAt] = useState<string | null>(null);
   /** Raised for each report shown, so its window starts again at the first page. */
   const [shown, setShown] = useState(0);
+  const [itemGroup, setItemGroup] = useState('');
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Print pressed for a report not shown yet: it prints once its pages are drawn. */
   const printing = useRef(false);
+  const request = useRef(0);
   const asking = useRef(new Set<ListName>());
 
   const list = listFor(name, form);
@@ -149,23 +152,36 @@ export default function ClassicReport({ name }: { name: ReportName }) {
     return asked;
   };
 
-  const show = async (thenPrint: boolean): Promise<void> => {
-    const asked = await ready();
-    if (!asked) return;
-    const path = reportPath(name, asked);
-    setBusy(true);
-    setSay(null);
+  const readReport = async (path: string, id: number, thenPrint: boolean): Promise<void> => {
     const reply = await api<{ doc: ReportDoc }>(path);
+    if (request.current !== id) return;
     setBusy(false);
     if (!reply.ok) {
       setSay(failed(reply));
       return;
     }
+    setSay(null);
     printing.current = thenPrint;
     setDoc(reply.data.doc);
     setShownAt(path);
     setShown((count) => count + 1);
   };
+
+  const show = async (thenPrint: boolean): Promise<void> => {
+    const id = ++request.current;
+    const asked = await ready();
+    if (!asked || request.current !== id) return;
+    setBusy(true);
+    setSay(null);
+    await readReport(reportPath(name, asked), id, thenPrint);
+  };
+
+  // Make the two directories searchable as soon as their range is known.
+  const master = name === 'item-master' || name === 'party-master';
+  const masterPath = master && !formProblem(name, filled, choices ?? []) ? reportPath(name, filled) : null;
+  useEffect(() => {
+    if (masterPath) void readReport(masterPath, ++request.current, false);
+  }, [masterPath]);
 
   const pdf = async (): Promise<void> => {
     const asked = await ready();
@@ -337,7 +353,11 @@ export default function ClassicReport({ name }: { name: ReportName }) {
           </div>
         </div>
       </div>
-      <ReportPages key={shown} doc={doc} busy={busy} say={say} />
+      {master && filled.kind === 'range' ? (
+        <MasterResults key={masterPath ?? filled.for} name={name} reportFor={filled.for} shown={shown} group={itemGroup} selectGroup={setItemGroup}
+          doc={masterPath && masterPath === shownAt ? doc : null} busy={busy || (!!masterPath && shownAt !== masterPath && !say)}
+          say={say ?? (choices?.length === 0 ? REPORT_SAY.none : choices && !masterPath ? formProblem(name, filled, choices) : null)} />
+      ) : <ReportPages key={shown} doc={doc} busy={busy} say={say} />}
     </form>
   );
 }

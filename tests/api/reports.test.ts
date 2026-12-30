@@ -340,15 +340,17 @@ describe('the master reports', () => {
   it('Party Master by PARTY CODE and by MOBILE NO, Item Master by ITEM CODE', async () => {
     const codes = await choices('parties-code');
     const doc = await report('party-master', { kind: 'range', for: 'PARTY CODE', from: codes[0]!.id, to: codes.at(-1)!.id });
-    expect(doc.rows.slice(0, -1).map((row) => row.cells[1])).toEqual(['A001', 'B001', 'K001', 'M001', 'S001']);
-    expect(paise(grand(doc)[6])).toBe(await dbPaise('select sum(opening_balance)::text as sum from public.customers'));
+    expect(doc.rows.map((row) => row.cells[1])).toEqual(['A001', 'B001', 'K001', 'M001', 'S001']);
+    expect(doc.columns.map((col) => col.head)).toEqual(['S.No', 'Party Code', 'Party Name', 'GST No', 'Address', 'Phone']);
     const mobiles = await report('party-master', { kind: 'range', for: 'MOBILE NO', from: '', to: '' });
-    expect(mobiles.rows.slice(0, -1).map((row) => row.cells[2])).toEqual(['Annai Steels']);
+    expect(mobiles.rows.map((row) => row.cells[2])).toEqual(['Annai Steels']);
     expect(mobiles.scope).toBe('Every party with a MOBILE NO');
 
     const items = await choices('items-code');
+    await db.exec('update public.stud_items set opening_stock = 12.125, stock_unit = \'KGS\'');
     const products = await report('item-master', { kind: 'range', for: 'ITEM CODE', from: items[0]!.id, to: items.at(-1)!.id });
-    expect(products.rows.map((row) => row.cells[1])).toEqual(['M12X150-EN8']);
+    expect(products.rows.map((row) => row.cells[0])).toEqual(['M12X150-EN8']);
+    expect(products.rows[0]?.cells[2]).toBe('12.125 KGS');
   });
 });
 

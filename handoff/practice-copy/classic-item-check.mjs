@@ -111,7 +111,7 @@ const copyIs = async (id, wanted, ms = 10000) => {
 };
 const START = ['New', 'Groups', 'Find', 'Cancel', 'Exit'];
 const NEW = ['Groups', 'Save', 'Cancel', 'Exit'];
-const FOUND = ['Groups', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Groups', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Groups', 'Update', 'Cancel', 'Exit'];
 const SAVE_ASK = 'Are you Sure To Save this Entry';
 
@@ -177,6 +177,15 @@ try {
   check(eq(billedRow && { ...billedRow, chosen: false }, { code: idOf(billed.product_no), name: 'MS STUD M10 × 80 MM', hsn: '7318', gst: '18', piece: '', kg: '96.00', off: false, chosen: false }), `an item without its own code shows its ID; the description in capitals: ${JSON.stringify(billedRow)}`);
   await picture('item-start-1366');
 
+  // A click on an already blank screen must visibly start a new item.
+  const clickNew = () => mouse('.citem > .cbtns button:first-child');
+  await clickNew();
+  check(eq(await working(), NEW) && (await at()) === 'code' && (await said()).includes('Enter Item Code'), 'New opens a blank entry ready for typing');
+  await picture('item-new-ready-1366');
+  await alt('c');
+  check(!(await question()) && eq(await working(), START), 'Cancel on an untouched new entry needs no discard confirmation');
+  await clickNew();
+
   // ---- A stud with the keyboard alone
   await type('ms-m12-75');
   check((await value('code')) === 'MS-M12-75', 'Item Code writes capitals');
@@ -229,10 +238,10 @@ try {
   check(await until(`document.querySelector('.citem-list tr[aria-selected="true"]')?.cells[0].textContent === 'MS-M12-75'`), 'the list shows it, chosen');
   check(await copyIs(stud.id, true), 'and this PC\'s copy has it, for a bill made without the cloud');
 
-  // ---- Alt+N is a new item on this page, never a jump to a new bill
-  await alt('n');
-  check(await until(`location.pathname === '/stud-master' && document.querySelector('.citem [data-box="code"]')?.value === '' && document.activeElement?.dataset.box === 'code'`), 'Alt+N: an empty item, on this page');
-  check(eq(await working(), START) && (await productId()) === '', 'Start again, no Product ID');
+  // ---- The next item must work with the mouse alone after saving.
+  await clickNew();
+  check(await until(`location.pathname === '/stud-master' && document.querySelector('#i-code:not(:disabled)')?.value === '' && document.activeElement?.dataset.box === 'code'`), 'New after Save unlocks and focuses the code');
+  check(eq(await working(), NEW) && (await productId()) === '' && (await value('name')) === '', 'fresh entry, no previous name or Product ID');
 
   // ---- An item without a size: its description is needed
   await enter();
@@ -325,6 +334,8 @@ try {
   check((await at()) === 'alt-e', 'the cursor waits on Edit');
   check((await value('ratePiece')) === '4.50' && (await value('rateKg')) === '68.00', `its rates as Durga shows them: ${await value('ratePiece')} and ${await value('rateKg')}`);
   check(eq(await working(), FOUND), `Found: ${(await working()).join(', ')}`);
+  await clickNew();
+  check((await at()) === 'code' && (await value('code')) === '' && (await productId()) === '' && eq(await working(), NEW), 'New after Find clears the selected item');
   await alt('c');
   check(await until(`document.querySelector('.citem output.cinvno')?.textContent === ''`) && eq(await working(), START), 'Cancel: Start');
   await alt('f');

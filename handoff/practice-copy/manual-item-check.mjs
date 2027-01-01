@@ -12,7 +12,16 @@ const save = async (root) => {
   await yes();
 };
 await k.walk(async () => {
+  const newGroup = async () => {
+    await mouse('.group-popup [data-alt="n"]');
+    check(await until(`document.activeElement?.id === 'group-code' && document.querySelector('#group-code').value === ''
+      && document.querySelector('#group-name').value === '' && document.querySelector('.group-popup .ccap').textContent === 'New Group'
+      && document.querySelector('.group-popup [data-alt="s"]:enabled') !== null`), 'New Group focuses a fresh unlocked entry with Save enabled');
+  };
   await page.go(APP+'/item-groups', "document.querySelector('#group-code')");
+  await newGroup();
+  await mouse('.group-popup [data-alt="c"]');
+  check(await until("!!document.querySelector('.group-popup [data-alt=\"n\"]') && !document.querySelector('dialog[aria-label=\"Question\"][open]')"), 'cancel a blank group without a discard question');
   check(await page.run(`['size', 'rate'].every(field => {
     const input = document.querySelector('#group-' + field);
     return !input.required && input.closest('label').textContent.includes('Optional');
@@ -20,7 +29,7 @@ await k.walk(async () => {
   await fill('.group-popup',{code:'METAL',name:'Metal parts',productCode:'2',hsn:'7318',size:'150',rate:'1.5'});
   await save('.group-popup');
   check(await until("document.querySelector('.group-popup .csay')?.textContent.includes('Created')"),'create an owner-named metal group');
-  await mouse('.group-popup [data-alt="n"]');
+  await newGroup();
   await fill('.group-popup',{code:'PLAST',name:'Plastic parts',productCode:'pl-001',hsn:'3926'});
   await save('.group-popup');
   check(await until("document.querySelector('.group-popup .csay')?.textContent.includes('Created')"),'create an owner-named plastic group');
@@ -61,11 +70,18 @@ await k.walk(async () => {
   check(await page.run("Array.from(document.querySelectorAll('.citem > .cbtns button'),b=>b.textContent).slice(0,4).join(',') === 'New,Groups,Find,Edit' && !document.querySelector('.citem-top button')"),'Groups is in the action column after New');
   await mouse('.citem > .cbtns .citem-groups');
   await until("document.querySelector('#group-code')");
+  await newGroup();
+  await fill('.group-popup',{code:'ZINC',name:'Zinc parts',productCode:'ZN-01'});
+  await save('.group-popup');
+  check(await until("document.querySelector('.group-popup .csay')?.textContent.includes('Created')"),'first group saved from Item Master without size or rate');
+  await newGroup();
+  await picture('group-new-ready');
   await fill('.group-popup',{code:'SS',name:'Stainless steel',productCode:'2',hsn:'7318'});
   await save('.group-popup');
   check(await until("document.querySelector('.group-popup [data-saved-action]')"), 'create SS via the right-side Groups button');
   await mouse('.group-popup [data-saved-action]');
   const steel=(await api('/api/item-groups')).data.rows.find(row=>row.group_code==='SS');
+  check(steel && (await api('/api/item-groups?q=ZINC')).data.rows.some(row => row.group_code === 'ZINC' && row.product_code === 'ZN-01' && row.id !== steel.id), 'the second save keeps both groups distinct');
   await until("document.querySelector('#item-group')?.value === "+JSON.stringify(steel.id));
   for (const [code,name] of [['SS-001','Stainless washer'],['SS-002','Stainless nut'],['SS-003','Stainless bolt']]) {
     if (code !== 'SS-001') await mouse('.citem [data-alt="n"]');
@@ -89,7 +105,7 @@ await k.walk(async () => {
   check(await page.run(`!document.querySelector('#i-grade, #i-thread, #i-dia, #i-len, #i-kg, [data-box="stud"], [data-box="measured"], .citem-calc')`),'no size or weight controls');
   await fill('.citem',{ratePiece:'1.50'});
   await mouse('.citem-groups');
-  await until("document.querySelectorAll('.group-popup tbody tr').length === 3");
+  await until("document.querySelectorAll('.group-popup tbody tr').length === 4");
   await mouse('.group-popup tbody tr',2);
   await mouse('.group-popup [data-saved-action]');
   check(await until("document.querySelector('#item-group')?.value === "+JSON.stringify(metal.id)+" && document.querySelector('#i-code').value === 'A|150X12|009'"), 'use the saved group without losing the typed code');

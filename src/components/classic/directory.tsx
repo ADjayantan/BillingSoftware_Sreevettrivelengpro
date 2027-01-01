@@ -37,6 +37,7 @@ export function DirectoryGrid<T extends { id: string }>({ rows, selected, column
 
 interface DirectoryProps<T, F> extends Pick<GridProps<T>, 'columns' | 'cells'> {
   title: string;
+  newEntry?: { title: string; hint: string };
   path: string;
   blank: () => F;
   empty: (form: F) => boolean;
@@ -61,6 +62,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
   const [form, setForm] = useState(() => initial ? from(initial) : blank());
   const [saved, setSaved] = useState<T | null>(initial ?? null);
   const [editing, setEditing] = useState(false);
+  const [explicitNew, setExplicitNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [question, ask] = useState<{ text: string; yes: () => void } | null>(null);
   const [said, say] = useState('');
@@ -68,7 +70,8 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
   const [turn, refresh] = useState(0);
   const [list, setList] = useState<PageRows<T> & { key: string; page: number }>({ key: '', rows: [], page: 0 });
   const key = JSON.stringify([query, turn]);
-  const mode: EntryMode = saved ? editing ? 'edit' : 'find' : props.empty(form) ? 'start' : 'new';
+  const empty = props.empty(form);
+  const mode: EntryMode = saved ? editing ? 'edit' : 'find' : empty && !explicitNew ? 'start' : 'new';
   const focus = (selector = '[data-box]') => focusLater(() => page.current?.querySelector<HTMLElement>(selector));
   const frozen = busy || !!question;
 
@@ -92,7 +95,8 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
     setBusy(false);
   }
 
-  function show(row: T | null, message = '') {
+  function show(row: T | null, message = '', startNew = false) {
+    setExplicitNew(startNew && !!props.newEntry);
     setSaved(row);
     setEditing(false);
     setForm(row ? from(row) : blank());
@@ -102,7 +106,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
 
   function leave(then: () => void) {
     if (frozen) return;
-    if (mode === 'new' || (editing && saved && !props.same(form, saved))) ask({ text: words.clearAsk, yes: then });
+    if ((mode === 'new' && !empty) || (editing && saved && !props.same(form, saved))) ask({ text: words.clearAsk, yes: then });
     else then();
   }
 
@@ -129,7 +133,10 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
     if (button === 'exit') leave(props.exit);
     if (button === 'print' && print) leave(print);
     if (button === 'find') focus('[data-find]');
-    if (button === 'new' || button === 'cancel') leave(() => { search(''); show(button === 'cancel' && editing ? saved : null); });
+    if (button === 'new' || button === 'cancel') leave(() => {
+      search('');
+      show(button === 'cancel' && editing ? saved : null, '', button === 'new');
+    });
     if (button === 'edit' && saved) { setEditing(true); say(''); focus(); }
     if (button === 'delete' && saved) ask({ text: words.deleteAsk, yes: () => void write(true) });
     if (button === 'save' || button === 'update') {
@@ -153,12 +160,12 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
       }}>
       <div className="cinv-left">
         <section className="cbox chead">
-          <h2 className="ccap">{title}</h2>
+          <h2 className="ccap">{mode === 'new' && props.newEntry ? props.newEntry.title : title}</h2>
           <div className="cpm-grid">{props.fields(form, (patch) => setForm((old) => ({ ...old, ...patch })), mode === 'find' || frozen, rows)}</div>
         </section>
-        <div className="csay min-h-6" role="status">{said}</div>
+        <div className="csay min-h-6" role="status">{said || (explicitNew && empty && props.newEntry?.hint)}</div>
       </div>
-      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : props.savedAction && mode === 'find' ? ['new'] : []} />
+      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : (props.newEntry || props.savedAction) && mode === 'find' ? ['new'] : []} />
       <div className="citem-list">
         <div className="cparties-find flex items-center gap-3">
           <input className="cfield" data-find data-enter-skip aria-label={'Search ' + title} placeholder="Search" maxLength={print ? 60 : 40}

@@ -24,6 +24,7 @@ export function GroupMaster({ initial, exit, onChange, savedAction }: {
     <dialog className="cdialog master-popup group-popup" ref={dialog} aria-label="Group Master"
       onCancel={(e) => { e.preventDefault(); dialog.current?.querySelector<HTMLButtonElement>('[data-alt="x"]')?.click(); }}>
       <Directory<ItemGroup, GroupForm> title="Group Master" path="/api/item-groups" blank={blankGroup} empty={isBlankGroup} from={groupFromRow}
+        newEntry={{ title: 'New Group', hint: 'Enter Group Code' }}
         same={unchangedGroup} problem={groupProblem} body={groupBody} words={{ ...GROUP_SAY, added: GROUP_SAY.saved }}
         match={(row, query) => row.group_code === query.trim().toUpperCase()}
         initial={initial} savedAction={savedAction} columns={groupColumns} cells={groupCells} exit={exit} onChange={onChange}

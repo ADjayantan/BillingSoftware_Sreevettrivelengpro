@@ -108,6 +108,8 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
   const [groupDialog, setGroupDialog] = useState<{ initial?: ItemGroup } | null>(initialDialog ? { initial: initialDialog } : null);
   const [groupTurn, reloadGroups] = useState(0);
   const [editing, setEditing] = useState(false);
+  /** New opens a fresh entry even before the first keystroke. */
+  const [explicitNew, setExplicitNew] = useState(false);
   /** The Item Code box takes an ID, code or name to find (Find pressed, no item chosen yet). */
   const [finding, setFinding] = useState(false);
   const [findText, setFindText] = useState('');
@@ -143,7 +145,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
 
   // A group selected before entering the screen is not an unsaved item.
   const blank = isBlankItem(group ? { ...form, groupId: '' } : form);
-  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || blank ? 'start' : 'new';
+  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || (blank && !explicitNew) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while an item is being looked for. */
   const readOnly = mode === 'find' || finding;
   const patch = (change: Partial<ProductForm>): void => setForm((old) => ({ ...old, ...change }));
@@ -155,24 +157,25 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
   const focusBox = (box: ItemBox): void => focus(`[data-box="${box}"]`);
 
   // Alt+N is a new item here, as on every master; without this it would open a new bill.
-  useAltN(() => { if (!modal) askNew(); });
+  useAltN(() => { if (!busy && !modal) askNew(); });
 
-  /** Back to an empty item: Durga's Start. */
-  function toStart(words: string | null = null): void {
+  /** Both Start and New clear the item, retaining the group when opened from Group Master. */
+  function toStart(words: string | null = null, startNew = false): void {
+    setExplicitNew(startNew);
     setGroupList(false);
     setShown(null);
     setEditing(false);
     setFinding(false);
     setFindText('');
     setForm(empty);
-    if (group) setListQuery('');
+    if (group || startNew) setListQuery('');
     setSay(words);
     focusBox('code');
   }
 
   /** A new item being typed is not dropped without asking. */
   function leaveTyped(then: () => void): void {
-    if (mode !== 'new') return then();
+    if (mode !== 'new' || blank) return then();
     setQuestion({
       text: ITEM_SAY.clearAsk,
       yes: () => {
@@ -184,10 +187,11 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
 
   function askNew(): void {
     if (editing) return setSay(SAY.finishEdit);
-    leaveTyped(() => toStart());
+    leaveTyped(() => toStart(null, true));
   }
 
   function showItem(item: StudItem, words: string): void {
+    setExplicitNew(false);
     setGroupList(false);
     setShown(item);
     setForm(itemForm(item));
@@ -431,7 +435,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
         </div>
 
         <section className="cbox chead" aria-label="Item Details">
-          <span className="ccap">Item Details</span>
+          <span className="ccap">{mode === 'new' ? 'New Item' : 'Item Details'}</span>
           <div className="citem-grid">
             <div className="citem-tax-line">
               <label className="clabel" htmlFor="i-hsn">HSN Code</label>
@@ -472,11 +476,13 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
           {!say && (form.name.trim() || form.isStud)
             ? <span className="cdelhint citem-preview" title={billPreview(form)}>On bill · {billPreview(form)}</span>
             : <span className="cdelhint">The Product ID is for typing; it never goes on a bill</span>}
-          {say ? <span role="status" className="csay">{say}</span> : null}
+          {say ? <span role="status" className="csay">{say}</span> : explicitNew && blank ? (
+            <span role="status" className="csay">New item · Enter Item Code</span>
+          ) : null}
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={group && mode === 'find' ? ['new'] : []}
+      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={mode === 'find' ? ['new'] : []}
         afterNew={
           <button type="button" className="cbtn citem-groups" data-alt="g" disabled={busy || modal || (!!group && editing)}
             title={group ? 'Back to Groups (Alt+G)' : 'Group Master (Alt+G)'} onClick={() => group ? press('exit') : setGroupDialog({})}>

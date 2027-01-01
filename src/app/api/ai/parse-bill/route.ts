@@ -7,7 +7,7 @@ import {
   ParseBillRequestSchema,
   parseBillTranscript,
   type ActiveCustomerRow,
-  type ActiveStudRow,
+  type ActiveCatalogueRow,
 } from '@/lib/gemini';
 import { PAGE_ROWS, readAllRows } from '@/lib/read-all';
 import { getCachedJwks } from '@/lib/supabase/jwks';
@@ -37,15 +37,14 @@ export async function POST(request: Request): Promise<NextResponse> {
           .limit(PAGE_ROWS);
         return (after === null ? page : page.gt('id', after)).overrideTypes<ActiveCustomerRow[], { merge: false }>();
       }),
-      readAllRows<ActiveStudRow>((after) => {
+      readAllRows<ActiveCatalogueRow>((after) => {
         const page = supabase
           .from('stud_items')
           .select('id, sku_code, diameter_mm, length_mm, thread_type, material_grade')
           .eq('is_active', true)
-          .not('diameter_mm', 'is', null) // studs only: a product without a size is left out, never guessed
           .order('id')
           .limit(PAGE_ROWS);
-        return (after === null ? page : page.gt('id', after)).overrideTypes<ActiveStudRow[], { merge: false }>();
+        return (after === null ? page : page.gt('id', after)).overrideTypes<ActiveCatalogueRow[], { merge: false }>();
       }),
     ]);
     customers.sort((a, b) => a.name.localeCompare(b.name));

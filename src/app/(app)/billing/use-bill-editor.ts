@@ -9,6 +9,7 @@ import { istClock } from '@/lib/india';
 import { openLots, searchStuds, type PricedFor } from '@/lib/master-search';
 import type { OfflineEngine } from '@/lib/offline';
 import type { Customer } from '@/lib/schemas/masters';
+import type { FillChoice } from './ai-fill';
 
 /**
  * Everything a bill being typed knows and does, without how it is drawn: Durga's Sales Invoice
@@ -61,6 +62,9 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType, said?: s
   const [noCompany, setNoCompany] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiChoice, setAiChoice] = useState<{
+    existing: number; incoming: number; choose: (mode: FillChoice) => void;
+  } | null>(null);
   const [aiStatus, setAiStatus] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [marginState, setMarginState] = useState<{ sig: string; alerts: Record<number, string> }>({ sig: '', alerts: {} });
@@ -226,16 +230,38 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType, said?: s
   // The AI fill and the voice load on the first press (ai-fill.ts): the bill screen is at its limit.
   async function applyAiQuickFill(): Promise<void> {
     const text = aiText.trim();
-    if (!text || aiBusy || isOffline) return;
+    if (!text || aiBusy || aiChoice || busy || saved || isOffline) return;
     setAiBusy(true);
     setAiStatus(null);
-    const filled = await import('./ai-fill').then(({ aiFill }) => aiFill(text, { customer: form.customer, on: day }), () => ({ ok: false as const, message: NOT_STARTED }));
-    setAiBusy(false);
-    if (!filled.ok) return void setAiStatus(filled.message);
-    if (filled.namesCustomer) setOnlyHere(null);
-    setForm(filled.fill);
-    if (filled.namesCustomer) void loadLots(filled.customer);
-    setAiStatus(filled.status);
+    try {
+      const { aiFill, draftItems } = await import('./ai-fill');
+      const filled = await aiFill(text, { customer: form.customer, on: day });
+      if (!filled.ok) return void setAiStatus(filled.message);
+      const existing = draftItems(form).length;
+      const changed = 'The bill changed. Check it and press Fill again.';
+      if (latest.current !== form) return void setAiStatus(changed);
+      const replacement = filled.fill(form, 'replace');
+      if (replacement === form) {
+        return void setAiStatus('Check the party and bill type. Your existing items have been kept.');
+      }
+      const choose = (mode: FillChoice) => {
+        setAiChoice(null);
+        if (mode === 'cancel') return void setAiStatus('No changes made.');
+        if (latest.current !== form) return void setAiStatus(changed);
+        setForm(mode === 'add' ? filled.fill(form, 'add') : replacement);
+        if (mode === 'replace' && filled.namesCustomer && filled.customer?.id !== form.customer?.id) {
+          setOnlyHere(null);
+          void loadLots(filled.customer);
+        }
+        setAiStatus(filled.statusFor(mode === 'add' ? existing : 0));
+      };
+      if (existing) setAiChoice({ existing, incoming: filled.count, choose });
+      else choose('replace');
+    } catch {
+      setAiStatus(NOT_STARTED);
+    } finally {
+      setAiBusy(false);
+    }
   }
 
   function startVoiceMic(): void {
@@ -292,7 +318,7 @@ export function useBillEditor(opened: Opened, onNew: (type: f.BillType, said?: s
 
   return {
     engine, form, setForm, patch, patchLine, patchReturn, error, setError, busy, saved, said: opened.said ?? null,
-    onlyHere, noCompany, aiText, setAiText, aiBusy, aiStatus, listening, isOffline, latest, cursor, putCursor,
+    onlyHere, noCompany, aiText, setAiText, aiBusy, aiChoice, aiStatus, listening, isOffline, latest, cursor, putCursor,
     loadLots, pickCustomer, takeNew, openNew, startNew, clear, askWith, preview, bill, amounts,
     needsAddress, marginAlerts, applyAiQuickFill, startVoiceMic, save, searchGoods,
   };

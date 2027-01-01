@@ -327,6 +327,11 @@ describe('the grid', () => {
     expect(e.gridCells(full(1, { refNo: '', refDate: TODAY }), '', TODAY).slice(6, 8)).toEqual(['', '']);
   });
 
+  it('keeps a price that needs review blank, but shows a deliberate zero', () => {
+    expect(e.gridCells(full(1, { rate: '' }), '', TODAY)[3]).toBe('');
+    expect(e.gridCells(full(1, { rate: '0' }), '0.00', TODAY)[3]).toBe('0.00');
+  });
+
   it('what a row comes to, before its tax is typed', () => {
     expect(e.lineValue(full(1, { gst: '' }))).toBe(5000);
     expect(e.lineValue(full(1, { rate: '' }))).toBeNull();

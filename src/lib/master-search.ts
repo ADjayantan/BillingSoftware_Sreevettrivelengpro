@@ -130,12 +130,16 @@ export async function groupItems(q: string, group: string, party: PricedFor | nu
   return result.hasMore ? { options, more: () => groupItems(q, group, party, page + 1) } : { options };
 }
 
-/** For AI fill: the one stud whose own code has these words in it. Null when there are none or several. */
+/** A full item code wins, even in a long list. Only sized studs allow a unique partial code. */
 export async function onlyStudByCode(words: string, party?: PricedFor | null): Promise<StudItem | null> {
+  const code = words.trim().toUpperCase();
+  if (!code) return null;
   const options = await searchStuds(words, party);
+  const exact = options.filter(({ value }) => value.sku_code.toUpperCase() === code);
+  if (exact.length) return exact.length === 1 ? exact[0]!.value : null;
   if (options.length === SHOWN) return null; // cut short: there may be others
-  const found = options.filter(({ value }) => isStud(value) && value.sku_code.includes(words.trim().toUpperCase()));
-  return found.length === 1 ? (found[0]?.value ?? null) : null;
+  const found = options.filter(({ value }) => value.sku_code.includes(code));
+  return found.length === 1 && isStud(found[0]!.value) ? found[0]!.value : null;
 }
 
 export const openLots = (customerId: string): Promise<JobWorkLot[]> =>

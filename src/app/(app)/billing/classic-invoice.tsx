@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { ButtonColumn, SAVE_BUTTON } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { cursorTo } from '@/components/classic/focus-later';
@@ -86,6 +87,33 @@ export default function ClassicInvoice({ s, onReopen }: {
       )}
       <PartyList picked={form.customer?.id ?? null} onPick={i.pickFromList} />
       {question}
+      {s.aiChoice && <FillDialog choice={s.aiChoice} />}
     </form>
+  );
+}
+
+function FillDialog({ choice }: { choice: NonNullable<BillEditorState['aiChoice']> }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = box.current!;
+    dialog.showModal();
+    dialog.querySelector('button')?.focus();
+    return () => dialog.close();
+  }, []);
+  const count = (n: number) => n + (n === 1 ? ' item' : ' items');
+  return (
+    <dialog ref={box} className="cdialog max-w-md" aria-label="Fill bill" aria-describedby="fill-description"
+      onKeyDown={(event) => event.stopPropagation()}
+      onCancel={(event) => { event.preventDefault(); choice.choose('cancel'); }}>
+      <p id="fill-description">
+        <strong>This bill already has {count(choice.existing)}.</strong><br />
+        Add {count(choice.incoming)} to the bill or replace the existing items? Adding keeps the bill details unchanged.
+      </p>
+      <div className="cdialog-btns">
+        <button type="button" className="cdialog-btn" onClick={() => choice.choose('cancel')}>Cancel</button>
+        <button type="button" className="cdialog-btn" onClick={() => choice.choose('add')}>Add items</button>
+        <button type="button" className="cdialog-btn" onClick={() => choice.choose('replace')}>Replace</button>
+      </div>
+    </dialog>
   );
 }

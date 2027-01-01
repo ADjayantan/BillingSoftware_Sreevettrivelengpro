@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { createClient as createSupabase, type SupabaseClient } from '@supabase/supabase-js';
+import { aiFill } from '@/app/(app)/billing/ai-fill';
+import { newBill } from '@/lib/bill-form';
 import { api, isDown } from '@/lib/api-client';
 import { connection, setConnection } from '@/lib/connection';
 import { callGeminiJson, DealerRateParsedSchema, parseDealerRateMessage, type ParseBillResponse } from '@/lib/gemini';
@@ -64,6 +66,11 @@ const silence: Wire = (init) =>
 
 async function serve(path: string, init: RequestInit): Promise<Response> {
   if (between) return between(init);
+  const product = /^\/api\/stud-items\/([\da-f-]+)(?:\?|$)/i.exec(path);
+  if (product) {
+    const { GET } = await import('@/app/api/stud-items/[id]/route');
+    return GET(new Request(new URL(path, 'http://localhost')), { params: Promise.resolve({ id: product[1]! }) });
+  }
   const handler = (await ROUTES[path]?.())?.[init.method ?? 'GET'] as Handler | undefined;
   if (!handler) throw new Error(`no route ${path}`);
   const request = new Request(new URL(path, 'http://localhost'), { ...init, signal: null }); // giving up in the browser does not stop the server
@@ -286,6 +293,94 @@ describe('asking Gemini', () => {
       await expect(ask({ baseDelayMs: 1 }), way).rejects.toMatchObject({ name: 'GeminiError' });
       expect(asked, way).toHaveLength(1);
     }
+  });
+});
+
+describe('manual codes on the bill', () => {
+  const code = 'A|150X12|001';
+  const second = 'CAP-7';
+  let firstId: string, secondId: string;
+
+  beforeAll(async () => {
+    const { rows } = await db.query<{ id: string; sku_code: string }>(
+      `insert into public.stud_items (sku_code, name, hsn_sac, gst_rate_percent, default_rate_per_piece, is_active)
+       values ($1, 'Plastic bush', '3926', 18, 4.50, true), ($2, 'Plastic cap', '3926', 5, 7, true),
+              ('CAP-70', 'Large cap', '3926', 5, 12, true), ('OLD-9', 'Old cap', '3926', 5, 6, false),
+              ('007', 'Numbered cap', '3926', 5, 6, true) returning id, sku_code`, [code, second],
+    );
+    firstId = rows.find((row) => row.sku_code === code)!.id;
+    secondId = rows.find((row) => row.sku_code === second)!.id;
+  });
+
+  it('fills two distinct codes without dimensions, preserving the units and rates when AI is down', async () => {
+    google = FAILURES['the model is retired']!;
+    const result = await fill('Vellaru supply, item code a|150x12|001 12 pcs Rs 5.25 each; CAP-7 2.5 kg Rs 80 per kg');
+    expect(result).toMatchObject({ ok: true, data: {
+      customer_query: 'Vellaru',
+      items: [
+        { stud_item_id: firstId, diameter: null, length_mm: null, quantity: '12', billing_unit: 'pcs', rate_mention: 'Rs 5.25 each' },
+        { stud_item_id: secondId, quantity: '2.5', billing_unit: 'kg', rate_mention: 'Rs 80 per kg' },
+      ],
+    } });
+  });
+
+  it('keeps a code out of the party name and never reads its suffix as the count', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    expect(await fill('cap-7, 10 pcs')).toMatchObject({ ok: true, data: {
+      customer_query: null, items: [{ stud_item_id: secondId, quantity: '10' }],
+    } });
+    expect(await fill('CAP-7')).toMatchObject({ ok: true, data: {
+      items: [{ stud_item_id: secondId, quantity: null }],
+    } });
+    expect(await fill('item code CAP-7 pcs')).toMatchObject({ ok: true, data: {
+      items: [{ stud_item_id: secondId, quantity: null }],
+    } });
+    expect(await fill('code 007 25 pcs')).toMatchObject({ ok: true, data: { items: [{ item_query: '007', quantity: '25' }] } });
+  });
+
+  it('does not pick an inactive code, a prefix or a number from a DC', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    for (const text of ['OLD-9 10 pcs', 'CAP 4 pcs', 'CAP-700 10 pcs', 'Party DC 007, 25 pcs']) {
+      expect(await fill(text), text).toMatchObject({ ok: false, status: 422 });
+    }
+  });
+
+  it('fills the bill from the active product, keeping its description, tax and price', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const day = '2026-11-23';
+    const result = await aiFill('A|150X12|001 5 pcs and cap-7 12 pcs Rs 8.25 each', { customer: null, on: day });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.namesCustomer).toBe(false);
+    const { lines } = result.fill(newBill('OFFLINE-test', day));
+    expect(lines.slice(0, 2)).toMatchObject([
+      { code, text: 'Plastic bush', quantity: '5', rate: '4.5', hsn: '3926', gst: '18', unit: 'pcs' },
+      { code: second, text: 'Plastic cap', quantity: '12', rate: '8.25', hsn: '3926', gst: '5', unit: 'pcs' },
+    ]);
+  });
+
+  it('keeps paise and requires a rate for a range or conflicting unit on actual bill lines', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const day = '2026-11-23';
+    const result = await aiFill('CAP-7 5 kg kilo-ku 168 rupees 50 paise; CAP-7 10 pcs 48 to 55 per piece; CAP-7 4 pcs Rs 80 per kg', { customer: null, on: day });
+    if (!result.ok) throw new Error(result.message);
+    const { lines } = result.fill(newBill('OFFLINE-test', day));
+    expect(lines.slice(0, 3).map((row) => row.rate)).toEqual(['168.5', '', '']);
+    expect(result.status).toMatch(/2.*3/);
+  });
+
+  it('does not silently drop another line or count when the AI misses it', async () => {
+    google = answers(NOTE.expected);
+    expect(await fill('CAP-7 10 pcs and CAP-7 11 pcs')).toMatchObject({ ok: true, data: {
+      items: [{ stud_item_id: secondId, quantity: '10' }, { stud_item_id: secondId, quantity: '11' }],
+    } });
+    expect(await fill('CAP-7 10 pcs and UNKNOWN-9 5 pcs')).toMatchObject({ ok: false, status: 422 });
+  });
+
+  it('uses the typed code over a different ID suggested by AI, without sending the unsized catalogue', async () => {
+    google = answers({ ...NOTE.expected, items: [{ ...NOTE.expected.items[0], item_query: 'cap-7', stud_item_id: firstId,
+      diameter: null, length_mm: null, thread_type: null, material_grade: null, quantity: '10', billing_unit: 'pcs', rate_mention: null }] });
+    expect(await fill('CAP-7 10 pcs')).toMatchObject({ ok: true, data: { items: [{ stud_item_id: secondId }] } });
+    expect(asked[0]!.body.contents[0]!.parts[0]!.text).not.toContain(firstId);
   });
 });
 

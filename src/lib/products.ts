@@ -20,7 +20,7 @@ export const plainPercent = (typed: string): string => typed.replace(/[%\s]/g, '
 /** The code somebody gave it. Without one the database keeps the ID there. */
 export const ownCode = (p: StudItem): string | null => (p.sku_code === productCode(p.product_no) ? null : p.sku_code);
 
-/** A stud has a size: weight by formula, margin check, AI fill. */
+/** A stud has a size: weight by formula, margin check, matching by size. */
 export const isStud = (p: StudItem): boolean => p.diameter_mm !== null;
 
 /** SAC codes start with 99: labour, sold under its own code, tax and rate. */

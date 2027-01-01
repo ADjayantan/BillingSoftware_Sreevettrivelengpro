@@ -592,9 +592,11 @@ describe('search falls back to this PC', () => {
     expect(await ids()).toEqual(cloud);
   });
 
-  it('gives AI fill only the one stud whose code has the words in it, never a guess', async () => {
+  it('accepts exact product codes and only unambiguous stud fragments for AI fill', async () => {
     expect((await onlyStudByCode('m12x150'))?.sku_code).toBe('M12X150-EN8');
-    expect(await onlyStudByCode('Hex nut M12 GI')).toBeNull(); // a product without a size
+    expect((await onlyStudByCode('cpl-9'))?.sku_code).toBe('CPL-9');
+    expect(await onlyStudByCode('cpl')).toBeNull();
+    expect(await onlyStudByCode('Hex nut M12 GI')).toBeNull(); // a description, not its code
     expect(await onlyStudByCode('M12X150 EN8')).toBeNull(); // its size, not its code
     expect(await onlyStudByCode('nothing')).toBeNull();
     const add = (n: number, start = 1) =>

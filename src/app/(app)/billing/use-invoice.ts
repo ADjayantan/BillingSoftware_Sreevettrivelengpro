@@ -82,7 +82,7 @@ export function useInvoice(s: BillEditorState) {
   const { isOffline } = s;
   const today = s.form.today;
   const cancelled = (found.doc?.invoice.cancelled_at ?? null) !== null;
-  const busy = s.busy || found.busy;
+  const busy = s.busy || s.aiBusy || !!s.aiChoice || found.busy;
   const mode: EntryMode = isFound ? (found.editing ? 'edit' : 'find') : finding ? 'find' : newBillMode(f.isEmptyForm(s.form));
   /** A bill shown or looked for, or one on its way: nothing is typed. */
   const shut = mode === 'find' || busy;
@@ -163,6 +163,7 @@ export function useInvoice(s: BillEditorState) {
 
   // A bill being changed is not dropped for a new one.
   useAltN(() => {
+    if (busy) return;
     if (s.saved) void s.startNew();
     else if (found.editing) setSay(SAY.finishEdit);
     else s.clear();

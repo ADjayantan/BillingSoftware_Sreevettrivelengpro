@@ -186,7 +186,7 @@ export function gridCells(line: f.FormLine, value: string, today: string): strin
   const from =
     line.mode === 'DC' && source ? [...order(source.no, source.date), source.quantity, ...order(source.orderNo, source.orderDate)] : ['', '', '', ...order(source?.no, source?.date)];
   return [
-    line.code, line.text, trimZeros(line.quantity.trim()), rateText(line.rate.trim()), value, unitWord(line.unit), refNo, refNo && line.refDate ? dmy(line.refDate) : '', line.mode, line.hsn, ...from,
+    line.code, line.text, trimZeros(line.quantity.trim()), line.rate.trim() ? rateText(line.rate.trim()) : '', value, unitWord(line.unit), refNo, refNo && line.refDate ? dmy(line.refDate) : '', line.mode, line.hsn, ...from,
   ];
 }
 

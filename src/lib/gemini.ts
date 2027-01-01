@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { billCodeMentions, type CodeMention } from './bill-item-code';
 
 // =============================================================================
 // 1. Strict Zod Contracts (Zero GST / Total Math Allowed in AI Outputs)
@@ -212,7 +213,8 @@ STRICT RULES:
    - Bill types: "job work" / "labour" / "thread mattum" / "rod avanga kuduthadhu" -> "job_work"; otherwise "supply".
    - Units: "pcs" / "piece" / "nos" -> "pcs"; "kg" / "kilo" -> "kg".
    - Freight: "to-pay" / "party pay" / "buyer to-pay" -> "buyer_to_pay"; "namma transport" / "prepaid" / "seller" -> "seller".
-4. If quantity, rate, or customer is missing or ambiguous, set the field to null and append a clear warning code in warnings[].`;
+4. Copy each explicit item code verbatim into item_query, including punctuation. A code is not a quantity or a size. If not listed, leave stud_item_id null.
+5. If quantity, rate, or customer is missing or ambiguous, set the field to null and append a clear warning code in warnings[].`;
 
 export const METAL_RATE_PARSER_SYSTEM_PROMPT = `You are the daily rod metal-rate parser for a Tamil Nadu stud threading factory.
 Dealers send morning rate updates in Tanglish, Tamil, or English over WhatsApp or Telegram.
@@ -395,6 +397,9 @@ export interface ActiveStudRow {
   thread_type: string;
   material_grade: string;
 }
+
+// A code-only product must never take part in a size match or be sent as a zero-sized stud.
+export type ActiveCatalogueRow = ActiveStudRow | { id: string; sku_code: string; diameter_mm: null };
 
 const CORPORATE_SUFFIXES = new Set(['private', 'pvt', 'limited', 'ltd', 'llp', 'inc', 'co', 'company']);
 
@@ -665,9 +670,10 @@ function extractDeliveryDetails(clean: string): {
   };
 }
 
-function parseItemFromClause(clause: string): RawDraftItem | null {
-  const seg = clause.trim();
-  if (!seg) return null;
+function parseItemFromClause(clause: string, code?: string): RawDraftItem | null {
+  // A code may contain a size, a grade or digits next to 'pcs'. None is an instruction.
+  const seg = (code ? clause.replace(code, ' ') : clause).trim();
+  if (!seg && !code) return null;
 
   // 1. Check explicit SKU code (e.g. EN8-M16-125-DE)
   const skuMatch = /\b((?:MS|EN8|EN19|SS304|SS316|BRASS)-M\d+-\d+-(?:FT|DE))\b/i.exec(seg);
@@ -679,11 +685,11 @@ function parseItemFromClause(clause: string): RawDraftItem | null {
     skuMatch ? seg.replace(skuMatch[1]!, ' ') : seg,
   );
 
-  const item_query = skuMatch?.[1] ?? halfInchMatch?.[1] ?? stdDescMatch?.[1]?.trim() ?? null;
+  const item_query = code ?? skuMatch?.[1] ?? halfInchMatch?.[1] ?? stdDescMatch?.[1]?.trim() ?? null;
   if (!item_query) return null;
 
   // Spoken attributes: extract from the descriptive span (even when SKU was also spoken, as in V02!)
-  const specSource = halfInchMatch?.[1] ?? stdDescMatch?.[1] ?? '';
+  const specSource = code ? '' : halfInchMatch?.[1] ?? stdDescMatch?.[1] ?? '';
 
   let material_grade: z.infer<typeof MaterialGradeDraftSchema> | null = null;
   const matMatch = /\b(SS\s*304|SS\s*316|EN19|EN8|MS|Brass)\b/i.exec(specSource);
@@ -745,7 +751,7 @@ function parseItemFromClause(clause: string): RawDraftItem | null {
     qtyWarning = 'QUANTITY_MISSING';
   } else {
     // Check numeric quantity ("12.75 kilo", "2,000 pieces", "18.125 kilo-ku", "40 pieces", "30 pieces of")
-    const numQtyMatch = /\b(\d[\d,]*(?:\.\d+)?)\s*(pieces?|pcs|kilo|kg)(?:-ku|\b)/i.exec(seg);
+    const numQtyMatch = /\b(\d[\d,]*(?:\.\d+)?)\s*(pieces?|pcs|nos|kilo|kg)(?:-ku|\b)/i.exec(seg);
     if (numQtyMatch) {
       quantity = numQtyMatch[1]!.replace(/,/g, '');
       billing_unit = /kg|kilo/i.test(numQtyMatch[2]!) ? 'kg' : 'pcs';
@@ -776,16 +782,17 @@ function parseItemFromClause(clause: string): RawDraftItem | null {
   }> = [
     // V13 correction: "cancel that, Rs 5.50 per piece final"
     { regex: /\bcancel\s+that,\s*(Rs\s+\d+(?:\.\d+)?\s+per\s+piece)\s+final\b/i },
-    // V21 range: "They said 48 to 55 per piece"
-    { regex: /\b(\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+per\s+(?:piece|kg))\b/i, warning: 'RATE_AMBIGUOUS' },
+    // Do not let a single-price pattern pick one end of a range.
+    { regex: /\b((?:Rs\.?\s*)?\d+(?:\.\d+)?\s*(?:to|or|[-–])\s*(?:Rs\.?\s*)?\d+(?:\.\d+)?\s+(?:per\s+(?:piece|kg|kilo)|each))\b/i, warning: 'RATE_AMBIGUOUS' },
+    { regex: /\b((?:(?:kilo|piece|kg)-ku\s+|Rs\.?\s*)?\d+\s+(?:rupees?|rooba)\s+(?:and\s+)?\d+\s+(?:paisa|paise|kaasu)(?:\s+(?:per\s+(?:piece|kg|kilo)|each))?)\b/i },
     // V20 per-thousand: "Thousand pieces-ku Rs 1,200"
     { regex: /\b(Thousand\s+pieces-ku\s+Rs\s+[\d,]+(?:\.\d+)?)\b/i },
     // V01 / V04: "piece-ku moonu rooba paththu kaasu", "piece-ku rendu rooba ambadhu kaasu"
     { regex: /\b(piece-ku\s+[a-z\s]+?\s+kaasu)\b/i },
     // V15 / V19: "Piece-ku 3.10 rupees", "Piece-ku 15.06 rupees"
     { regex: /\b(Piece-ku\s+\d+(?:\.\d+)?\s+rupees)\b/ },
-    // V02: "kilo-ku 168 rupees 50 paise"
-    { regex: /\b(kilo-ku\s+\d+\s+rupees\s+\d+\s+paise)\b/i },
+    // Paise by themselves are a fraction of a rupee.
+    { regex: /\b((?:(?:kilo|piece|kg)-ku\s+)?\d+\s+(?:paisa|paise|kaasu)(?:\s+(?:per\s+(?:piece|kg|kilo)|each))?)\b/i },
     // V17 / V18: "kilo-ku 77.50", "kilo-ku 77.51"
     { regex: /\b(kilo-ku\s+\d+(?:\.\d+)?)\b/i },
     // V05 / V09: "oru piece 51 rooba", "Oru piece 13 rooba"
@@ -873,7 +880,7 @@ function splitTranscriptIntoItemClauses(clean: string): string[] {
   return parts.length > 0 ? parts : [clean];
 }
 
-export function extractRawBillDraft(text: string): RawDraftExtraction {
+export function extractRawBillDraft(text: string, mentions: readonly CodeMention[] = []): RawDraftExtraction {
   const clean = text.trim();
 
   const isJobWork = /\b(job\s*work|labour|thread(?:ing)?\s+mattum|party\s+DC)\b/i.test(clean);
@@ -882,7 +889,9 @@ export function extractRawBillDraft(text: string): RawDraftExtraction {
   const dcMatch = /\bparty\s+DC\s+([A-Z0-9/-]+?)(?=[.,;\s]|$)/i.exec(clean);
   const party_dc_no = dcMatch ? dcMatch[1]! : null;
 
-  const customer_query = extractCustomerQuery(clean);
+  // Do not mistake the part before the hyphen in a code like CAP-7 for a customer's name.
+  const prefix = clean.slice(0, mentions[0]?.at);
+  const customer_query = extractCustomerQuery(prefix);
   const { delivery, freightPayerMissing } = extractDeliveryDetails(clean);
 
   const extraWarnings: ParseBillWarning[] = [];
@@ -893,11 +902,17 @@ export function extractRawBillDraft(text: string): RawDraftExtraction {
     extraWarnings.push({ code: 'BILL_TOTAL_IGNORED', path: 'transcript' });
   }
 
-  const clauses = splitTranscriptIntoItemClauses(clean);
   const items: RawDraftItem[] = [];
-  for (const clause of clauses) {
-    const parsed = parseItemFromClause(clause);
-    if (parsed) items.push(parsed);
+  // Start a new line at each mentioned product. Leave the existing spoken-size parser intact.
+  const addLine = (line: string, code?: string) => {
+    for (const [part, clause] of splitTranscriptIntoItemClauses(line).entries()) {
+      const parsed = parseItemFromClause(clause, part === 0 ? code : undefined);
+      if (parsed) items.push(parsed);
+    }
+  };
+  if (prefix) addLine(prefix);
+  for (const [index, mention] of mentions.entries()) {
+    addLine(clean.slice(mention.at, mentions[index + 1]?.at), mention.typed);
   }
   if (items.length === 0) {
     const fallback = parseItemFromClause(clean);
@@ -930,7 +945,7 @@ const HARMLESS_IN_JOB_WORK = new Set('avanga dc job kooli labour mudinjudhu rod 
  * draft. But what it did read it quotes word for word. So the draft stands only if nothing is left
  * of the note, numbers included, beyond words known to change nothing.
  */
-function readsWholeNote(text: string, draft: ParseBillResponse): boolean {
+function readsWholeNote(text: string, draft: ParseBillResponse, hasCodes = false): boolean {
   const { delivery } = draft;
   const quoted = [
     draft.customer_query,
@@ -945,6 +960,7 @@ function readsWholeNote(text: string, draft: ParseBillResponse): boolean {
   for (const words of quoted) {
     if (words) rest = rest.replace(words, ' ');
   }
+  if (hasCodes) rest = rest.replace(/\b(?:item|code|sku|and)\b/gi, ' ').replace(/\bnos\b/gi, 'pcs');
   // Counts are quoted as plain digits, whatever was said: "2,000", "irunooru".
   for (const { quantity } of draft.items) {
     const counts = [...rest.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:pieces?|pcs|kilo|kg)\b)/gi)];
@@ -966,11 +982,21 @@ function readsWholeNote(text: string, draft: ParseBillResponse): boolean {
 export async function parseBillTranscript(options: {
   text: string;
   customers: readonly ActiveCustomerRow[];
-  studItems: readonly ActiveStudRow[];
+  studItems: readonly ActiveCatalogueRow[];
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
 }): Promise<ParseBillReply> {
-  const { text, customers, studItems } = options;
+  const { customers } = options;
+  const text = options.text.trim();
+  const studItems = options.studItems.filter((row): row is ActiveStudRow => row.diameter_mm !== null);
+  const manual = new Map<string, string>();
+  for (const row of options.studItems) {
+    if (row.diameter_mm === null) manual.set(row.sku_code.toUpperCase(), row.id);
+  }
+  const mentioned = billCodeMentions(text).filter((m) => manual.has(m.code));
+  const codes = new Map(mentioned.map(({ code }) => [code, manual.get(code)!]));
+  const localDraft = () => builtInDraft(text, customers, studItems, mentioned, codes);
+  const coversNote = (draft: ParseBillResponse) => readsWholeNote(text, draft, codes.size > 0);
 
   const hasGeminiKey = Boolean(resolveGeminiApiKey(options.env));
   if (options.fetchImpl || hasGeminiKey) {
@@ -987,26 +1013,41 @@ export async function parseBillTranscript(options: {
     });
 
     try {
-      return await callGeminiJson({
+      const reply = await callGeminiJson({
         systemInstruction: BILL_EXTRACTOR_SYSTEM_PROMPT,
         userPrompt: `Catalogue:\n${catalogueSummary}\n\nTranscript:\n${text}`,
         schema: ParseBillResponseSchema,
         ...(options.env ? { env: options.env } : {}),
         ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       });
+      // A model's guess must not replace a typed code. Verify the complete list, including repeats.
+      const allowed = new Set(studItems.map((s) => s.id));
+      let seen = 0;
+      for (const item of reply.items) {
+        const code = item.item_query.trim().toUpperCase();
+        const id = codes.get(code);
+        if (id && mentioned[seen]?.code === code) {
+          item.stud_item_id = id;
+          seen++;
+        } else if (manual.has(code) || (item.stud_item_id && !allowed.has(item.stud_item_id))) {
+          throw new GeminiError('Unconfirmed item in draft', 'SCHEMA_MISMATCH');
+        }
+      }
+      if (seen !== mentioned.length) throw new GeminiError('Missing item in draft', 'SCHEMA_MISMATCH');
+      return reply;
     } catch (error) {
       if (!(error instanceof GeminiError)) throw error;
       // Codes only: the note names customers.
       console.error('AI fill: Gemini failed', resolveGeminiModel(options.env), error.code, error.status ?? '');
-      const draft = builtInDraft(text, customers, studItems);
-      if (draft && readsWholeNote(text, draft)) return { ...draft, warnings: [AI_UNAVAILABLE, ...draft.warnings] };
+      const draft = localDraft();
+      if (draft && coversNote(draft)) return { ...draft, warnings: [AI_UNAVAILABLE, ...draft.warnings] };
       const answered = error.code === 'INVALID_JSON' || error.code === 'SCHEMA_MISMATCH';
       throw new NoDraftError(answered && !draft ? 'NOT_UNDERSTOOD' : 'AI_UNAVAILABLE');
     }
   }
 
-  const draft = builtInDraft(text, customers, studItems);
-  if (!draft) throw new NoDraftError('NOT_UNDERSTOOD');
+  const draft = localDraft();
+  if (!draft || (codes.size && !coversNote(draft))) throw new NoDraftError('NOT_UNDERSTOOD');
   return draft;
 }
 
@@ -1015,8 +1056,10 @@ function builtInDraft(
   text: string,
   customers: readonly ActiveCustomerRow[],
   studItems: readonly ActiveStudRow[],
+  mentions: readonly CodeMention[],
+  codes: ReadonlyMap<string, string>,
 ): ParseBillResponse | null {
-  const raw = extractRawBillDraft(text);
+  const raw = extractRawBillDraft(text, mentions);
   if (raw.items.length === 0) return null;
   const warnings: ParseBillWarning[] = [];
 
@@ -1028,7 +1071,10 @@ function builtInDraft(
   }
 
   const resolvedItems: ParseBillItem[] = raw.items.map((item, idx) => {
-    const { studItemId, warningCode } = resolveStudFromCatalogue(item, studItems);
+    const exact = codes.get(item.item_query.toUpperCase());
+    const { studItemId, warningCode } = exact
+      ? { studItemId: exact, warningCode: null }
+      : resolveStudFromCatalogue(item, studItems);
     if (warningCode) {
       warnings.push({ code: warningCode, path: `items[${idx}].stud_item_id` });
     }

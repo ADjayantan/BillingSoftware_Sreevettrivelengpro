@@ -68,9 +68,10 @@ function toPage<T extends z.ZodType>(schema: T, data: unknown, page: number): Pa
 }
 const from = (page: number): number => (page - 1) * PAGE_SIZE;
 
-export async function listCustomers(db: SupabaseClient, q: string, page: number): Promise<Page<m.Customer>> {
+export async function listCustomers(db: SupabaseClient, q: string, page: number, exact = false): Promise<Page<m.Customer>> {
   let request = db.from('customers').select(CUSTOMER_COLUMNS).order('name').order('id').range(from(page), from(page) + PAGE_SIZE);
-  if (q) request = request.ilike('search_text', likePattern(q)); // party code, name, phone, mobile, GSTIN, PIN or district
+  if (exact) request = request.eq('party_code', q.toUpperCase());
+  else if (q) request = request.ilike('search_text', likePattern(q)); // party code, name, phone, mobile, GSTIN, PIN or district
   return toPage(m.customerRow, must(await request), page);
 }
 
@@ -93,7 +94,7 @@ export async function listItemGroups(db: SupabaseClient, q = ''): Promise<m.Item
 }
 
 /** By ID. A typed ID puts that product before everything else that matches. */
-export async function listStudItems(db: SupabaseClient, q: string, page: number, group?: string, activeOnly = false): Promise<Page<m.StudItem>> {
+export async function listStudItems(db: SupabaseClient, q: string, page: number, group?: string, activeOnly = false, exact = false): Promise<Page<m.StudItem>> {
   const no = typedProductNo(q);
   // Apply the same group to the exact ID match and every page of text matches.
   const items = () => {
@@ -101,6 +102,10 @@ export async function listStudItems(db: SupabaseClient, q: string, page: number,
     if (activeOnly) query = query.eq('is_active', true);
     return group ? query.eq('group_id', group) : query;
   };
+  if (exact) {
+    const rows = must(await items().eq('sku_code', q.toUpperCase()).range(from(page), from(page) + PAGE_SIZE));
+    return toPage(m.studItemRow, rows, page);
+  }
   const asked: unknown[] = no === null ? [] : must(await items().eq('product_no', no));
   // It takes the first place of page 1, so everyone else moves down by one.
   const shift = asked.length;

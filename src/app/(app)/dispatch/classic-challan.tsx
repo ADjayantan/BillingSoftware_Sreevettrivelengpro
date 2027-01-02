@@ -83,7 +83,7 @@ export default function ClassicChallan() {
       if (typed.mode !== 'ORDER') return null;
       return leftOver(lines, null).length > 0 && pendingOpen ? '.cpend tbody tr' : SAVE_BUTTON;
     },
-    onSaved: (answer) => on.ask(SAY.printAsk, () => print(String(answer.delivery_id)), () => on.focusBox('party')),
+    onSaved: (answer) => on.ask(SAY.printAsk, () => print(String(answer.delivery_id)), () => on.focus('[data-alt="n"]')),
     askDelete,
     print: () => {
       if (doc) print(doc.delivery.id);

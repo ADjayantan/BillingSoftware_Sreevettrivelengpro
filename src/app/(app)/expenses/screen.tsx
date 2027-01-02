@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
 import { Pill } from '@/components/pill';
+import { cursorTo } from '@/components/classic/focus-later';
 import { useAltN } from '@/components/use-alt-n';
 import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/india';
@@ -77,6 +78,7 @@ export function ExpensesScreen({
   useAltN(() => {
     setTab('expenses');
     setOpenExpenseForm(true);
+    cursorTo('form[aria-label="Record expense"] input:enabled');
     setError(null);
   });
 
@@ -123,6 +125,7 @@ export function ExpensesScreen({
     setPaymentMode('bank_transfer');
     setPaymentStatus('paid');
     setOpenExpenseForm(false);
+    cursorTo('#new-expense');
     setBanner(`Saved ${EXPENSE_CATEGORY_LABELS[res.data.category].toLowerCase()}: ${res.data.description}.`);
     router.refresh();
   }
@@ -153,6 +156,7 @@ export function ExpensesScreen({
     setNewSupPhone('');
     setNewSupNotes('');
     setOpenSupplierForm(false);
+    cursorTo('#new-supplier');
     setBanner(`Supplier ${res.data.name} saved.`);
     router.refresh();
   }
@@ -230,9 +234,11 @@ export function ExpensesScreen({
           <button
             type="button"
             className="btn"
+            id="new-supplier"
             onClick={() => {
               setTab('suppliers');
               setOpenSupplierForm((v) => !v);
+              if (!openSupplierForm) cursorTo('form[aria-label="New supplier"] input:enabled');
             }}
           >
             <Icon name="users" />
@@ -241,9 +247,11 @@ export function ExpensesScreen({
           <button
             type="button"
             className="btn btn-primary"
+            id="new-expense"
             onClick={() => {
               setTab('expenses');
               setOpenExpenseForm((v) => !v);
+              if (!openExpenseForm) cursorTo('form[aria-label="Record expense"] input:enabled');
             }}
           >
             <Icon name="plus" />

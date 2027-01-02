@@ -34,7 +34,7 @@ export function InvoiceHead({ s, i }: { s: BillEditorState; i: InvoiceState }) {
         <label className="clabel ml-2" htmlFor="g-no">Invoice No.</label>
         {i.finding ? (
           <FindInput scope="bills"
-            id="g-no" className="cinvno-in" aria-label="Find a bill: its number or party" placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={i.findText}
+            id="g-no" className="cinvno-in" aria-label="Find a bill: its number or party" placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={i.findText} readOnly={i.busy}
             onText={i.setFindText}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' && event.key !== 'Escape') return;

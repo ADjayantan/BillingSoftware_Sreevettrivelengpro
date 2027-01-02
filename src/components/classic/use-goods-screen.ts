@@ -154,6 +154,7 @@ export function useGoodsKeys<F extends GoodsForm, D>(book: GoodsBook<F, D>, s: G
     own.onClear();
     s.setSay(say);
     if (find) focus('#g-no');
+    else if (say) focus('[data-alt="n"]');
     else focusBox('party');
   }
 
@@ -270,18 +271,24 @@ export function useGoodsKeys<F extends GoodsForm, D>(book: GoodsBook<F, D>, s: G
 
   /** Enter in Find: a number opens that one; other words have filled the list below, and the cursor goes to it. */
   async function find(): Promise<void> {
+    if (s.busy) return;
     const text = s.findText.trim();
     if (text === '') return s.setSay(words.enterNumber);
     const no = book.numberOf(text, s.today);
     // The list of these words, not the one before it, whose row would go and take the cursor with it.
     if (no === null) return focus(`.cord-list[data-q="${CSS.escape(text)}"] tbody tr`);
     const turn = ++shownTurn.current;
+    s.setBusy(true);
     const reply = await api<{ rows: Record<string, unknown>[] }>(`${book.path}?${new URLSearchParams({ q: no }).toString()}`);
+    s.setBusy(false);
     if (turn !== shownTurn.current) return;
     if (!reply.ok) return s.setSay(failed(reply));
     const row = reply.data.rows.find((one) => one[book.no] === no);
     if (row) await open(String(row.id));
-    else s.setSay(words.notFound);
+    else {
+      s.setSay(words.notFound);
+      focus('#g-no');
+    }
   }
 
   function startEdit(): void {
@@ -332,7 +339,10 @@ export function useGoodsKeys<F extends GoodsForm, D>(book: GoodsBook<F, D>, s: G
     else if (s.changing && button === 'delete') removeLine(s.entry.key ?? 0);
     else if (button === 'exit') leaveTyped(() => router.push('/home'));
     else if (button === 'new') askNew();
-    else if (button === 'find') leaveTyped(() => clear(null, true));
+    else if (button === 'find') {
+      if (s.finding && s.findText.trim()) void find();
+      else leaveTyped(() => clear(null, true));
+    }
     else if (button === 'edit') startEdit();
     else if (button === 'save' || button === 'update') askSave();
     else if (button === 'delete') own.askDelete();

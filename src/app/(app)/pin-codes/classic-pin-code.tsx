@@ -12,6 +12,11 @@ export default function ClassicPinCode() {
     from={pinFromRow} same={unchangedPin} problem={pinProblem} body={pinBody} words={PIN_SAY}
     columns={['PIN Code', 'Post Office', 'Taluk', 'District', 'State']}
     cells={(p) => [p.pincode, p.post_office, p.taluk, p.district, GST_STATES[p.state_code] ?? p.state_code]}
+    lookup={(form) => ({
+      code: form.pincode,
+      onlyCode: form.state === (pinStateCode(form.pincode) ?? '33') && isBlankPin({ ...form, pincode: '', state: '33' }),
+    })}
+    match={(row, query) => row.pincode === query.trim()}
     print={() => router.push('/reports/pin-code')} exit={() => router.push('/home')}
     fields={(form, change, locked) => <>
       <label className="clabel" htmlFor="pin">PIN Code</label>

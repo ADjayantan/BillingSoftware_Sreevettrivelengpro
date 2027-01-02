@@ -11,8 +11,8 @@ import { APP, dayAfter, dmy, EDIT, eq, goodsKit, NEW, START } from './goods-kit.
 const k = await goodsKit(9401, 'invoice');
 const { page, check, until, alt, ctrlEnter, yes, no, del, down, tab, press, enter, type, typeOver, put, mouse, setBox, api, box, PARTY, ITEM, at, cursorOn, value, text, output, number, said, saying, question, asked, working, works, grid, list, pending, heads, options, find, party, picture, local, sleep } = k;
 
-const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
-const GONE = ['Print', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const GONE = ['New', 'Find', 'Print', 'Cancel', 'Exit'];
 const PRINT = 'Do You want to Print This Report';
 const J = JSON.stringify;
 const total = () => output('Bill total');
@@ -96,6 +96,7 @@ await k.walk(async () => {
 
   // ---- The tax box
   await mouse(ITEM);
+  check(await until(`document.querySelector('${ITEM}')?.getAttribute('aria-expanded') === 'true' && !document.querySelector('${ITEM}').hasAttribute('aria-activedescendant')`), 'empty Item Code opens a list without picking the first product');
   await enter();
   check(await cursorOn('discount'), `Enter on the empty Item Code: no more items, the cursor in Discount (${await at()})`);
   await put('2');
@@ -127,7 +128,7 @@ await k.walk(async () => {
   await picture('invoice-saved-1366');
   check((await main()).includes(INV(17)), `its number: ${INV(17)}`);
   await no();
-  check(await works(START) && (await saying(saved('0017'))) && (await cursorOn('party')), `No: Start again, "${await said()}"`);
+  check(await works(START) && (await saying(saved('0017'))) && (await cursorOn('alt-n')), `No: Start again, "${await said()}"`);
   check(await until(`document.querySelector('.cord-list tbody tr')?.cells[1].textContent === '0017'`) && eq((await list())[0], ['REGULAR', '0017', dmy(today), 'M002', 'MARUDHAM VALVES', '24,000.00', '28,049.00']), `the list has it: ${(await list())[0]?.join(' | ')}`);
   const kept = await bill(17);
   check(eq([kept.invoice.discount_amount, kept.invoice.transport, kept.invoice.po_no, kept.delivery?.dc_no ?? null, kept.items[0]?.order_mode, kept.items[1]?.ref_no], ['480.00', 'KMB Transport', 'MV/21', null, 'DIRECT', 'MV/21']) && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(kept.invoice.prepared_time),

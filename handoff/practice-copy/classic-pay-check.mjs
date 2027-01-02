@@ -124,9 +124,9 @@ const chosenRow = () => page.run(`document.querySelector('.cpay-list tr[aria-sel
 const rowLook = (no) => page.run(`[...([...document.querySelectorAll('.cpay-list tbody tr')].find((r) => r.cells[0].textContent.endsWith(${JSON.stringify(no)}))?.cells ?? [])]
   .map((td) => { const s = getComputedStyle(td); return s.color + ' ' + s.textDecorationLine; })`);
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const TYPING = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['New', 'Delete', 'Cancel', 'Exit'];
-const DELETED = ['New', 'Cancel', 'Exit'];
+const TYPING = ['Save', 'New', 'Find', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Delete', 'Cancel', 'Exit'];
+const DELETED = ['New', 'Find', 'Cancel', 'Exit'];
 
 /** As the owner picks a party: its letters in Party Name, the suggestion, Enter; what it owes is read, then the amount. */
 const pickParty = async (letters) => {
@@ -138,7 +138,7 @@ const pickParty = async (letters) => {
 };
 /** As the owner finds a payment: Cancel until Start, Find, the words, Enter. */
 const find = async (text) => {
-  if (!eq(await working(), START)) await alt('c');
+  if (!eq(await working(), START) || await page.run("!!document.querySelector('input#c-find')")) await alt('c');
   await alt('f');
   await until(`document.activeElement?.id === 'c-find' && document.activeElement.tagName === 'INPUT'`);
   if (text) await type(text);
@@ -245,7 +245,9 @@ try {
   check(await footIs(`Opening balance and 1 bill cleared · Used ${inr(1_200_000 + due9)} · Kept as advance 1,000.00 · Siruvani Motors owes 0.00`), `"${await foot()}"`);
   check(!(await head()).post, 'Advance Post grey once an amount is typed');
   await alt('n');
-  check(await saying('Press Save or Cancel first') && (await head()).amount === decimal(over), `Alt+N over a payment half typed: "${await said()}", nothing lost`);
+  check(await asked('Clear this payment?'), 'Alt+N asks before clearing the payment');
+  await no();
+  check((await head()).amount === decimal(over), 'No keeps the payment amount');
   await page.run(`document.querySelector('#pay-amount').focus()`);
   await enter();
   check(await cursorOn('mode'), `Enter: Payment Mode (${await at()})`);
@@ -475,6 +477,11 @@ try {
 
   // ---- Exit
   await alt('x');
+  check(await asked('Clear this payment?'), 'Exit asks before dropping the unsaved cheque');
+  await no();
+  check((await head()).ref === 'CHQ 004512 STATE BANK GANDHIPURAM', 'No keeps the cheque reference');
+  await alt('x');
+  await yes();
   check(await until(`location.pathname === '/home'`), 'Exit: Home');
 
   // ---- A phone gets the Payment Entry, laid out 1024 px wide (specs/durga-everywhere-plan.md)

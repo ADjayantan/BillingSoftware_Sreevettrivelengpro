@@ -7,6 +7,8 @@ import { BUTTONS, openButtons, type EntryButton, type EntryMode } from '@/lib/en
 /** The column's button that keeps what was typed: Save on a new paper, Update on one being changed. */
 export const SAVE_BUTTON = '.cbtn[data-alt="s"], .cbtn[data-alt="u"]';
 
+const SAVE_FIRST = [...BUTTONS].sort((a, b) => Number(b.id === 'save') - Number(a.id === 'save'));
+
 /**
  * Durga's button column (specs/durga-invoice-plan.md, task 4): nine buttons in Durga's order;
  * only those the mode opens work. Alt + the underlined letter presses an open one; its data-alt
@@ -23,7 +25,7 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   cancelled?: boolean;
   /** Buttons this screen does not have yet: shown, always grey. */
   without?: readonly EntryButton[];
-  /** Buttons this screen opens beyond Durga's mode (Payment Entry: New beside a payment shown). */
+  /** Extra actions available on this screen, such as printing a directory. */
   also?: readonly EntryButton[];
   /** Durga's item Update and Delete, aqua, which lie over the column's own while a line of the grid is being changed. */
   over?: readonly EntryButton[];
@@ -34,6 +36,8 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   hidden?: readonly EntryButton[];
 }) {
   const open = openButtons(mode, { cancelled, without, also: [...also, ...over] });
+  // Save leads the keyboard sequence on a new entry. CSS keeps the familiar visual column.
+  const buttons = mode === 'new' ? SAVE_FIRST : BUTTONS;
   const latest = useRef({ open, onPress, busy, skip, hidden });
   useEffect(() => {
     latest.current = { open, onPress, busy, skip, hidden };
@@ -54,13 +58,15 @@ export function ButtonColumn({ mode, onPress, busy = false, skip = [], cancelled
   }, []);
   return (
     <div className="cbtns" role="group" aria-label="Buttons">
-      {BUTTONS.map(({ id, label, key }) => {
+      {buttons.map(({ id, label, key }) => {
         if (hidden.includes(id)) return <span key={id} hidden data-alt={key.toLowerCase()} />;
         const on = open.has(id) && !busy;
         const at = label.toLowerCase().indexOf(key.toLowerCase());
         return (
           <Fragment key={id}>
-            <button type="button" className={over.includes(id) ? 'cbtn cbtn-item' : 'cbtn'} disabled={!on} data-alt={on ? key.toLowerCase() : undefined} onClick={() => onPress(id)}>
+            <button type="button" className={over.includes(id) ? 'cbtn cbtn-item' : 'cbtn'} disabled={!on}
+              style={mode === 'new' ? { order: BUTTONS.findIndex((button) => button.id === id) } : undefined}
+              data-alt={on ? key.toLowerCase() : undefined} onClick={() => onPress(id)}>
               <span>{label.slice(0, at)}<u>{label.charAt(at)}</u>{label.slice(at + 1)}</span>
             </button>
             {id === 'new' && afterNew}

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Option, OptionPage } from '@/lib/master-search';
+import { arrivingByTab } from './frame/tab-lists';
 import { focusNext } from './enter-advance';
 import { useConnection } from './use-connection';
 
@@ -46,7 +47,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   const adding = add && text.trim() !== '' && !options.some((option) => option.exact) ? add : undefined;
   const count = options.length + (adding ? 1 : 0);
 
-  function lookUp(query: string): void {
+  function lookUp(query: string, preview = false): void {
     clearTimeout(timer.current);
     const ticket = ++latest.current;
     pending.current = true;
@@ -56,19 +57,20 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
       void search(query).then((found) => {
         if (ticket !== latest.current) return; // a newer keystroke already asked
         pending.current = false;
-        show(found);
+        show(found, preview);
       });
     }, 75);
   }
 
   /** A loose option is a guess: it is there to choose, but Enter alone does not take it. */
-  function show(result: Option<T>[] | OptionPage<T>): void {
+  function show(result: Option<T>[] | OptionPage<T>, preview = false): void {
     const found = Array.isArray(result) ? result : result.options;
     setPaged(!Array.isArray(result));
     setNextPage(() => Array.isArray(result) ? undefined : result.more);
     loadingMore.current = false;
     setOptions(found);
-    setActive(found[0]?.loose ? -1 : 0);
+    // Empty suggestions must wait for an explicit pick. Enter on a blank Item Code finishes the bill.
+    setActive(preview || found[0]?.loose ? -1 : 0);
     setOpen(true);
   }
 
@@ -124,7 +126,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
       if (next === count && nextPage) return void more(true);
       setActive((next + count) % Math.max(1, count));
     } else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
-      if (open && paged && options[active] && !pending.current) {
+      if (open && (paged || !text.trim()) && options[active] && !pending.current) {
         event.preventDefault();
         pick(options[active]);
         return;
@@ -154,7 +156,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         setOpen(false);
       }
     } else if (event.key === 'Escape') {
-      if (onEmptyFocus) latest.current += 1;
+      latest.current += 1;
+      pending.current = false;
       setOpen(false);
     }
   }
@@ -176,28 +179,43 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         value={text}
         onChange={(event) => {
           onText(event.target.value);
-          lookUp(event.target.value);
+          lookUp(event.target.value, !event.target.value.trim());
         }}
         onClick={() => {
-          if (!open && picked !== undefined) lookUp(picked ? '' : text);
+          if (!open && picked !== undefined) lookUp(picked ? '' : text, picked || !text.trim());
         }}
         onFocus={(event) => {
           const input = event.currentTarget;
           input.select();
+          if (arrivingByTab() && (!onEmptyFocus || input.value)) {
+            // A preview alone must never select an item or replace the current one.
+            const ticket = ++latest.current;
+            void search(picked ? '' : input.value).then((result) => {
+              if (ticket !== latest.current || document.activeElement !== input) return;
+              if ((Array.isArray(result) ? result : result.options).length) {
+                show(result, true);
+              }
+            });
+            return;
+          }
           if (input.value || !onEmptyFocus) return;
           const ticket = ++latest.current;
           void onEmptyFocus().then((recent) => {
             if (recent.length && ticket === latest.current && document.activeElement === input && !input.value) {
-              show({ options: recent });
-              setActive(-1);
+              show({ options: recent }, true);
             }
           });
         }}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onBlur={(event) => {
+          const input = event.currentTarget;
+          latest.current += 1;
+          pending.current = false;
+          setTimeout(() => { if (document.activeElement !== input) setOpen(false); }, 120);
+        }}
         onKeyDown={onKeyDown}
       />
       {open ? (
-        <ul id={listId} onScroll={(event) => {
+        <ul id={listId} tabIndex={-1} onScroll={(event) => {
           const box = event.currentTarget;
           if (box.scrollTop + box.clientHeight >= box.scrollHeight - 60) void more();
         }} role="listbox" aria-label={inputLabel} className="absolute z-20 mt-1 max-h-80 w-full min-w-72 overflow-auto rounded-[3px] border border-line-2 bg-card shadow-[0_14px_30px_-12px_rgb(39_51_63/0.35)]">

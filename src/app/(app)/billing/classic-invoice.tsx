@@ -68,11 +68,7 @@ export default function ClassicInvoice({ s, onReopen }: {
         <InvoiceHead s={s} i={i} />
         <InvoiceItems s={s} i={i} />
       </div>
-      {/* Alt+N is this screen's own; Alt+U is the item's Update while its boxes hold something. */}
-      <ButtonColumn
-        mode={mode} onPress={i.press} busy={i.busy} cancelled={i.cancelled} skip={mode === 'edit' && i.lineTyped ? ['n', 'u'] : ['n']} without={i.finding ? NONE_SHOWN : undefined}
-      />
-      {i.showsTax ? (
+      {i.showsTax && (
         <div className="cord-foot">
           {form.type === 'job_work' && form.customer && !i.isFound ? <div className="cbox mb-3"><Lots form={form} onChange={s.patchReturn} /></div> : null}
           <TaxBox
@@ -82,7 +78,12 @@ export default function ClassicInvoice({ s, onReopen }: {
             <InvoiceExtras s={s} i={i} />
           </TaxBox>
         </div>
-      ) : (
+      )}
+      {/* Alt+N is this screen's own; Alt+U is the item's Update while its boxes hold something. */}
+      <ButtonColumn
+        mode={mode} onPress={i.press} busy={i.busy} cancelled={i.cancelled} skip={mode === 'edit' && i.lineTyped ? ['n', 'u'] : ['n']} without={i.finding ? NONE_SHOWN : undefined}
+      />
+      {!i.showsTax && (
         <SavedBills q={i.finding ? i.findText : ''} turn={i.listTurn} today={i.today} onOpen={(row) => void i.openBill(row)} />
       )}
       <PartyList picked={form.customer?.id ?? null} onPick={i.pickFromList} />

@@ -25,15 +25,15 @@ export const BUTTONS: readonly { id: EntryButton; label: string; key: string }[]
 
 const OPEN: Record<EntryMode, readonly EntryButton[]> = {
   start: ['new', 'find', 'cancel', 'exit'],
-  new: ['save', 'cancel', 'exit'],
-  find: ['edit', 'delete', 'print', 'cancel', 'exit'],
+  new: ['new', 'find', 'save', 'cancel', 'exit'],
+  find: ['new', 'find', 'edit', 'delete', 'print', 'cancel', 'exit'],
   edit: ['update', 'cancel', 'exit'],
 };
 
 /**
- * The buttons a mode opens, in the column's order; the rest are greyed. A cancelled bill can only be
- * printed. `without` is what a screen does not offer;
- * `also` is what a screen opens beyond Durga's mode (Payment Entry: New beside a payment shown).
+ * The buttons a mode opens, in the column's order. A cancelled bill keeps navigation
+ * and Print, with Edit and Delete disabled. `without` is what a screen does not offer;
+ * `also` is what a screen opens beyond the mode defaults.
  */
 export function openButtons(
   mode: EntryMode,
@@ -47,7 +47,7 @@ export function openButtons(
   return new Set(BUTTONS.map(({ id }) => id).filter((id) => open.includes(id)));
 }
 
-/** Durga's Start is an empty new bill: until something is typed, New and Find work (step 2b). */
+/** Durga's Start is an empty new bill: Save also opens when typing starts. */
 export const newBillMode = (empty: boolean): 'start' | 'new' => (empty ? 'start' : 'new');
 
 export const SAY = {

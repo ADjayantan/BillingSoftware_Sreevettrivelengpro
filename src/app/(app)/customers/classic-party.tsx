@@ -1,8 +1,9 @@
 'use client';
 
+import { rememberFind } from '@/lib/find-history';
 import { FindInput } from '@/components/find-input';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
 import { ConfirmDialog } from '@/components/classic/confirm-dialog';
 import { focusLater } from '@/components/classic/focus-later';
@@ -24,6 +25,61 @@ import type { Customer, PinCode } from '@/lib/schemas/masters';
 import { GstBar } from './gst-bar';
 import { PartyComparison, type Comparison } from './party-comparison';
 
+const STATE_OPTIONS = Object.entries(GST_STATES).map(([code, name]) => [code, code + ' · ' + name] as const);
+const TYPE_OPTIONS = PARTY_TYPES.map((type) => [type, type] as const);
+const MEMBER_OPTIONS = [['active', 'ACTIVE'], ['off', 'DE-ACTIVE']] as const;
+
+/** Keep the native select focused. In list mode the next Tab moves on instead of just closing a picker. */
+function PartySelect<T extends string>({ id, box, options, value, change, disabled, tabbing, skipEnter }: {
+  id: string;
+  box?: PartyBox;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  change: (value: T) => void;
+  disabled: boolean;
+  tabbing: RefObject<boolean>;
+  skipEnter?: boolean;
+}) {
+  const [original, setOriginal] = useState<T | null>(null);
+  const open = original !== null && !disabled;
+  const select = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => {
+    const list = select.current;
+    if (open && list) {
+      const selected = list.selectedOptions[0];
+      if (selected) list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+    }
+  }, [open]);
+
+  return (
+    <div className={box === 'state' ? 'relative min-w-0 max-w-64' : 'relative min-w-0'}>
+      {open && (
+        <span aria-hidden="true" className="cfield flex items-center justify-between gap-1">
+          <span className="truncate">{options.find(([code]) => code === value)?.[1]}</span>▾
+        </span>
+      )}
+      <select data-tab-list ref={select} id={id} data-box={box} data-enter-skip={skipEnter} value={value} disabled={disabled}
+        size={open ? Math.min(7, options.length) : 1}
+        className={open ? 'absolute top-full left-0 z-20 w-full border border-[#3978ae] bg-white text-[15.5px] text-black shadow-md outline-[#0078d7] [&>option]:px-2 [&>option]:py-1' : 'cfield'}
+        onFocus={() => { if (tabbing.current) setOriginal(value); }}
+        onBlur={() => setOriginal(null)}
+        onClick={() => setOriginal(null)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || original === null) return;
+          e.preventDefault();
+          if (original !== value) change(original);
+          setOriginal(null);
+        }}
+        onChange={(e) => {
+          const item = options[e.currentTarget.selectedIndex];
+          if (item) change(item[0]);
+        }}>
+        {options.map(([code, text]) => <option key={code} value={code}>{text}</option>)}
+      </select>
+    </div>
+  );
+}
+
 /** A page of GET /api/customers. */
 interface Found {
   rows: Customer[];
@@ -34,8 +90,8 @@ interface Found {
 const failed = (reply: { code: string; message: string }): string => (isDown(reply) ? PARTY_SAY.needsInternet : reply.message);
 
 /** The cloud's own search: code, name, phone, mobile or GSTIN (search_text, migration 012). */
-const search = (q: string, page = 1): Promise<ApiResult<Found>> =>
-  api<Found>(`/api/customers?${new URLSearchParams({ q: q.trim(), page: String(page) }).toString()}`);
+const search = (q: string, page = 1, exact = false): Promise<ApiResult<Found>> =>
+  api<Found>(`/api/customers?${new URLSearchParams({ q: q.trim(), page: String(page), ...(exact ? { exact: '1' } : {}) }).toString()}`);
 
 /** The parties that already have a number new to this party (saved: as the cloud keeps it): Durga asks before saving. */
 async function withSamePhones(form: PartyForm, saved: Customer | null): Promise<{ ok: true; rows: Customer[] } | { ok: false; say: string }> {
@@ -56,6 +112,7 @@ async function withSamePhones(form: PartyForm, saved: Customer | null): Promise<
 export default function ClassicParty() {
   const router = useRouter();
   const page = useRef<HTMLFormElement>(null);
+  const tabbing = useRef(false);
   const [form, setForm] = useState<PartyForm>(blankParty);
   const formNow = useRef(form);
   useEffect(() => { formNow.current = form; }, [form]);
@@ -190,17 +247,42 @@ export default function ClassicParty() {
     focus('#c-find');
   }
 
-  async function find(): Promise<void> {
-    const typed = findText.trim();
+  function pressFind(): void {
+    if (finding && findText.trim()) {
+      void find();
+    } else if (mode === 'new' && form.code.trim()) {
+      rememberFind('parties', form.code);
+      void find(true);
+    } else leaveTyped(openFind);
+  }
+
+  async function find(direct = false): Promise<void> {
+    if (busy) return;
+    const raw = (direct ? form.code : findText).trim();
+    const typed = /^[a-z]\s+\d{1,4}$/i.test(raw) ? raw.replace(/\s+/g, '') : raw;
     if (typed === '') return setSay(PARTY_SAY.findWhat);
     setBusy(true);
-    const reply = await search(typed);
+    const reply = await search(typed, 1, direct);
     setBusy(false);
     if (!reply.ok) return setSay(failed(reply));
+    if (direct) {
+      const record = reply.data.rows.find((row) => row.party_code === typed.toUpperCase());
+      if (!record) {
+        setListQuery(typed);
+        focus('.cpm-code');
+        return setSay(PARTY_SAY.notFound);
+      }
+      const select = () => showParty(record, partyFound(record));
+      // A code is the lookup key. Any other draft fields still belong to the user.
+      if (!fromGst && isBlankParty({ ...form, code: '' })) select();
+      else leaveTyped(select);
+      return;
+    }
     const next = partyLookup(typed, reply.data.rows);
     if ('open' in next) return showParty(next.open, partyFound(next.open));
     setListQuery(next.list.toUpperCase());
     setSay(next.say);
+    focus('#c-find');
   }
 
   /** Fresh from the cloud: the list may be older than another PC's change. */
@@ -380,7 +462,7 @@ export default function ClassicParty() {
   function press(button: EntryButton): void {
     if (button === 'exit') leaveTyped(() => router.push('/home'));
     else if (button === 'new') askNew();
-    else if (button === 'find') openFind();
+    else if (button === 'find') pressFind();
     else if (button === 'save') void checkThen(save);
     else if (button === 'edit') startEdit();
     else if (button === 'update') void checkThen(update);
@@ -409,11 +491,12 @@ export default function ClassicParty() {
 
   /** New is above Save in the column. Visit Save first, without looping back to it. */
   function onPartyKey(event: KeyboardEvent<HTMLFormElement>): void {
-    if (event.key !== 'Tab') return enterAdvances(event);
-    if (mode !== 'new' || busy || question || comparison || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    tabbing.current = event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.defaultPrevented;
+    if (!tabbing.current) return enterAdvances(event);
+    if (mode !== 'new' || busy || question || comparison) return;
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.closest('.cpm-check, .cbtns')) return;
-    const order = ['.cpm-check input', '[data-alt="s"]', '[data-alt="n"]', '[data-alt="c"]'];
+    const order = ['.cpm-check input', '[data-alt="s"]', '[data-alt="n"]', '[data-alt="f"]', '[data-alt="c"]'];
     const index = order.findIndex((selector) => target.matches(selector));
     const next = order[index + (event.shiftKey ? -1 : 1)];
     if (index < 0 || !next) return;
@@ -427,6 +510,8 @@ export default function ClassicParty() {
   return (
     <form
       ref={page} className="cinv cparty" aria-label="Party Master" noValidate onKeyDown={onPartyKey}
+      onPointerDownCapture={() => { tabbing.current = false; }}
+      onKeyUp={() => { tabbing.current = false; }}
       onSubmit={(event) => {
         event.preventDefault();
         // A GST draft is saved only by the Save button or its Alt+S shortcut.
@@ -444,7 +529,7 @@ export default function ClassicParty() {
             <div className="flex min-w-0 gap-2">
               {finding ? (
                 <FindInput scope="parties"
-                  id="c-find" className="cfield cinvno-in" aria-label="Find a party: code or name" placeholder="Code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText}
+                  id="c-find" className="cfield cinvno-in" aria-label="Find a party: code or name" placeholder="Code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText} readOnly={busy}
                   onText={setFindText}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
@@ -486,14 +571,11 @@ export default function ClassicParty() {
                   }} />
               </div>)}
             <label className="clabel" htmlFor="p-state">State</label>
-            <select id="p-state" className="cfield max-w-64" data-box="state" data-enter-skip disabled={readOnly} value={form.state} onChange={(event) => { setOfficeQuery(null); patch({ state: event.target.value }); }}>
-              {Object.entries(GST_STATES).map(([state, name]) => <option key={state} value={state}>{state} · {name}</option>)}
-            </select>
+            <PartySelect id="p-state" box="state" skipEnter tabbing={tabbing} disabled={readOnly}
+              options={STATE_OPTIONS} value={form.state} change={(state) => { setOfficeQuery(null); patch({ state }); }} />
             <label className="clabel" htmlFor="p-type">Type</label>
-            <select id="p-type" className="cfield" data-box="partyType" disabled={readOnly} value={form.partyType}
-              onChange={(e) => patch({ partyType: PARTY_TYPES[e.target.selectedIndex] ?? 'ALL' })}>
-              {PARTY_TYPES.map((type) => <option key={type}>{type}</option>)}
-            </select>
+            <PartySelect id="p-type" box="partyType" tabbing={tabbing} disabled={readOnly}
+              options={TYPE_OPTIONS} value={form.partyType} change={(partyType) => patch({ partyType })} />
           </div>
         </section>
 
@@ -507,10 +589,8 @@ export default function ClassicParty() {
             <label className="clabel" htmlFor="p-email">Email ID</label>
             <input id="p-email" className="cfield" data-box="email" inputMode="email" autoComplete="off" maxLength={120} disabled={readOnly} value={form.email} onChange={(event) => patch({ email: event.target.value })} />
             <label className="clabel cmem" htmlFor="p-mem">Mem Mode</label>
-            <select id="p-mem" className="cfield" data-enter-skip disabled={readOnly} value={form.active ? 'active' : 'off'} onChange={(event) => patch({ active: event.target.value === 'active' })}>
-              <option value="active">ACTIVE</option>
-              <option value="off">DE-ACTIVE</option>
-            </select>
+            <PartySelect id="p-mem" skipEnter tabbing={tabbing} disabled={readOnly}
+              options={MEMBER_OPTIONS} value={form.active ? 'active' : 'off'} change={(mode) => patch({ active: mode === 'active' })} />
             <label className="clabel" htmlFor="p-fax">Fax No.</label>
             <input id="p-fax" className="cfield" data-box="fax" maxLength={20} disabled={readOnly} value={form.fax} onChange={(e) => patch({ fax: e.target.value })} />
             <label className="clabel" htmlFor="p-web">Web Site</label>
@@ -551,8 +631,7 @@ export default function ClassicParty() {
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy || !!question || !!comparison} skip={['n']}
-        also={mode === 'new' || mode === 'find' ? ['new'] : []} />
+      <ButtonColumn mode={mode} onPress={press} busy={busy || !!question || !!comparison} skip={['n']} />
       <PartyMasterList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />
       {comparison && <PartyComparison draft={form} comparison={comparison} open={(party) => {
         setComparison(null);

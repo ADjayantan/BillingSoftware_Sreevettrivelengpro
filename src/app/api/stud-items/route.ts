@@ -6,8 +6,8 @@ import { studItemInput, studItemRow } from '@/lib/schemas/masters';
 import { pricedQuery } from '@/lib/schemas/rates';
 
 export const GET = route(async ({ request, supabase }) => {
-  const { q, page, party, on, group, active } = query(request, pricedQuery);
-  const found = await listStudItems(supabase, q, page, group, active === '1');
+  const { q, page, party, on, group, active, exact } = query(request, pricedQuery);
+  const found = await listStudItems(supabase, q, page, group, active === '1', exact === '1');
   if (!party) return found;
   // A bill's products, as its party buys them on the bill's date (014, Durga's Rate Master).
   const rates = await ratesOn(supabase, party, on ?? istDate(new Date()), found.rows.map((row) => row.id));

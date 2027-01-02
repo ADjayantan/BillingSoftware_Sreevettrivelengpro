@@ -26,6 +26,7 @@ export function GroupMaster({ initial, exit, onChange, savedAction }: {
       <Directory<ItemGroup, GroupForm> title="Group Master" path="/api/item-groups" blank={blankGroup} empty={isBlankGroup} from={groupFromRow}
         newEntry={{ title: 'New Group', hint: 'Enter Group Code' }}
         same={unchangedGroup} problem={groupProblem} body={groupBody} words={{ ...GROUP_SAY, added: GROUP_SAY.saved }}
+        lookup={(form) => ({ code: form.code, onlyCode: isBlankGroup({ ...form, code: '' }) })}
         match={(row, query) => row.group_code === query.trim().toUpperCase()}
         initial={initial} savedAction={savedAction} columns={groupColumns} cells={groupCells} exit={exit} onChange={onChange}
         fields={(form, change, locked, rows) => {

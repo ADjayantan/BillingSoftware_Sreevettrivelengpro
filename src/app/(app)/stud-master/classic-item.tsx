@@ -1,5 +1,6 @@
 'use client';
 
+import { rememberFind } from '@/lib/find-history';
 import { FindInput } from '@/components/find-input';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -74,9 +75,10 @@ interface Found {
 const failed = (reply: { code: string; message: string }): string => (isDown(reply) ? ITEM_SAY.needsInternet : reply.message);
 
 /** The cloud's own search, as the Products page and the bill find: the Product ID first, then name, code or size (search_text). */
-const search = (q: string, page = 1, group?: string): Promise<ApiResult<Found>> => {
+const search = (q: string, page = 1, group?: string, exact = false): Promise<ApiResult<Found>> => {
   const params = new URLSearchParams({ q: q.trim(), page: String(page) });
   if (group) params.set('group', group);
+  if (exact) params.set('exact', '1');
   return api<Found>('/api/stud-items?' + params);
 };
 
@@ -151,7 +153,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
   const blank = isBlankItem(form, empty);
   const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || (blank && !explicitNew) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while an item is being looked for. */
-  const readOnly = mode === 'find' || finding;
+  const readOnly = mode === 'find' || finding || busy;
   const patch = (change: Partial<ProductForm>): void => setForm((old) => ({ ...old, ...change }));
 
   const focus = (selector: string): void =>
@@ -217,18 +219,42 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     focus('#c-find');
   }
 
-  async function find(): Promise<void> {
-    const typed = findText.trim();
+  function pressFind(): void {
+    if (finding && findText.trim()) {
+      void find();
+    } else if (mode === 'new' && form.code.trim()) {
+      rememberFind('items:' + (group?.id ?? ''), form.code);
+      void find(true);
+    } else leaveTyped(openFind);
+  }
+
+  async function find(direct = false): Promise<void> {
+    if (busy) return;
+    const typed = (direct ? form.code : findText).trim();
     if (typed === '') return setSay(ITEM_SAY.findWhat);
     setBusy(true);
-    const reply = await search(typed, 1, group?.id);
+    const reply = await search(typed, 1, group?.id, direct);
     setBusy(false);
     if (!reply.ok) return setSay(failed(reply));
+    if (direct) {
+      const record = reply.data.rows.find((row) => row.sku_code === typed.toUpperCase());
+      if (!record) {
+        setListQuery(typed);
+        focus('#i-code');
+        return setSay(ITEM_SAY.notFound);
+      }
+      const select = () => showItem(record, itemFound(record));
+      // A code is the lookup key. Any other draft fields still belong to the user.
+      if (isBlankItem({ ...form, code: '' }, empty)) select();
+      else leaveTyped(select);
+      return;
+    }
     const next = itemLookup(typed, reply.data.rows);
     // Just read from the cloud: shown as it is.
     if ('open' in next) return showItem(next.open, itemFound(next.open));
     setListQuery(next.list.toUpperCase());
     setSay(next.say);
+    focus('#c-find');
   }
 
   /** Fresh from the cloud: the list may be older than another PC's change. */
@@ -368,7 +394,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
   function press(button: EntryButton): void {
     if (button === 'exit') leaveTyped(back ?? (() => router.push('/home')));
     else if (button === 'new') askNew();
-    else if (button === 'find') openFind();
+    else if (button === 'find') pressFind();
     else if (button === 'save') void checkThen(save);
     else if (button === 'edit') startEdit();
     else if (button === 'update') void checkThen(update);
@@ -424,7 +450,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
           <label className="clabel" htmlFor={finding ? 'c-find' : 'i-code'}>Item Code</label>
           {finding ? (
             <FindInput scope={'items:' + (group?.id ?? '')}
-              id="c-find" className="cfield cinvno-in citem-find" aria-label="Find an item: Product ID, item code or name" placeholder="ID, code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText}
+              id="c-find" className="cfield cinvno-in citem-find" aria-label="Find an item: Product ID, item code or name" placeholder="ID, code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText} readOnly={busy}
               onText={setFindText}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
@@ -491,7 +517,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={mode === 'find' || mode === 'new' ? ['new'] : []}
+      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']}
         afterNew={
           <button type="button" className="cbtn citem-groups" data-alt="g" disabled={busy || modal || (!!group && editing)}
             title={group ? 'Back to Groups (Alt+G)' : 'Group Master (Alt+G)'} onClick={() => group ? press('exit') : setGroupDialog({})}>

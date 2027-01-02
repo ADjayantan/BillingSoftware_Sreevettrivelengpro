@@ -76,8 +76,8 @@ const list = () => page.run(`[...document.querySelectorAll('.cpm-list tbody tr')
   code: r.cells[0].textContent, name: r.cells[1].querySelector('.cpm-name > span')?.textContent ?? '',
   off: !!r.cells[1].querySelector('small') && r.classList.contains('cpm-off'), chosen: r.getAttribute('aria-selected') === 'true' }))`);
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['New', 'Save', 'Cancel', 'Exit'];
-const FOUND = ['New', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const NEW = ['Save', 'New', 'Find', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Update', 'Cancel', 'Exit'];
 
 // Every box keeps inside its frame and shows all its words; the codes of the list are whole (a name
@@ -132,6 +132,54 @@ try {
   // ---- A new party with the keyboard alone; the database gives the code
   await type('Velan Pump Spares');
   check(eq(await working(), NEW), `a name typed: New, ${(await working()).join(', ')}`);
+  // Keyboard entry opens the choices below the field, without a mouse click or a second Tab.
+  const tabTo = (back = false) => press('Tab', 'Tab', 9, back ? 8 : 0);
+  const expanded = (id) => page.run(`(() => {
+    const box = document.getElementById('${id}');
+    const field = box.previousElementSibling;
+    if (box !== document.activeElement || box.size < 2 || !field) return false;
+    const r = box.getBoundingClientRect();
+    const selected = box.selectedOptions[0].getBoundingClientRect();
+    return r.height > 40 && Math.abs(r.top - field.getBoundingClientRect().bottom) <= 1 &&
+      selected.top >= r.top - 1 && selected.bottom <= r.bottom + 1 &&
+      box.contains(document.elementFromPoint(r.left + 12, r.top + 10));
+  })()`);
+  await mouse('#p-district');
+  await tabTo();
+  check(await expanded('p-state') && await value('state') === '33', 'Tab from District opens State with Tamil Nadu visible');
+  await picture('party-state-open');
+  await press('ArrowDown', 'ArrowDown', 40);
+  check(await value('state') !== '33', 'arrow keys change State');
+  await press('Escape', 'Escape', 27);
+  check((await at()) === 'state' && await value('state') === '33' && await page.run('document.activeElement.size <= 1'), 'Escape closes State and restores its value');
+  await tabTo();
+  check(await expanded('p-type'), 'next Tab opens Type');
+  await picture('party-type-open');
+  await press('ArrowDown', 'ArrowDown', 40);
+  await enter();
+  check((await at()) === 'phone' && await value('partyType') === 'PURCHASE', 'Enter accepts Type and moves to Phone without saving');
+  await tabTo(true);
+  check(await expanded('p-type'), 'Shift+Tab reopens the selected Type');
+  await press('Home', 'Home', 36);
+  await tabTo(true);
+  check(await expanded('p-state') && await value('partyType') === 'ALL', 'Shift+Tab moves directly to State');
+  await tabTo();
+  await mouse('#p-type option[value="SALES"]');
+  check(await value('partyType') === 'SALES' && await page.run('document.querySelector("#p-type").size <= 1'), 'clicking an option also selects it and closes the list');
+  await tabTo(true);
+  await tabTo();
+  await press('Home', 'Home', 36);
+  await tabTo();
+  check((await at()) === 'phone' && await page.run('[...document.querySelectorAll(".cparty select")].every(s => s.size <= 1)'), 'one Tab leaves each open list, no extra key needed');
+  await mouse('#p-email');
+  await tabTo();
+  check(await expanded('p-mem'), 'Tab from Email opens Mem Mode');
+  await picture('party-mem-open');
+  await press('ArrowDown', 'ArrowDown', 40);
+  await press('Escape', 'Escape', 27);
+  await tabTo();
+  check((await at()) === 'fax' && await page.run("document.querySelector('#p-mem').value === 'active'"), 'Escape keeps ACTIVE, Tab continues to Fax');
+  await mouse('#p-name');
   await enter();
   check((await at()) === 'address', 'Enter: on to Address');
   await type('12, Test Street,');
@@ -198,7 +246,7 @@ try {
   check(await until(`[...document.querySelectorAll('.cpm-list tr[aria-selected="true"]')].length === 1 && document.querySelector('.cpm-list tr[aria-selected="true"]').cells[0].textContent === ${JSON.stringify(velanCode)}`), 'the list shows it, chosen');
 
   // ---- Start the next party by mouse without leaving Party Master.
-  const clickNew = () => mouse('.cparty .cbtns button:first-child');
+  const clickNew = () => mouse('.cparty .cbtns button[data-alt="n"]');
   const freshParty = () => until(`location.pathname === '/customers' && document.querySelector('#p-name:not(:disabled)')?.value === '' && document.activeElement?.id === 'p-name' && document.querySelector('.cparty .chead .ccap')?.textContent === 'New Party'`);
   await clickNew();
   check(await freshParty() && eq(await working(), NEW), 'New after Save unlocks an empty party here');
@@ -276,7 +324,7 @@ try {
   check(/^S\d{3}$/.test(sampleCode), `S and the next number: ${sampleCode}`);
 
   // ---- Find: by code (small letters too), by part of a name, a list of several, nothing
-  check(eq(await working(), FOUND), 'a saved party: Find waits until Cancel, as in Durga');
+  check(eq(await working(), FOUND), 'a saved party: New and Find are available immediately');
   await alt('c');
   check(await until(`document.querySelector('#p-name')?.value === ''`) && eq(await working(), START), 'Cancel: Start');
   await alt('f');
@@ -326,6 +374,10 @@ try {
   check(await showing('Velan Pump Spares'), 'Velan Pump Spares found by its code');
   await alt('e');
   check(eq(await working(), EDIT) && (await at()) === 'name', `Alt+E: Edit, the cursor on Name (${await at()})`);
+  await mouse('#p-district');
+  await tabTo();
+  check(await expanded('p-state') && await value('state') === '33', 'Edit opens the saved State, without changing it');
+  await mouse('#p-name');
   for (let i = 0; i < 23 && (await at()) !== 'opening'; i += 1) await enter();
   check((await at()) === 'opening', 'Enter walks through the boxes to Opening Balance');
   await setBox('#p-opening', '1600');

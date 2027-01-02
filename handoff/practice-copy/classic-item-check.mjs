@@ -110,8 +110,8 @@ const copyIs = async (id, wanted, ms = 10000) => {
   return false;
 };
 const START = ['New', 'Groups', 'Find', 'Cancel', 'Exit'];
-const NEW = ['New', 'Groups', 'Save', 'Cancel', 'Exit'];
-const FOUND = ['New', 'Groups', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const NEW = ['Save', 'New', 'Groups', 'Find', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Groups', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Groups', 'Update', 'Cancel', 'Exit'];
 const SAVE_ASK = 'Are you Sure To Save this Entry';
 
@@ -179,7 +179,7 @@ try {
 
   // A click on an already blank screen must visibly start a new item.
   const tab = (backward = false) => press('Tab', 'Tab', 9, backward ? 8 : 0);
-  const clickNew = () => mouse('.citem > .cbtns button:first-child');
+  const clickNew = () => mouse('.citem > .cbtns button[data-alt="n"]');
   await clickNew();
   check(eq(await working(), NEW) && (await at()) === 'code' && (await said()).includes('Enter Item Code'), 'New opens a blank entry ready for typing');
   check(await value('cgst') === '9' && await value('sgst') === '9' && await value('gst') === '18', 'fresh GST defaults are 9 + 9 = 18');

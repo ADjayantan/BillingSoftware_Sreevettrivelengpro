@@ -97,10 +97,9 @@ export default function ClassicOrder() {
           <GoodsGrid s={s} on={on} columns={ITEMS} cells={g.goodsCells} />
         </section>
       </div>
+      {taxOpen && <TaxDetails form={form} shut={shut} onTerm={(box, text) => s.setForm((old) => o.typeTerm(old, box, text))} onLast={() => on.focus(SAVE_BUTTON)} />}
       <ButtonColumn mode={s.mode} onPress={on.press} busy={s.busy} skip={['n']} without={s.finding ? NONE_SHOWN : NO_PRINT} over={s.changing ? ITEM_BUTTONS : NOTHING} />
-      {taxOpen
-        ? <TaxDetails form={form} shut={shut} onTerm={(box, text) => s.setForm((old) => o.typeTerm(old, box, text))} onLast={() => on.focus(SAVE_BUTTON)} />
-        : <SavedOrders q={s.finding ? s.findText : ''} turn={s.listTurn} today={s.today} onOpen={(id) => on.leaveTyped(() => void on.open(id))} />}
+      {!taxOpen && <SavedOrders q={s.finding ? s.findText : ''} turn={s.listTurn} today={s.today} onOpen={(id) => on.leaveTyped(() => void on.open(id))} />}
     </GoodsScreen>
   );
 }

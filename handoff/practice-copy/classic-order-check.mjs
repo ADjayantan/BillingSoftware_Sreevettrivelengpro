@@ -11,7 +11,7 @@ import { APP, dayAfter, dmy, EDIT, eq, goodsKit, LINE_EDIT, LINE_NEW, NEW, START
 const k = await goodsKit(9471, 'order');
 const { page, check, until, alt, ctrlEnter, yes, no, del, press, enter, type, typeOver, put, mouse, setBox, api, box, PARTY, ITEM, at, cursorOn, value, text, output, number, said, saying, question, asked, working, works, grid, list, heads, listed, options, find, party, picture, local } = k;
 
-const FOUND = ['Edit', 'Delete', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Edit', 'Delete', 'Cancel', 'Exit'];
 const saved = (words, no) => `Purchase Order ${words} successfully. Order No. ${no}`;
 const taxes = async () => [await value('discount'), await value('cgst'), await value('sgst'), await value('igst'), await value('other')];
 const figures = async () => ({
@@ -138,7 +138,7 @@ await k.walk(async () => {
   check(await asked('Are you Sure To Save'), 'Ctrl+Enter asks too');
   await yes();
   check(await saying(saved('Saved', '0004')), `Yes: "${await said()}"`);
-  check(await works(START) && (await cursorOn('party')) && (await grid()).length === 0 && (await question()) === '', 'Start again, the cursor in Party Code; nothing to print is asked');
+  check(await works(START) && (await cursorOn('alt-n')) && (await grid()).length === 0 && (await question()) === '', 'Start again, the cursor on New; nothing to print is asked');
   check(await listed(['0004', '0003', '0002', '0001']) && eq((await list())[0], ['0004', dmy(today), 'K001', 'KONGU PUMP WORKS', '10,200.00', '11,434.00']), `the list has it: ${(await list())[0]?.join(' | ')}`);
 
   // ---- Save before the Tax Details were looked at; a party of another state

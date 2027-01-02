@@ -71,12 +71,17 @@ export function FindInput({ scope, live, onText, onKeyDown, ...props }: Props) {
         onClick={(e) => { if (!open) suggest(e.currentTarget); }}
         onChange={(e) => { dirty.current = true; onText?.(e.target.value); suggest(e.currentTarget); }}
         onBlur={(e) => {
-          if (live && dirty.current) rememberFind(scope, e.currentTarget.value);
+          const findButton = e.relatedTarget instanceof HTMLElement && e.relatedTarget.matches('.cbtn[data-alt="f"]');
+          if (dirty.current && (live || findButton)) rememberFind(scope, e.currentTarget.value);
           dirty.current = false;
           setOptions([]);
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
+          if (dirty.current && e.altKey && e.key.toLowerCase() === 'f' && e.currentTarget.form?.querySelector('.cbtn[data-alt="f"]')) {
+            rememberFind(scope, e.currentTarget.value);
+            dirty.current = false;
+          }
           if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
               e.preventDefault();
@@ -103,7 +108,7 @@ export function FindInput({ scope, live, onText, onKeyDown, ...props }: Props) {
           onKeyDown?.(e);
         }} />
       {open && createPortal(
-        <ul id={id} role="listbox" aria-label="Recent and frequent searches"
+        <ul id={id} tabIndex={-1} role="listbox" aria-label="Recent and frequent searches"
           className="fixed z-[100] max-h-48 overflow-auto border border-[#3978ae] bg-white text-[14px] text-[#133451] shadow-md print:hidden"
           style={{ width, left: Math.max(8, Math.min(anchor.left, innerWidth - width - 8)),
             ...(above ? { bottom: innerHeight - anchor.top } : { top: anchor.bottom }) }}>

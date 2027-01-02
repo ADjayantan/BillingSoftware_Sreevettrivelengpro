@@ -11,9 +11,9 @@ import { APP, dayAfter, dmy, EDIT, eq, goodsKit, LINE_EDIT, NEW, START } from '.
 const k = await goodsKit(9461, 'dc');
 const { page, check, until, alt, ctrlEnter, yes, no, del, down, up, press, enter, type, typeOver, put, mouse, setBox, api, box, PARTY, ITEM, at, cursorOn, value, text, output, number, said, saying, question, asked, working, works, grid, list, pending, heads, listed, options, find, party, picture, local, sleep } = k;
 
-const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
-const GONE = ['Print', 'Cancel', 'Exit'];
-const BILLS_OWN = ['Delete', 'Print', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const GONE = ['New', 'Find', 'Print', 'Cancel', 'Exit'];
+const BILLS_OWN = ['New', 'Find', 'Delete', 'Print', 'Cancel', 'Exit'];
 const saved = (words, no) => `Delivery Challan ${words} successfully. DC No. ${no}`;
 const pendingOpen = () => page.run(`!!document.querySelector('.cord .cpend')`);
 const opened = (no) => until(`document.querySelector('.cord output#g-no')?.textContent === ${JSON.stringify(no)}`);
@@ -81,7 +81,7 @@ await k.walk(async () => {
   await yes();
   check(await asked('Do You want to Print This Report') && (await saying(saved('Saved', '0004'))), `saved, and: "${await question()}"`);
   await no();
-  check(await works(START) && (await cursorOn('party')) && (await said()) === saved('Saved', '0004'), `No: Start again, "${await said()}"`);
+  check(await works(START) && (await cursorOn('alt-n')) && (await said()) === saved('Saved', '0004'), `No: Start again, "${await said()}"`);
   check(await listed(['0004', '0003', '0002', '0001']), 'the list has it');
   const direct = await challan(4);
   check(direct.delivery.dc_no === DC(4) && direct.lines[0].order_item_id === null && direct.bill === null, `the cloud keeps ${direct.delivery.dc_no}, no bill`);

@@ -8,6 +8,7 @@ import { Field, Notice } from '@/components/field';
 import { Icon } from '@/components/icon';
 import { Pill } from '@/components/pill';
 import { Typeahead } from '@/components/typeahead';
+import { cursorTo } from '@/components/classic/focus-later';
 import { useAltN } from '@/components/use-alt-n';
 import { api } from '@/lib/api-client';
 import * as f from '@/lib/bill-form';
@@ -87,6 +88,7 @@ export function QuotesScreen({
 
   useAltN(() => {
     setOpenForm(true);
+    cursorTo('form[aria-label="New quotation"] input:enabled');
     setError(null);
   });
 
@@ -148,6 +150,7 @@ export function QuotesScreen({
     setValidUntil(defaultValidUntil);
     setChargesOpen(false);
     setOpenForm(false);
+    cursorTo('#new-quote');
     setBanner(`Quotation ${quoteCode(res.data.quote_no)} for ${res.data.customer_snapshot.name} is saved.`);
     router.refresh();
   }
@@ -224,9 +227,10 @@ export function QuotesScreen({
         <div className="card flex items-center justify-center p-4">
           <button
             type="button"
-            className="btn btn-primary w-full"
+            id="new-quote" className="btn btn-primary w-full"
             onClick={() => {
               setOpenForm((v) => !v);
+              if (!openForm) cursorTo('form[aria-label="New quotation"] input:enabled');
               setError(null);
             }}
           >

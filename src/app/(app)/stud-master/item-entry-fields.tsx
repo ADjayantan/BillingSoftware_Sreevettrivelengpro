@@ -60,7 +60,7 @@ export function ItemGroupField({ groups, value, disabled, tabbing, change }: {
       {expanded && <span aria-hidden="true" className="cfield flex items-center justify-between gap-1">
         <span className="truncate">{selected ? label(selected) : value ? 'Group unavailable' : 'None'}</span>▾
       </span>}
-      <select id="item-group" data-box="groupId" value={value} disabled={disabled}
+      <select data-tab-list id="item-group" data-box="groupId" value={value} disabled={disabled}
         className={expanded ? 'absolute top-full left-0 z-20 w-full border border-[#3978ae] bg-white text-[15.5px] text-black shadow-md outline-[#0078d7] [&>option]:px-2 [&>option]:py-1' : 'cfield min-w-0'}
         size={expanded ? Math.min(7, Math.max(2, groups.length + 1)) : 1}
         onFocus={() => { if (tabbing.current) setOriginal(value); }}

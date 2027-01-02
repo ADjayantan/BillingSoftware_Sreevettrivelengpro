@@ -122,9 +122,9 @@ const inCopy = (id) => page.run(`new Promise((done) => {
   };
 })`);
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['Save', 'Cancel', 'Exit'];
-const FINDING = ['Cancel', 'Exit'];
-const FOUND = ['Delete', 'Cancel', 'Exit'];
+const NEW = ['Save', 'New', 'Find', 'Cancel', 'Exit'];
+const FINDING = ['New', 'Find', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Delete', 'Cancel', 'Exit'];
 const HEADS = 'P Code|Party Name|Rate|Date|Discount|Net Amount|Itemcode|Description|S Unit|P Unit|Conv|Disc Amt|CGST|CGST Amt|SGST|SGST Amt|IGST|IGST Amt|Packing Amt|Trans Amt|Rndoff';
 const SAY = {
   checkItem: 'Check Item Code or Item Description',

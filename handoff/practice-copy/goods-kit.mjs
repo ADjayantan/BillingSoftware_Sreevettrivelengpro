@@ -7,11 +7,11 @@ import { browser, filesHolding, SCREEN_NOT_LOADED, signIn, sleep } from './cdp.m
 
 export const APP = process.env.APP ?? 'http://localhost:3100';
 export const START = ['New', 'Find', 'Cancel', 'Exit'];
-export const NEW = ['Save', 'Cancel', 'Exit'];
-export const FINDING = ['Cancel', 'Exit'];
+export const NEW = ['Save', 'New', 'Find', 'Cancel', 'Exit'];
+export const FINDING = ['New', 'Find', 'Cancel', 'Exit'];
 export const EDIT = ['Update', 'Cancel', 'Exit'];
 /** A line of the grid in the entry row: the aqua Update and Delete over the column's. */
-export const LINE_NEW = ['Update', 'Save', 'Delete', 'Cancel', 'Exit'];
+export const LINE_NEW = ['Save', 'New', 'Find', 'Update', 'Delete', 'Cancel', 'Exit'];
 export const LINE_EDIT = ['Update', 'Delete', 'Cancel', 'Exit'];
 /** The windows of the PC; 1536 × 742 is the owner's browser window. */
 const WIDTHS = (process.env.WIDTHS ?? '1024x768 1093x768 1280x720 1366x768 1536x742 1536x864').split(' ').map((size) => size.split('x').map(Number));
@@ -129,6 +129,8 @@ export async function goodsKit(port, name) {
 
   /** As a person finds one: Cancel until Start, Find, the words, Enter. */
   const find = async (words) => {
+    // Start and an active search both offer New and Find. Close the previous query first.
+    if (await page.run("!!document.querySelector('input#g-no')")) await alt('c');
     for (let i = 0; i < 3 && !eq(await working(), START); i += 1) {
       await alt('c');
       if (await question()) await yes();

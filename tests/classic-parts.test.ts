@@ -24,24 +24,24 @@ const buttons = (html: string): { text: string; on: boolean; alt: string | null 
   }));
 
 describe('the button column', () => {
-  it("draws Durga's nine buttons in order, each Alt letter underlined", () => {
+  it("keeps the nine buttons and puts Save before New in keyboard order", () => {
     const html = column('new');
-    expect(buttons(html).map(({ text }) => text)).toEqual(['New', 'Find', 'Edit', 'Update', 'Save', 'Delete', 'Print', 'Cancel', 'Exit']);
+    expect(buttons(html).map(({ text }) => text)).toEqual(['Save', 'New', 'Find', 'Edit', 'Update', 'Delete', 'Print', 'Cancel', 'Exit']);
     expect(html).toContain('<u>S</u>ave');
     expect(html).toContain('E<u>x</u>it');
   });
 
-  it('opens on a new bill only Save, Cancel and Exit, and only those claim their letters from the menu bar', () => {
+  it('keeps New and Find available during entry and claims only enabled shortcuts', () => {
     const open = buttons(column('new')).filter(({ on }) => on);
-    expect(open.map(({ text, alt }) => `${text}:${alt}`)).toEqual(['Save:s', 'Cancel:c', 'Exit:x']);
+    expect(open.map(({ text, alt }) => `${text}:${alt}`)).toEqual(['Save:s', 'New:n', 'Find:f', 'Cancel:c', 'Exit:x']);
     expect(buttons(column('new')).filter(({ on }) => !on).every(({ alt }) => alt === null)).toBe(true);
   });
 
-  it('opens on a found bill Edit, Delete, Print, Cancel and Exit, and on a cancelled one only Print, Cancel and Exit', () => {
+  it('keeps navigation open on found and cancelled bills without allowing a cancelled bill to be changed', () => {
     const open = (cancelled: boolean): string[] =>
       buttons(renderToStaticMarkup(createElement(ButtonColumn, { mode: 'find', cancelled, onPress: () => undefined }))).filter(({ on }) => on).map(({ text }) => text);
-    expect(open(false)).toEqual(['Edit', 'Delete', 'Print', 'Cancel', 'Exit']);
-    expect(open(true)).toEqual(['Print', 'Cancel', 'Exit']);
+    expect(open(false)).toEqual(['New', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit']);
+    expect(open(true)).toEqual(['New', 'Find', 'Print', 'Cancel', 'Exit']);
   });
 
   it('opens nothing while the screen is busy', () => {
@@ -50,7 +50,7 @@ describe('the button column', () => {
 
   it("leaves out the buttons a screen does not have (Durga's Rate Master), and keeps their letters from the menu bar", () => {
     const html = renderToStaticMarkup(createElement(ButtonColumn, { mode: 'find', hidden: ['edit', 'update', 'print'], onPress: () => undefined }));
-    expect(buttons(html).map(({ text, on }) => (on ? text : `${text} (grey)`))).toEqual(['New (grey)', 'Find (grey)', 'Save (grey)', 'Delete', 'Cancel', 'Exit']);
+    expect(buttons(html).map(({ text, on }) => (on ? text : `${text} (grey)`))).toEqual(['New', 'Find', 'Save (grey)', 'Delete', 'Cancel', 'Exit']);
     // Alt+E, U or P still reaches the screen, which says why not; Alt+U never opens Utilities.
     expect([...html.matchAll(/<span hidden="" data-alt="([a-z])"><\/span>/g)].map(([, letter]) => letter)).toEqual(['e', 'u', 'p']);
   });
@@ -60,7 +60,7 @@ describe("an item's own Update and Delete", () => {
   it("lie over the column's while a line of the grid is being changed, as in Durga's Customer Order", () => {
     const html = renderToStaticMarkup(createElement(ButtonColumn, { mode: 'new', over: ['update', 'delete'], onPress: () => undefined }));
     expect(buttons(html).map(({ text }) => text)).toHaveLength(9);
-    expect(buttons(html).filter(({ on }) => on).map(({ text, alt }) => `${text}:${alt}`)).toEqual(['Update:u', 'Save:s', 'Delete:d', 'Cancel:c', 'Exit:x']);
+    expect(buttons(html).filter(({ on }) => on).map(({ text, alt }) => `${text}:${alt}`)).toEqual(['Save:s', 'New:n', 'Find:f', 'Update:u', 'Delete:d', 'Cancel:c', 'Exit:x']);
     expect([...html.matchAll(/class="cbtn cbtn-item"[^>]*>(.*?)<\/button>/g)].map(([, inside = '']) => inside.replace(/<[^>]*>/g, ''))).toEqual(['Update', 'Delete']);
     expect(column('edit')).not.toContain('cbtn-item');
   });

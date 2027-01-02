@@ -1,5 +1,6 @@
 'use client';
 
+import { rememberFind } from '@/lib/find-history';
 import { FindInput } from '@/components/find-input';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
@@ -52,7 +53,8 @@ interface DirectoryProps<T, F> extends Pick<GridProps<T>, 'columns' | 'cells'> {
   print?: () => void;
   savedAction?: { label: string; run: (row: T) => void } | undefined;
   initial?: T | undefined;
-  match?: (row: T, query: string) => boolean;
+  lookup: (form: F) => { code: string; onlyCode: boolean };
+  match: (row: T, query: string) => boolean;
   onChange?: (saved: T | null, id: string) => void;
 }
 
@@ -102,7 +104,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
     setEditing(false);
     setForm(row ? from(row) : blank());
     say(message);
-    focus(row ? '[data-alt="e"]' : '[data-box]');
+    focus(row ? message === words.added ? '[data-alt="n"]' : '[data-alt="e"]' : '[data-box]');
   }
 
   function leave(then: () => void) {
@@ -129,11 +131,40 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
     refresh((n) => n + 1);
   }
 
+  async function find(fromButton: boolean) {
+    if (frozen) return;
+    const lookup = fromButton && mode === 'new' ? props.lookup(form) : null;
+    const code = lookup?.code.trim();
+    const text = code || query.trim();
+    if (!text || (fromButton && saved && props.match(saved, text))) {
+      return focusLater(() => page.current?.querySelector<HTMLInputElement>('[data-find]'), (box) => {
+        if (box instanceof HTMLInputElement) box.select();
+      });
+    }
+    // Enter can arrive before the debounced list. Never open a stale first row.
+    if (code) {
+      rememberFind(path, text);
+      search(text);
+    }
+    setBusy(true);
+    const reply = await api<PageRows<T>>(path + '?' + new URLSearchParams({ q: text }));
+    setBusy(false);
+    if (!reply.ok) return say(isDown(reply) ? words.needsInternet : reply.message);
+    const matches = reply.data.rows.filter((row) => props.match(row, text));
+    const row = matches.length === 1 ? matches[0] : !code && !matches.length && reply.data.rows.length === 1 ? reply.data.rows[0] : null;
+    if (!row) {
+      say(!reply.data.rows.length || (code && !matches.length) ? 'No matching record found' : 'Select a record from the list');
+      return focus('[data-find]');
+    }
+    if (code && lookup?.onlyCode) show(row);
+    else leave(() => show(row));
+  }
+
   function press(button: EntryButton) {
     if (frozen) return;
     if (button === 'exit') leave(props.exit);
     if (button === 'print' && print) leave(print);
-    if (button === 'find') focus('[data-find]');
+    if (button === 'find') void find(true);
     if (button === 'new' || button === 'cancel') leave(() => {
       search('');
       show(button === 'cancel' && editing ? saved : null, '', button === 'new');
@@ -166,7 +197,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
         </section>
         <div className="csay min-h-6" role="status">{said || (explicitNew && empty && props.newEntry?.hint)}</div>
       </div>
-      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : (props.newEntry || props.savedAction) && mode === 'find' ? ['new'] : []} />
+      <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : []} />
       <div className="citem-list">
         <div className="cparties-find flex items-center gap-3">
           <FindInput scope={path} live className="cfield" data-find data-enter-skip aria-label={'Search ' + title} placeholder="Search" maxLength={print ? 60 : 40}
@@ -174,8 +205,7 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               e.preventDefault();
-              const found = rows.find((row) => props.match?.(row, query)) ?? rows[0];
-              if (found) open(found);
+              void find(false);
             }} />
           <span>Double-click or press Enter to open</span>
           {props.savedAction && saved && !editing && (

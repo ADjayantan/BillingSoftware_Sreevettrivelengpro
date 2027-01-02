@@ -62,7 +62,7 @@ export function GoodsHead<F extends GoodsForm, D>({ s, on, name, no, labels, old
         <label className="clabel cord-lab" htmlFor="g-no">{labels.no}</label>
         {s.finding ? (
           <FindInput scope={labels.find}
-            id="g-no" className="cinvno-in" aria-label={labels.find} placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={s.findText}
+            id="g-no" className="cinvno-in" aria-label={labels.find} placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={s.findText} readOnly={s.busy}
             onText={s.setFindText}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {

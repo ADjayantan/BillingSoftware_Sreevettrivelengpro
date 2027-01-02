@@ -12,32 +12,32 @@ describe("Durga's button column", () => {
 
   it.each([
     ['start', ['new', 'find', 'cancel', 'exit']],
-    ['new', ['save', 'cancel', 'exit']],
-    ['find', ['edit', 'delete', 'print', 'cancel', 'exit']],
+    ['new', ['new', 'find', 'save', 'cancel', 'exit']],
+    ['find', ['new', 'find', 'edit', 'delete', 'print', 'cancel', 'exit']],
     ['edit', ['update', 'cancel', 'exit']],
   ] as const)('opens in %s mode only what Durga opens', (mode: EntryMode, open) => {
     expect([...openButtons(mode)]).toEqual(open);
   });
 
   it('closes Edit and Delete on a cancelled bill, which can still be printed', () => {
-    expect([...openButtons('find', { cancelled: true })]).toEqual(['print', 'cancel', 'exit']);
-    expect([...openButtons('find', { cancelled: false })]).toEqual(['edit', 'delete', 'print', 'cancel', 'exit']);
+    expect([...openButtons('find', { cancelled: true })]).toEqual(['new', 'find', 'print', 'cancel', 'exit']);
+    expect([...openButtons('find', { cancelled: false })]).toEqual(['new', 'find', 'edit', 'delete', 'print', 'cancel', 'exit']);
   });
 
   it('keeps grey what a screen does not have yet: the Party Master prints in the reports step', () => {
-    expect([...openButtons('find', { without: ['print'] })]).toEqual(['edit', 'delete', 'cancel', 'exit']);
+    expect([...openButtons('find', { without: ['print'] })]).toEqual(['new', 'find', 'edit', 'delete', 'cancel', 'exit']);
     expect([...openButtons('start', { without: ['print'] })]).toEqual(['new', 'find', 'cancel', 'exit']);
-    expect([...openButtons('new', { without: [] })]).toEqual(['save', 'cancel', 'exit']);
+    expect([...openButtons('new', { without: [] })]).toEqual(['new', 'find', 'save', 'cancel', 'exit']);
   });
 
   it('opens what a screen adds, in the column order: Payment Entry has New beside a payment shown', () => {
-    expect([...openButtons('find', { without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'delete', 'cancel', 'exit']);
-    expect([...openButtons('find', { cancelled: true, without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'cancel', 'exit']);
+    expect([...openButtons('find', { without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'find', 'delete', 'cancel', 'exit']);
+    expect([...openButtons('find', { cancelled: true, without: ['edit', 'print'], also: ['new'] })]).toEqual(['new', 'find', 'cancel', 'exit']);
     // What a screen does not have stays grey, whatever it adds.
-    expect([...openButtons('find', { without: ['new'], also: ['new'] })]).toEqual(['edit', 'delete', 'print', 'cancel', 'exit']);
+    expect([...openButtons('find', { without: ['new'], also: ['new'] })]).toEqual(['find', 'edit', 'delete', 'print', 'cancel', 'exit']);
   });
 
-  it("is Durga's Start while a new bill is empty, so New and Find work until something is typed", () => {
+  it("is Durga's Start while a new bill is empty, and switches to New when typing starts", () => {
     expect(newBillMode(true)).toBe('start');
     expect(newBillMode(false)).toBe('new');
   });

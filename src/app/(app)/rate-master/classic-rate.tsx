@@ -124,7 +124,7 @@ export default function ClassicRate() {
 
   /** A new rate being typed is not dropped without asking. */
   function leaveTyped(then: () => void): void {
-    if (mode !== 'new') return then();
+    if (mode !== 'new' && (shown || finding || (!itemText.trim() && !partyText.trim()))) return then();
     setQuestion({
       text: RATE_SAY.clearAsk,
       yes: () => {
@@ -255,6 +255,7 @@ export default function ClassicRate() {
       return;
     }
     showRate(reply.data, item, RATE_SAY.saved);
+    focus('[data-alt="n"]');
     void listRates(item, false);
   }
 
@@ -287,10 +288,32 @@ export default function ClassicRate() {
     focusBox('item');
   }
 
+  async function findRates(): Promise<void> {
+    if (shown) return clear(true);
+    if (form.item) return listRates(form.item, true);
+    const text = itemText.trim().toUpperCase();
+    if (!text) return leaveTyped(() => clear(true));
+    setBusy(true);
+    const options = await searchStuds(text);
+    setBusy(false);
+    const match = options.find(({ value }) => value.sku_code === text)
+      ?? options.find(({ value }) => productCode(value.product_no) === text)
+      ?? (options.length === 1 && !options[0]?.loose ? options[0] : null);
+    if (!match) {
+      setSay(RATE_SAY.wrongItem);
+      return focusBox('item');
+    }
+    const item = match.value;
+    if (finding) return pickItem(item);
+    rememberFind('rate-items', productCode(item.product_no));
+    // Review the list without changing any unsaved rate or party details.
+    await listRates(item, true);
+  }
+
   function press(button: EntryButton): void {
     if (button === 'exit') leaveTyped(() => router.push('/home'));
     else if (button === 'new') askNew();
-    else if (button === 'find') clear(true);
+    else if (button === 'find') void findRates();
     else if (button === 'save') askSave();
     else if (button === 'delete') askDelete();
     else if (button === 'cancel') leaveTyped(() => clear(false));

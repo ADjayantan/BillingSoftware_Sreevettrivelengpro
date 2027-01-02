@@ -1,5 +1,6 @@
 'use client';
 
+import { installTabLists } from './tab-lists';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { altLetter, appKey, stepIndex } from '@/lib/classic-keys';
@@ -17,6 +18,7 @@ import { altLetter, appKey, stepIndex } from '@/lib/classic-keys';
  */
 export function ClassicKeys() {
   const router = useRouter();
+  useEffect(installTabLists, []);
   useEffect(() => {
     const bar = (): HTMLElement | null => document.querySelector('.classic-bar');
     const menus = (): HTMLDetailsElement[] => [...(bar()?.querySelectorAll<HTMLDetailsElement>(':scope > details') ?? [])];

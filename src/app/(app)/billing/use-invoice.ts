@@ -106,7 +106,10 @@ export function useInvoice(s: BillEditorState) {
   // ---- The cursor -----------------------------------------------------------
 
   // The party first, as in Durga.
-  useEffect(() => cursorOn('party'), []);
+  useEffect(() => {
+    if (s.said) cursorTo('[data-alt="n"]');
+    else cursorOn('party');
+  }, [s.said]);
 
   // The editor asks for a place (a new customer saved, the bill refused): a line's boxes are the entry row's.
   const { cursor, latest } = s;
@@ -166,7 +169,7 @@ export function useInvoice(s: BillEditorState) {
     if (busy) return;
     if (s.saved) void s.startNew();
     else if (found.editing) setSay(SAY.finishEdit);
-    else s.clear();
+    else newInvoice();
   });
   useAltButtons();
 
@@ -408,6 +411,12 @@ export function useInvoice(s: BillEditorState) {
     cursorOn('party');
   }
 
+  function newInvoice(): void {
+    if (!f.isEmptyForm(s.form)) return s.clear();
+    if (partyCode.trim()) return ask('Clear this bill?', clear);
+    clear();
+  }
+
   function openFind(): void {
     if (isOffline) return setSay(SAY.needsInternet);
     found.close();
@@ -425,13 +434,17 @@ export function useInvoice(s: BillEditorState) {
 
   /** Enter in Find: a number opens that bill; other words have filled the list below, and the cursor goes to it. */
   async function findBill(): Promise<void> {
+    if (busy) return;
     const target = findTarget(findText, today);
     if (!target) return setSay(SAY.enterNumber);
     // The list of these words, not the one before it, whose row would go and take the cursor with it.
     if ('search' in target) return cursorTo(`.cord-list[data-q="${CSS.escape(target.search)}"] tbody tr`);
     const done = await found.find(target.number);
     if (done.ok) shown(target.number);
-    else setSay(done.say);
+    else {
+      setSay(done.say);
+      cursorTo('#g-no');
+    }
   }
 
   async function openBill(row: FoundBill): Promise<void> {
@@ -484,8 +497,12 @@ export function useInvoice(s: BillEditorState) {
 
   function press(button: EntryButton): void {
     if (button === 'exit') router.push('/home');
-    else if (button === 'new') clear();
-    else if (button === 'find') openFind();
+    else if (button === 'new') newInvoice();
+    else if (button === 'find') {
+      if (finding && findText.trim()) void findBill();
+      else if (partyCode.trim()) ask('Clear the typed party code and find a bill?', openFind);
+      else openFind();
+    }
     else if (button === 'save' || button === 'update') askSave();
     else if (button === 'edit') startEdit();
     else if (button === 'delete') askDelete();

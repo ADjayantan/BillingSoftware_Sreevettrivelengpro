@@ -58,4 +58,6 @@ export const listQuery = z.object({
   q: z.string().trim().max(60).default(''),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
+// Code-first Find needs the exact record even when 50 descriptions also match.
+export const masterQuery = listQuery.extend({ exact: z.literal('1').optional() });
 export const PAGE_SIZE = 50;

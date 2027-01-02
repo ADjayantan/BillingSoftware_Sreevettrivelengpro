@@ -48,7 +48,6 @@ interface Question {
 
 const PARTY_BOX = '[data-place="party"] input';
 const GREY: readonly EntryButton[] = ['edit', 'print'];
-const NEW_TOO: readonly EntryButton[] = ['new'];
 
 /** A new payment keeps its id from the first moment: a Save sent again after a lost reply is the same payment. */
 const blank = (today: string): PayForm => ({ id: crypto.randomUUID(), amount: '', date: today, mode: 'cash', reference: '' });
@@ -135,11 +134,12 @@ export default function ClassicPayment() {
   // A payment is typed here more than anything else: the party first.
   useEffect(() => focus(PARTY_BOX), []);
   // Alt+N is a new payment; never over one half typed.
-  useAltN(() => {
-    if (busy || question !== null) return;
-    if (mode === 'new') return setSay(PAY_SAY.finishNew);
-    startNew();
-  });
+  useAltN(() => leaveTyped(startNew));
+  function leaveTyped(next: () => void): void {
+    if (busy || question) return;
+    if (mode !== 'new' && !(typing && partyText.trim())) return next();
+    setQuestion({ text: 'Clear this payment?', yes: () => { setQuestion(null); next(); } });
+  }
   // Alt+A is Advance Post, as the underlined letter says.
   const postKey = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -311,6 +311,7 @@ export default function ClassicPayment() {
   }
 
   async function find(): Promise<void> {
+    if (busy) return;
     const typed = findText.trim();
     if (typed === '') return setSay(PAY_SAY.enterNumber);
     const turn = ++shownTurn.current;
@@ -321,6 +322,7 @@ export default function ClassicPayment() {
     if ('open' in next) return open(next.open.id);
     setListQuery(next.list.toUpperCase());
     setSay(next.say);
+    focus('#c-find');
   }
 
   /** Fresh from the cloud: the owner may have deleted it on another PC since the list was read. */
@@ -346,9 +348,13 @@ export default function ClassicPayment() {
   }
 
   function press(button: EntryButton): void {
-    if (button === 'exit') router.push('/home');
-    else if (button === 'new' || button === 'cancel') startNew();
-    else if (button === 'find') openFind();
+    if (button === 'exit') leaveTyped(() => router.push('/home'));
+    else if (button === 'new') leaveTyped(startNew);
+    else if (button === 'cancel') startNew();
+    else if (button === 'find') {
+      if (finding && findText.trim()) void find();
+      else leaveTyped(openFind);
+    }
     else if (button === 'save') askSave();
     else if (button === 'delete') void askDelete();
   }
@@ -384,7 +390,7 @@ export default function ClassicPayment() {
             {finding ? (
               <FindInput scope="payments"
                 id="c-find" className="cinvno-in" aria-label="Find a payment: Payment No. or party" placeholder="Payment No. or party" data-enter-skip autoComplete="off" maxLength={60}
-                value={findText} onText={setFindText}
+                value={findText} readOnly={busy} onText={setFindText}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -480,7 +486,7 @@ export default function ClassicPayment() {
         </section>
         <div className="cfoot"><span className="csay" role="status">{say ?? ''}</span></div>
       </div>
-      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} cancelled={found?.voided ?? false} without={GREY} also={mode === 'find' ? NEW_TOO : undefined} />
+      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} cancelled={found?.voided ?? false} without={GREY} />
       <PartyList className="cpay-parties" picked={found?.customer_id ?? dues?.customer.id ?? null} onPick={(customer) => void pickParty(customer)} />
       <PayList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={found?.id ?? saved?.receipt.receipt_id ?? null} onPick={openFromList} today={today} />
       <ConfirmDialog

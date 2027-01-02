@@ -83,8 +83,8 @@ const verifyAndAdd = async (gstin) => {
   await alt('a');
 };
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['New', 'Save', 'Cancel', 'Exit'];
-const FOUND = ['New', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const NEW = ['Save', 'New', 'Find', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Find', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const KAVERI = '33AAAFK0000A1ZP';
 const SAVED = 'Party Code Successfully Saved. And the Party Code is : ';
 

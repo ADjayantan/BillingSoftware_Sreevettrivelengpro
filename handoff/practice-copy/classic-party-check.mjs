@@ -76,8 +76,8 @@ const list = () => page.run(`[...document.querySelectorAll('.cpm-list tbody tr')
   code: r.cells[0].textContent, name: r.cells[1].querySelector('.cpm-name > span')?.textContent ?? '',
   off: !!r.cells[1].querySelector('small') && r.classList.contains('cpm-off'), chosen: r.getAttribute('aria-selected') === 'true' }))`);
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const NEW = ['New', 'Save', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Update', 'Cancel', 'Exit'];
 
 // Every box keeps inside its frame and shows all its words; the codes of the list are whole (a name
@@ -172,6 +172,17 @@ try {
   await type('1500');
   await enter();
   check((await at()) === 'alt-s', `Enter on Opening Bal.: the cursor on Save (${await at()})`);
+  await press('Tab', 'Tab', 9);
+  check((await at()) === 'alt-n' && (await shownName()) === 'Velan Pump Spares' && !await question(), 'Tab from Save focuses New without clearing or submitting');
+  await enter();
+  check((await question()) === 'Clear this party? It has not been saved.', 'New asks before clearing an unsaved party');
+  await press('n', 'KeyN', 78);
+  check((await shownName()) === 'Velan Pump Spares' && (await value('opening')) === '1500', 'No keeps name and opening balance');
+  await mouse('#p-opening');
+  await enter();
+  await press('Tab', 'Tab', 9);
+  await press('Tab', 'Tab', 9, 8);
+  check((await at()) === 'alt-s', 'Shift+Tab from New returns to Save');
   await picture('party-new-typed-1366');
   await enter();
   check(await until(`document.querySelector('.cparty .csay')?.textContent.startsWith('Party Code Successfully Saved. And the Party Code is : ')`), `Enter on Save: ${await said()}`);
@@ -179,18 +190,20 @@ try {
   check((await partyNamed('Velan Pump Spares')).credit_days === 30, 'new parties keep the original default credit term');
   check(/^V\d{3}$/.test(velanCode) && (await value('code')) === velanCode, `the database gave the code: ${velanCode}`);
   check((await page.run(`document.querySelector('.cparty .cdelhint').textContent`)) === `Code ${velanCode}`, 'the foot shows it');
-  check(eq(await working(), FOUND) && (await at()) === 'alt-e', `saved: Edit next, ${(await working()).join(', ')}`);
+  check(eq(await working(), FOUND) && (await at()) === 'alt-n', `saved: New next, ${(await working()).join(', ')}`);
   const back = {};
   for (const box of ['address', 'mobile', 'email', 'person', 'personMobile', 'opening']) back[box] = await value(box);
   // The cloud keeps money with its paise: 1500 comes back 1500.00.
   check(eq(back, { address: velanAddress, mobile: '9000020001', email: 'velan@example.com', person: 'Ravi', personMobile: '9000020002', opening: '1500.00' }), `what came back from the cloud is what was typed: ${JSON.stringify(back)}`);
   check(await until(`[...document.querySelectorAll('.cpm-list tr[aria-selected="true"]')].length === 1 && document.querySelector('.cpm-list tr[aria-selected="true"]').cells[0].textContent === ${JSON.stringify(velanCode)}`), 'the list shows it, chosen');
 
-  // ---- Alt+N is a new party on this page, never a jump to a new bill
-  await alt('n');
-  await sleep(600);
-  check(await until(`location.pathname === '/customers' && document.querySelector('#p-name')?.value === '' && document.activeElement?.id === 'p-name'`), 'Alt+N: an empty party, on this page');
-  check(eq(await working(), START), 'Start again');
+  // ---- Start the next party by mouse without leaving Party Master.
+  const clickNew = () => mouse('.cparty .cbtns button:first-child');
+  const freshParty = () => until(`location.pathname === '/customers' && document.querySelector('#p-name:not(:disabled)')?.value === '' && document.activeElement?.id === 'p-name' && document.querySelector('.cparty .chead .ccap')?.textContent === 'New Party'`);
+  await clickNew();
+  check(await freshParty() && eq(await working(), NEW), 'New after Save unlocks an empty party here');
+  check(await value('code') === '' && await value('address') === '' && await value('mobile') === '' && await value('opening') === '0', 'nothing carries over from the saved party');
+  await picture('party-new-ready-1366');
 
   // ---- A Durga code typed by hand; Ctrl+Enter saves from any box
   await mouse('.cparty [data-box="code"]');
@@ -220,6 +233,7 @@ try {
 
   // ---- A code that is taken: refused, the cursor on the code
   await alt('n');
+  check(await freshParty(), 'Alt+N after a second Save stays on Party Master');
   await mouse('.cparty [data-box="code"]');
   await type(kongu.party_code);
   await enter();
@@ -273,6 +287,9 @@ try {
   check((await said()) === `Found ${kongu.party_code} Kongu Pump Works. Press Edit to change it`, `it says so: ${await said()}`);
   check(await page.run(`[...document.querySelectorAll('.cparty .cinv-left input, .cparty .cinv-left select, .cparty .cinv-left textarea')].every((box) => box.disabled)`), 'a found party cannot be changed until Edit');
   check((await at()) === 'alt-e', 'the cursor waits on Edit');
+  await clickNew();
+  check(await freshParty() && !await question(), 'New also works immediately after Find');
+  check((await partyNamed('Kongu Pump Works')).party_code === kongu.party_code, 'New leaves the found party unchanged');
   await alt('c');
   await alt('f');
   await type('balaji');

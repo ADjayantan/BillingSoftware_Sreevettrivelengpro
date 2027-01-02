@@ -58,7 +58,7 @@ export default function ClassicParty() {
   const page = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState<PartyForm>(blankParty);
   const formNow = useRef(form);
-  formNow.current = form;
+  useEffect(() => { formNow.current = form; }, [form]);
   /** The party found or just saved; null while a new one is typed. */
   const [officeQuery, setOfficeQuery] = useState<OfficeQuery | null>(null);
   const chooseOffice = useCallback((row: PinCode) => {
@@ -81,6 +81,7 @@ export default function ClassicParty() {
   }, []);
   const [shown, setShown] = useState<Customer | null>(null);
   const [editing, setEditing] = useState(false);
+  const [explicitNew, setExplicitNew] = useState(false);
   /** The Code box takes a code or name to find (Find pressed, no party chosen yet). */
   const [finding, setFinding] = useState(false);
   const [findText, setFindText] = useState('');
@@ -109,7 +110,8 @@ export default function ClassicParty() {
     }
   }
 
-  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || isBlankParty(form) ? 'start' : 'new';
+  const blank = isBlankParty(form);
+  const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || (blank && !explicitNew) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while a party is being looked for. */
   const readOnly = mode === 'find' || finding || busy;
   const patch = (change: Partial<PartyForm>): void => setForm((old) => ({ ...old, ...change }));
@@ -121,10 +123,12 @@ export default function ClassicParty() {
   const focusBox = (box: PartyBox): void => focus(`[data-box="${box}"]`);
 
   // Alt+N is a new party here, as on every master; without this it would open a new bill.
-  useAltN(() => askNew());
+  useAltN(askNew);
 
   /** Start a blank party or load a verified business into the same editable form. */
-  function startParty(words: string | null = null, draft?: ReturnType<typeof gstPartyDraft>): void {
+  function startParty(words: string | null = null, draft?: ReturnType<typeof gstPartyDraft>, startNew = false): void {
+    setExplicitNew(startNew);
+    if (startNew) setListQuery('');
     setOfficeQuery(null);
     setShown(null);
     setEditing(false);
@@ -142,7 +146,7 @@ export default function ClassicParty() {
 
   /** A new party being typed is not dropped without asking. */
   function leaveTyped(then: () => void): void {
-    if (mode !== 'new') return then();
+    if (mode !== 'new' || blank) return then();
     setQuestion({
       text: PARTY_SAY.clearAsk,
       yes: () => {
@@ -153,11 +157,13 @@ export default function ClassicParty() {
   }
 
   function askNew(): void {
+    if (busy || question || comparison) return;
     if (editing) return setSay(SAY.finishEdit);
-    leaveTyped(() => startParty());
+    leaveTyped(() => startParty(null, undefined, true));
   }
 
-  function showParty(party: Customer, words: string, place: 'top' | 'foot' = 'foot'): void {
+  function showParty(party: Customer, words: string, place: 'top' | 'foot' = 'foot', next: 'edit' | 'new' = 'edit'): void {
+    setExplicitNew(false);
     setOfficeQuery(null);
     draftId.current = null;
     setFromGst(false);
@@ -167,11 +173,11 @@ export default function ClassicParty() {
     setFinding(false);
     setFindText('');
     setSay(words, place);
-    // Edit next, as in Durga.
-    focus('[data-alt="e"]');
+    focus(next === 'new' ? '[data-alt="n"]' : '[data-alt="e"]');
   }
 
   function openFind(): void {
+    setExplicitNew(false);
     draftId.current = null;
     setFromGst(false);
     setOfficeQuery(null);
@@ -323,7 +329,7 @@ export default function ClassicParty() {
         return;
       }
       setListTurn((turn) => turn + 1);
-      return showParty(got.party, got.say, fromGst ? 'top' : 'foot');
+      return showParty(got.party, got.say, fromGst ? 'top' : 'foot', 'new');
     }
     if (got.to === 'form') {
       setSay(got.say, fromGst ? 'top' : 'foot');
@@ -401,10 +407,26 @@ export default function ClassicParty() {
     focus('[data-alt="s"], [data-alt="u"]');
   }
 
+  /** New is above Save in the column. Visit Save first, without looping back to it. */
+  function onPartyKey(event: KeyboardEvent<HTMLFormElement>): void {
+    if (event.key !== 'Tab') return enterAdvances(event);
+    if (mode !== 'new' || busy || question || comparison || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.closest('.cpm-check, .cbtns')) return;
+    const order = ['.cpm-check input', '[data-alt="s"]', '[data-alt="n"]', '[data-alt="c"]'];
+    const index = order.findIndex((selector) => target.matches(selector));
+    const next = order[index + (event.shiftKey ? -1 : 1)];
+    if (index < 0 || !next) return;
+    const button = event.currentTarget.querySelector<HTMLElement>(next);
+    if (!button || button.matches(':disabled')) return;
+    event.preventDefault();
+    button.focus();
+  }
+
   const code = form.code.trim();
   return (
     <form
-      ref={page} className="cinv cparty" aria-label="Party Master" noValidate onKeyDown={enterAdvances}
+      ref={page} className="cinv cparty" aria-label="Party Master" noValidate onKeyDown={onPartyKey}
       onSubmit={(event) => {
         event.preventDefault();
         // A GST draft is saved only by the Save button or its Alt+S shortcut.
@@ -416,6 +438,7 @@ export default function ClassicParty() {
       <GstBar gstin={gstNo} onGstin={changeGstNo} onVerify={verify} onAdd={addFromGst} canAdd={canAdd} busy={busy} say={said?.place === 'top' ? said.words : null} />
       <div className="cinv-left">
         <section className="cbox chead" aria-label="Party">
+          {mode === 'new' && <span className="ccap">New Party</span>}
           <div className="cpm-row">
             <label className="clabel" htmlFor="p-name">Code / Name</label>
             <div className="flex min-w-0 gap-2">
@@ -528,7 +551,8 @@ export default function ClassicParty() {
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy} skip={['n']} />
+      <ButtonColumn mode={mode} onPress={press} busy={busy || !!question || !!comparison} skip={['n']}
+        also={mode === 'new' || mode === 'find' ? ['new'] : []} />
       <PartyMasterList query={listQuery} onQuery={setListQuery} turn={listTurn} picked={shown?.id ?? null} onPick={openFromList} />
       {comparison && <PartyComparison draft={form} comparison={comparison} open={(party) => {
         setComparison(null);

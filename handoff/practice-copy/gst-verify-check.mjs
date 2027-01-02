@@ -83,8 +83,8 @@ const verifyAndAdd = async (gstin) => {
   await alt('a');
 };
 const START = ['New', 'Find', 'Cancel', 'Exit'];
-const NEW = ['Save', 'Cancel', 'Exit'];
-const FOUND = ['Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
+const NEW = ['New', 'Save', 'Cancel', 'Exit'];
+const FOUND = ['New', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const KAVERI = '33AAAFK0000A1ZP';
 const SAVED = 'Party Code Successfully Saved. And the Party Code is : ';
 
@@ -160,7 +160,7 @@ try {
     code, name: 'KAVERI PUMP INDUSTRIES', address: 'SF No. 12/3, Kaveri Complex, Ground Floor\nSample Mill Road, Sample Nagar, Peelamedu\nCoimbatore - 641004',
     state: '33', gstin: KAVERI, gstDate: '2018-07-01', opening: '0.00', phone: '',
   }), `its name, address, state, GST No and GST Date stand in the boxes: ${JSON.stringify(await boxes('name', 'address', 'state', 'gstin', 'gstDate'))}`);
-  check(eq(await working(), FOUND) && (await at()) === 'alt-e', `a party shown, Edit next: ${(await working()).join(', ')} (${await at()})`);
+  check(eq(await working(), FOUND) && (await at()) === 'alt-n', `a party saved from GST, New next: ${(await working()).join(', ')} (${await at()})`);
   check((await page.run(`document.querySelector('#p-verify').value`)) === '' && (await foot()) === '', 'the box at the top is empty again; the foot says nothing else');
   check(await until(`document.querySelector('.cpm-list tr[aria-selected="true"]')?.cells[0].textContent === ${JSON.stringify(code)}`), 'the list shows it, chosen');
   const rows = await parties(KAVERI);

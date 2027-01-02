@@ -12,7 +12,8 @@ import { api, isDown, type ApiResult } from '@/lib/api-client';
 import type { EntryButton, EntryMode } from '@/lib/entry-mode';
 import { istDate } from '@/lib/india';
 import { searchCustomers, searchStuds, type Option } from '@/lib/master-search';
-import { productName } from '@/lib/products';
+import { findSuggestions, rememberFind } from '@/lib/find-history';
+import { productCode, productName } from '@/lib/products';
 import {
   billTakes, blankRate, foundRate, isBlankRate, RATE_SAY, rateCells, rateFigures, rateInput, rateProblem, rateRefusal, rateTerms, takeItem, takeParty,
   typeTax, withSign, type RateBox, type RateForm,
@@ -46,6 +47,15 @@ const failed = (reply: { code: string; message: string }): string => (isDown(rep
 
 const readRates = (item: StudItem, page: number): Promise<ApiResult<RatesFound>> =>
   api<RatesFound>(`/api/party-rates?${new URLSearchParams({ item: item.id, page: String(page) }).toString()}`);
+
+// Recheck the saved IDs against the current master before offering any rates.
+async function recentItems(): Promise<Option<StudItem>[]> {
+  const rows = await Promise.all(findSuggestions('rate-items', '').map(async ({ text, count }) => {
+    const match = (await searchStuds(text)).find(({ value }) => productCode(value.product_no) === text);
+    if (match) return { ...match, detail: (count > 1 ? 'Frequent' : 'Recent') + ' · ' + match.value.sku_code };
+  }));
+  return rows.flatMap((row) => row ? [row] : []);
+}
 
 /** Only a party the cloud has: one saved on this PC alone has no code yet, and no rate can name it. */
 const searchParties = async (q: string): Promise<Option<Customer>[]> => (await searchCustomers(q)).filter(({ value }) => value.party_code !== null);
@@ -158,6 +168,7 @@ export default function ClassicRate() {
   }
 
   function pickItem(item: StudItem): void {
+    if (finding) rememberFind('rate-items', productCode(item.product_no));
     itemNow.current = item;
     setItemText(productName(item));
     setSay(null);
@@ -323,6 +334,7 @@ export default function ClassicRate() {
           <output className="cfield cro crate-code" aria-label="Item Code">{form.item?.sku_code ?? ''}</output>
           <div className="min-w-0" data-place="item" onKeyDown={onItemKey} onBlur={onItemBlur}>
             <Typeahead
+              key={finding ? 'find' : 'entry'} onEmptyFocus={finding ? recentItems : undefined}
               inputLabel="Item Description" placeholder="ID, code or name" text={itemText} picked={form.item !== null} search={searchStuds} autoFocus disabled={shown !== null}
               onText={typeItem} onPick={(option) => pickItem(option.value)}
               onEmptyEnter={() => {

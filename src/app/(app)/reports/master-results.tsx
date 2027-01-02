@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useMemo, useState } from 'react';
 import { groupItems, indexField, initial, searchMaster, type MasterReportName } from '@/lib/master-report-search';
 import type { ReportDoc } from '@/lib/report-doc';
@@ -37,9 +38,9 @@ export function MasterResults({ name, reportFor, doc, busy, say, shown, group, s
           </select>
         </>}
         <label htmlFor="master-search">Search</label>
-        <input id="master-search" type="search" className="cfield" autoComplete="off" maxLength={80} data-enter-skip
+        <FindInput scope={name + ':' + group} live id="master-search" type="search" className="cfield" autoComplete="off" maxLength={80} data-enter-skip
           placeholder={party ? 'Party code, name, GST no, address or phone' : 'Item code or description'}
-          value={query} onChange={(event) => setQuery(event.target.value)}
+          value={query} onText={setQuery}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.preventDefault();
             if (event.key === 'Escape') { event.preventDefault(); clear(); }

@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { useAltN } from '@/components/use-alt-n';
@@ -168,8 +169,8 @@ export function Directory<T extends { id: string }, F extends object>(props: Dir
       <ButtonColumn mode={mode} busy={frozen} onPress={press} skip={['n']} without={print ? [] : ['print']} also={print && mode === 'start' ? ['print'] : (props.newEntry || props.savedAction) && mode === 'find' ? ['new'] : []} />
       <div className="citem-list">
         <div className="cparties-find flex items-center gap-3">
-          <input className="cfield" data-find data-enter-skip aria-label={'Search ' + title} placeholder="Search" maxLength={print ? 60 : 40}
-            value={query} disabled={busy} onChange={(e) => search(e.target.value)}
+          <FindInput scope={path} live className="cfield" data-find data-enter-skip aria-label={'Search ' + title} placeholder="Search" maxLength={print ? 60 : 40}
+            value={query} disabled={busy} onText={search}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               e.preventDefault();

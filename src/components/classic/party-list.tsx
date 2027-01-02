@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useEffect, useState } from 'react';
 import { searchCustomers } from '@/lib/master-search';
 import type { Customer } from '@/lib/schemas/masters';
@@ -32,7 +33,7 @@ export function PartyList({ picked, onPick, className }: {
   return (
     <div className={className ? `cparties ${className}` : 'cparties'}>
       <div className="cparties-find">
-        <input aria-label="Find a party" placeholder="Find a party" data-enter-skip className="cfield" value={find} onChange={(event) => setFind(event.target.value.toUpperCase())} />
+        <FindInput scope="parties" live aria-label="Find a party" placeholder="Find a party" data-enter-skip className="cfield" value={find} onText={(text) => setFind(text.toUpperCase())} />
       </div>
       <table className="ctable ccodes">
         <thead><tr><th>Code</th><th>Party Name</th></tr></thead>

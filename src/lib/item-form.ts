@@ -48,8 +48,8 @@ export const itemForm = (item: StudItem): ProductForm => ({
 });
 
 /** Durga's Start: nothing typed or ticked yet, so New and Find work. */
-export const isBlankItem = (form: ProductForm): boolean =>
-  (Object.keys(blankProduct) as (keyof ProductForm)[]).every((box) => form[box] === blankProduct[box]);
+export const isBlankItem = (form: ProductForm, initial: ProductForm = blankProduct): boolean =>
+  (Object.keys(initial) as (keyof ProductForm)[]).every((box) => form[box] === initial[box]);
 
 /**
  * What Find does with what was typed and the items the cloud found for it, in the bill's order

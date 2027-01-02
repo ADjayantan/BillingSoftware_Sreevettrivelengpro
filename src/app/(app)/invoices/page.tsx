@@ -1,3 +1,4 @@
+import { FindInput } from '@/components/find-input';
 import Link from 'next/link';
 import { Icon } from '@/components/icon';
 import { PageHead, Trail } from '@/components/page-head';
@@ -72,7 +73,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <form action="/invoices" role="search" className="flex flex-wrap gap-2 border-y border-line bg-sunken p-2.5 max-side:-mx-4 max-side:px-4">
             {show === 'all' ? null : <input type="hidden" name="show" value={show} />}
             {ask.customer ? <input type="hidden" name="customer" value={ask.customer} /> : null}
-            <input className="field min-w-52 flex-1" type="search" name="q" maxLength={60} defaultValue={q} placeholder="Bill number, customer or P.O." aria-label="Bill number, customer or P.O." />
+            <FindInput scope="invoice-list" className="field min-w-52 flex-1" type="search" name="q" maxLength={60} defaultValue={q} placeholder="Bill number, customer or P.O." aria-label="Bill number, customer or P.O." />
             {/* From xl the months stand at the left; this box is then hidden, and what it holds still goes along. */}
             <select className="field w-auto max-side:flex-1 xl:hidden" name="month" defaultValue={month} aria-label="Month">
               <option value="">All months</option>

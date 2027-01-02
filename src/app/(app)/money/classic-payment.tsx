@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
@@ -381,9 +382,9 @@ export default function ClassicPayment() {
           <div className="crow">
             <label className="clabel cpay-lab" htmlFor="c-find">Payment No.</label>
             {finding ? (
-              <input
+              <FindInput scope="payments"
                 id="c-find" className="cinvno-in" aria-label="Find a payment: Payment No. or party" placeholder="Payment No. or party" data-enter-skip autoComplete="off" maxLength={60}
-                value={findText} onChange={(event) => setFindText(event.target.value)}
+                value={findText} onText={setFindText}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -529,9 +530,9 @@ function PayList({ query, onQuery, turn, picked, onPick, today }: {
   return (
     <div className="cpay-list">
       <div className="cparties-find">
-        <input
+        <FindInput scope="payments" live
           aria-label="Find a payment" placeholder="Find a payment: No., party or Ref" data-enter-skip className="cfield" maxLength={60} value={query}
-          onChange={(event) => onQuery(event.target.value.toUpperCase())}
+          onText={(text) => onQuery(text.toUpperCase())}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.ctrlKey || event.altKey) return;
             event.preventDefault();

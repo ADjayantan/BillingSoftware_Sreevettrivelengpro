@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
@@ -419,9 +420,9 @@ export default function ClassicParty() {
             <label className="clabel" htmlFor="p-name">Code / Name</label>
             <div className="flex min-w-0 gap-2">
               {finding ? (
-                <input
+                <FindInput scope="parties"
                   id="c-find" className="cfield cinvno-in" aria-label="Find a party: code or name" placeholder="Code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText}
-                  onChange={(event) => setFindText(event.target.value)}
+                  onText={setFindText}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault();
@@ -590,9 +591,9 @@ function PartyMasterList({ query, onQuery, turn, picked, onPick }: {
   return (
     <div className="cparties cpm-list">
       <div className="cparties-find">
-        <input
+        <FindInput scope="parties" live
           aria-label="Find a party" placeholder="Find a party: code or name" data-enter-skip className="cfield" maxLength={60} value={query}
-          onChange={(event) => onQuery(event.target.value.toUpperCase())}
+          onText={(text) => onQuery(text.toUpperCase())}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.ctrlKey || event.altKey) return;
             event.preventDefault();

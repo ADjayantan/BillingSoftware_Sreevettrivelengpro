@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ButtonColumn } from '@/components/classic/button-column';
@@ -20,6 +21,7 @@ import { ownCode, productCode, productName } from '@/lib/products';
 import { DirectoryGrid } from '@/components/classic/directory';
 import { altLetter } from '@/lib/classic-keys';
 import { GroupMaster, groupColumns, groupCells } from './group-master';
+import { ItemDescription, ItemGroupField, tabItemActions } from './item-entry-fields';
 import { StockFields } from './stock-fields';
 import type { ItemGroup, StudItem } from '@/lib/schemas/masters';
 
@@ -99,7 +101,9 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
 }) {
   const router = useRouter();
   const page = useRef<HTMLFormElement>(null);
-  const empty = group ? { ...blankProduct, groupId: group.id } : blankProduct;
+  const tabbing = useRef(false);
+  const [lastDescription, setLastDescription] = useState('');
+  const empty = { ...blankProduct, gst: '18', groupId: group?.id ?? '' };
   const [form, setForm] = useState<ProductForm>(empty);
   /** The item found or just saved; null while a new one is typed. */
   const [shown, setShown] = useState<StudItem | null>(null);
@@ -143,8 +147,8 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     return () => window.removeEventListener('keydown', key);
   }, [busy, modal]);
 
-  // A group selected before entering the screen is not an unsaved item.
-  const blank = isBlankItem(group ? { ...form, groupId: '' } : form);
+  // The initial group and GST are not unsaved changes.
+  const blank = isBlankItem(form, empty);
   const mode: EntryMode = shown ? (editing ? 'edit' : 'find') : finding || (blank && !explicitNew) ? 'start' : 'new';
   /** Nothing changes until Edit, as in Durga; nor while an item is being looked for. */
   const readOnly = mode === 'find' || finding;
@@ -190,7 +194,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     leaveTyped(() => toStart(null, true));
   }
 
-  function showItem(item: StudItem, words: string): void {
+  function showItem(item: StudItem, words: string, next: 'new' | 'edit' = 'edit'): void {
     setExplicitNew(false);
     setGroupList(false);
     setShown(item);
@@ -199,8 +203,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     setFinding(false);
     setFindText('');
     setSay(words);
-    // Edit next, as in Durga.
-    focus('[data-alt="e"]');
+    focus(next === 'new' ? '[data-alt="n"]' : '[data-alt="e"]');
   }
 
   function openFind(): void {
@@ -318,7 +321,8 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     setBusy(false);
     if (!reply.ok) return refused(reply);
     kept(reply.data);
-    showItem(reply.data, itemSaved(reply.data));
+    setLastDescription(reply.data.name ?? '');
+    showItem(reply.data, itemSaved(reply.data), 'new');
   }
 
   async function update(): Promise<void> {
@@ -328,6 +332,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
     setBusy(false);
     if (!reply.ok) return refused(reply);
     kept(reply.data);
+    if (reply.data.name !== shown.name) setLastDescription(reply.data.name ?? '');
     showItem(reply.data, ITEM_SAY.saved);
   }
 
@@ -400,7 +405,14 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
         if (!savedGroup && form.groupId === id) patch({ groupId: '' });
       }} />}
     <form
-      ref={page} className="cinv citem" aria-label="Item Master" noValidate onKeyDown={enterAdvances}
+      ref={page} className="cinv citem" aria-label="Item Master" noValidate
+      onPointerDownCapture={() => { tabbing.current = false; }}
+      onKeyUp={() => { tabbing.current = false; }}
+      onKeyDown={(event) => {
+        tabbing.current = event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.defaultPrevented;
+        if (tabbing.current) tabItemActions(event);
+        else enterAdvances(event);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (mode === 'new') void checkThen(save);
@@ -411,9 +423,9 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
         <div className="citem-top">
           <label className="clabel" htmlFor={finding ? 'c-find' : 'i-code'}>Item Code</label>
           {finding ? (
-            <input
+            <FindInput scope={'items:' + (group?.id ?? '')}
               id="c-find" className="cfield cinvno-in citem-find" aria-label="Find an item: Product ID, item code or name" placeholder="ID, code or name" data-enter-skip autoComplete="off" maxLength={60} value={findText}
-              onChange={(event) => setFindText(event.target.value)}
+              onText={setFindText}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
@@ -446,18 +458,15 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
               <ItemGstFields total={form.gst} disabled={readOnly} change={(gst) => patch({ gst })} next={() => focusBox('name')} />
             </div>
             <label className="clabel" htmlFor="i-name">Description</label>
-            <input id="i-name" className="cfield citem-wide" data-box="name" autoComplete="off" maxLength={120} disabled={readOnly} value={form.name} onChange={(event) => patch({ name: event.target.value })} />
+            <ItemDescription value={form.name} disabled={readOnly} previous={shown ? '' : lastDescription} change={(name) => patch({ name })} />
             <label className="clabel" htmlFor="i-status">Status</label>
             <select id="i-status" className="cfield citem-status" data-enter-skip disabled={readOnly} value={form.active ? 'active' : 'off'} onChange={(event) => patch({ active: event.target.value === 'active' })}>
               <option value="active">ACTIVE</option>
               <option value="off">DE-ACTIVE</option>
             </select>
             <label className="clabel" htmlFor="item-group">Item Group</label>
-            <select id="item-group" data-box="groupId" className="cfield min-w-0" disabled={readOnly || !!group} value={form.groupId} onChange={(e) => patch({ groupId: e.target.value })}>
-              <option value="">None</option>
-              {form.groupId && !groups.some((group) => group.id === form.groupId) && <option value={form.groupId}>Group unavailable</option>}
-              {groups.map((group) => <option key={group.id} value={group.id}>{group.group_code} · {group.group_name}</option>)}
-            </select>
+            <ItemGroupField groups={groups} disabled={readOnly || !!group} value={form.groupId} tabbing={tabbing}
+              change={(groupId) => patch({ groupId })} />
           </div>
         </section>
 
@@ -482,7 +491,7 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
         </div>
       </div>
 
-      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={mode === 'find' ? ['new'] : []}
+      <ButtonColumn mode={mode} onPress={press} busy={busy || modal} skip={['n']} also={mode === 'find' || mode === 'new' ? ['new'] : []}
         afterNew={
           <button type="button" className="cbtn citem-groups" data-alt="g" disabled={busy || modal || (!!group && editing)}
             title={group ? 'Back to Groups (Alt+G)' : 'Group Master (Alt+G)'} onClick={() => group ? press('exit') : setGroupDialog({})}>
@@ -497,9 +506,9 @@ export default function ClassicItem({ group, back, openGroup, initialDialog }: {
             <button type="button" aria-pressed={!groupList} onClick={() => setGroupList(false)}>Items</button>
             <button type="button" aria-pressed={groupList} onClick={() => setGroupList(true)}>Groups</button>
           </div>}
-          {!groupList && <input
+          {!groupList && <FindInput scope={'items:' + (group?.id ?? '')} live
             aria-label="Find an item" placeholder="Find an item: ID, code, name or size" data-enter-skip className="cfield" maxLength={60} value={listQuery}
-            onChange={(event) => setListQuery(event.target.value)}
+            onText={setListQuery}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
               event.preventDefault();

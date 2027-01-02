@@ -61,6 +61,11 @@ describe("Durga's words, spelling corrected", () => {
 describe('Start: nothing typed yet', () => {
   it('is an empty item; a tick or a letter is typing', () => {
     expect(isBlankItem(blankProduct)).toBe(true);
+    const initial = { ...blankProduct, gst: '18', groupId: 'group-a' };
+    expect(isBlankItem({ ...initial }, initial)).toBe(true);
+    expect(isBlankItem({ ...initial, gst: '0' }, initial)).toBe(false);
+    expect(isBlankItem({ ...initial, gst: '' }, initial)).toBe(false);
+    expect(isBlankItem({ ...initial, groupId: 'group-b' }, initial)).toBe(false);
     expect(isBlankItem({ ...blankProduct, name: 'H' })).toBe(false);
     expect(isBlankItem(setStud(blankProduct, true))).toBe(false);
   });

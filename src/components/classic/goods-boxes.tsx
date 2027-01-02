@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import type { ReactNode } from 'react';
 import { enterAdvances } from '@/components/enter-advance';
 import { Typeahead } from '@/components/typeahead';
@@ -60,9 +61,9 @@ export function GoodsHead<F extends GoodsForm, D>({ s, on, name, no, labels, old
       <div className="crow">
         <label className="clabel cord-lab" htmlFor="g-no">{labels.no}</label>
         {s.finding ? (
-          <input
+          <FindInput scope={labels.find}
             id="g-no" className="cinvno-in" aria-label={labels.find} placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={s.findText}
-            onChange={(event) => s.setFindText(event.target.value)}
+            onText={s.setFindText}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault();

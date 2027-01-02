@@ -1,3 +1,4 @@
+import { FindInput } from '@/components/find-input';
 import Link from 'next/link';
 
 type Params = Record<string, string | undefined>;
@@ -21,7 +22,7 @@ export function SearchBox({ path, q, label, keep = {} }: { path: string; q: stri
   return (
     <form action={path} role="search" className="flex min-w-0 flex-1 gap-2">
       {Object.entries(keep).map(([name, value]) => (value ? <input key={name} type="hidden" name={name} value={value} /> : null))}
-      <input className="field min-w-0" type="search" name="q" maxLength={60} defaultValue={q} placeholder={label} aria-label={label} />
+      <FindInput scope={path} className="field min-w-0" type="search" name="q" maxLength={60} defaultValue={q} placeholder={label} aria-label={label} />
       <button className="btn" type="submit">Find</button>
     </form>
   );

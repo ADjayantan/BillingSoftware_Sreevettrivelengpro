@@ -110,7 +110,7 @@ const copyIs = async (id, wanted, ms = 10000) => {
   return false;
 };
 const START = ['New', 'Groups', 'Find', 'Cancel', 'Exit'];
-const NEW = ['Groups', 'Save', 'Cancel', 'Exit'];
+const NEW = ['New', 'Groups', 'Save', 'Cancel', 'Exit'];
 const FOUND = ['New', 'Groups', 'Edit', 'Delete', 'Print', 'Cancel', 'Exit'];
 const EDIT = ['Groups', 'Update', 'Cancel', 'Exit'];
 const SAVE_ASK = 'Are you Sure To Save this Entry';
@@ -178,9 +178,11 @@ try {
   await picture('item-start-1366');
 
   // A click on an already blank screen must visibly start a new item.
+  const tab = (backward = false) => press('Tab', 'Tab', 9, backward ? 8 : 0);
   const clickNew = () => mouse('.citem > .cbtns button:first-child');
   await clickNew();
   check(eq(await working(), NEW) && (await at()) === 'code' && (await said()).includes('Enter Item Code'), 'New opens a blank entry ready for typing');
+  check(await value('cgst') === '9' && await value('sgst') === '9' && await value('gst') === '18', 'fresh GST defaults are 9 + 9 = 18');
   await picture('item-new-ready-1366');
   await alt('c');
   check(!(await question()) && eq(await working(), START), 'Cancel on an untouched new entry needs no discard confirmation');
@@ -221,6 +223,14 @@ try {
   await enter();
   check((await at()) === 'openingStock', 'then Balance Stock');
   await type('50.25');
+  await tab();
+  check((await at()) === 'alt-s', 'Tab from Balance Stock goes to Save');
+  await tab();
+  check((await at()) === 'alt-n' && await value('openingStock') === '50.25' && !await question(), 'Tab to New does not discard or save');
+  await enter();
+  check(await asked('Clear this item? It has not been saved.'), 'New asks before discarding a draft');
+  await press('n', 'KeyN', 78);
+  await mouse('#openingStock');
   await enter();
   check((await at()) === 'alt-s', 'Enter from Balance Stock focuses Save');
   await picture('item-new-typed-1366');
@@ -231,7 +241,7 @@ try {
   const studId = (await said()).split(' : ').pop();
   const stud = await product(Number(studId.slice(1)));
   check((await productId()) === studId && stud?.sku_code === 'MS-M12-75', `the ID shows beside Item Code: ${await productId()}`);
-  check(eq(await working(), FOUND) && (await at()) === 'alt-e', `saved: Edit next, ${(await working()).join(', ')}`);
+  check(eq(await working(), FOUND) && (await at()) === 'alt-n', `saved: New next, ${(await working()).join(', ')}`);
   check(stud?.name === 'MS Stud M12 X 75' && stud.hsn_sac === '731815' && stud.gst_rate_percent === '18.00' && stud.diameter_mm === null && stud.length_mm === null
     && stud.thread_type === null && stud.material_grade === null && stud.unit_weight_kg === null && stud.stock_date === '2026-05-20' && Number(stud.opening_stock) === 50.25 && stud.min_stock === null && stud.max_stock === null && stud.unit_weight_is_manual === false
     && stud.default_rate_per_piece === '4.500000' && stud.default_rate_per_kg === '68.000000' && stud.is_active, `the cloud keeps what was typed: ${JSON.stringify(stud)}`);
@@ -242,6 +252,21 @@ try {
   await clickNew();
   check(await until(`location.pathname === '/stud-master' && document.querySelector('#i-code:not(:disabled)')?.value === '' && document.activeElement?.dataset.box === 'code'`), 'New after Save unlocks and focuses the code');
   check(eq(await working(), NEW) && (await productId()) === '' && (await value('name')) === '', 'fresh entry, no previous name or Product ID');
+
+  await mouse('#i-name');
+  check((await value('name')) === '' && await page.run("document.querySelector('#last-description')?.textContent.includes('MS Stud M12 X 75')"), 'last saved description offered only');
+  await tab();
+  check((await at()) === 'name' && await value('name') === 'MS Stud M12 X 75', 'Tab fills in place');
+  await press('Backspace', 'Backspace', 8);
+  await type('6');
+  check(await value('name') === 'MS Stud M12 X 76', 'edit last character with Backspace');
+  await setBox('#i-name', '');
+  await tab();
+  await tab(true);
+  await mouse('#last-description');
+  check((await at()) === 'name' && await value('name') === 'MS Stud M12 X 75', 'click also fills the previous description');
+  await setBox('#i-name', '');
+  await mouse('#i-code');
 
   // ---- An item without a size: its description is needed
   await enter();

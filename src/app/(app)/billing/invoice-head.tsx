@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInput } from '@/components/find-input';
 import { Typeahead } from '@/components/typeahead';
 import * as f from '@/lib/bill-form';
 import { shortBillNo } from '@/lib/entry-mode';
@@ -32,9 +33,9 @@ export function InvoiceHead({ s, i }: { s: BillEditorState; i: InvoiceState }) {
         </select>
         <label className="clabel ml-2" htmlFor="g-no">Invoice No.</label>
         {i.finding ? (
-          <input
+          <FindInput scope="bills"
             id="g-no" className="cinvno-in" aria-label="Find a bill: its number or party" placeholder="Number or party" data-enter-skip autoComplete="off" maxLength={60} value={i.findText}
-            onChange={(event) => i.setFindText(event.target.value)}
+            onText={i.setFindText}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' && event.key !== 'Escape') return;
               event.preventDefault();

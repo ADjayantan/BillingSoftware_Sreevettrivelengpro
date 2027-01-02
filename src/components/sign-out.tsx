@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { signOut } from '@/app/login/actions';
 import { api, isDown } from '@/lib/api-client';
+import { clearFindHistory } from '@/lib/find-history';
 import { keepCompanyName } from '@/lib/company-name';
 import { offlineEngine } from '@/lib/offline';
 import { forgetShell } from '@/lib/service-worker';
@@ -27,6 +28,7 @@ export function SignOut({ className = '', children }: { className?: string; chil
     if (unsent > 0 && !window.confirm(`${unsent} bill${unsent === 1 ? ' is' : 's are'} still on this device. They stay here and go out when you sign in again. Sign out?`)) return;
     await engine?.forgetMasters().catch(() => undefined);
     await forgetShell();
+    clearFindHistory();
     keepCompanyName('');
     await signOut();
   }

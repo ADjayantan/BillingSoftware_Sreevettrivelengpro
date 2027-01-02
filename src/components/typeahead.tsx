@@ -6,7 +6,7 @@ import { focusNext } from './enter-advance';
 import { useConnection } from './use-connection';
 
 /** Type, arrow, Enter. Asks the server as you type, so no master list sits in memory. */
-export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, free = false, disabled = false }: {
+export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFocus = false, inputLabel, onEmptyEnter, add, picked, free = false, disabled = false, onEmptyFocus }: {
   text: string;
   onText: (text: string) => void;
   search: (query: string) => Promise<Option<T>[] | OptionPage<T>>;
@@ -14,6 +14,8 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
   placeholder?: string;
   autoFocus?: boolean;
   inputLabel: string;
+  /** Only a dedicated Find mode can offer previous picks on an empty box. */
+  onEmptyFocus?: (() => Promise<Option<T>[]>) | undefined;
   /** Enter on an empty box, e.g. "no more lines": return true when handled. */
   onEmptyEnter?: () => boolean;
   /** The last entry of the list: what was typed is not in it. Enter takes it when nothing was found. */
@@ -152,6 +154,7 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         setOpen(false);
       }
     } else if (event.key === 'Escape') {
+      if (onEmptyFocus) latest.current += 1;
       setOpen(false);
     }
   }
@@ -178,7 +181,18 @@ export function Typeahead<T>({ text, onText, search, onPick, placeholder, autoFo
         onClick={() => {
           if (!open && picked !== undefined) lookUp(picked ? '' : text);
         }}
-        onFocus={(event) => event.target.select()}
+        onFocus={(event) => {
+          const input = event.currentTarget;
+          input.select();
+          if (input.value || !onEmptyFocus) return;
+          const ticket = ++latest.current;
+          void onEmptyFocus().then((recent) => {
+            if (recent.length && ticket === latest.current && document.activeElement === input && !input.value) {
+              show({ options: recent });
+              setActive(-1);
+            }
+          });
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={onKeyDown}
       />

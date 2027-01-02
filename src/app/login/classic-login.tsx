@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { clearFindHistory } from '@/lib/find-history';
 import { altLetter } from '@/lib/classic-keys';
 import { desktopBridge } from '@/lib/desktop';
 import { LOGIN_SAY } from '@/lib/login-form';
@@ -65,7 +66,10 @@ export function ClassicLogin({ next, mark, gear }: { next: string; mark: ReactNo
       reply = { say: LOGIN_SAY.needsInternet, focus: 'login' };
     }
     // Signed in: the buttons stay grey until the next page shows.
-    if ('go' in reply) return window.location.replace(reply.go);
+    if ('go' in reply) {
+      clearFindHistory();
+      return window.location.replace(reply.go);
+    }
     sending.current = false;
     answer(reply);
   }
